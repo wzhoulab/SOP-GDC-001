@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SOP-GDC-001 v0.3.0: TCGA-wide examination and WSL qualification path.
+"""SOP-GDC-001 v0.4.0: WSL CLI interaction and runtime path.
 
 The module intentionally keeps one execution core.  GDC API calls are the
 metadata plane; the only expression transfer backend is a qualified absolute
@@ -34,7 +34,7 @@ from urllib.request import Request, urlopen
 
 
 PRODUCT_NAME = "SOP-GDC-001"
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 API_BASE = "https://api.gdc.cancer.gov"
 USER_AGENT = f"{PRODUCT_NAME}/{VERSION} (WSL)"
 GENCODE_RESOURCE = Path(__file__).resolve().parent / "resources" / "gencode_v36_gene_table.tsv"
@@ -72,7 +72,7 @@ EXPRESSION_FILTER = {
     "state": "released",
     "repository": "Harmonized",
 }
-PROJECT_FIELDS = "project_id,name,state,released,program.program_id,program.name,summary"
+PROJECT_FIELDS = "project_id,name,program.name"
 TCGA_PROJECT_FILTER = {"op": "=", "content": {"field": "program.name", "value": "TCGA"}}
 CASE_FIELDS = ",".join(
     (
@@ -235,6 +235,8 @@ def nested(value: Mapping[str, Any], *keys: str) -> Any:
 
 def state_tuple(response: Mapping[str, Any]) -> dict[str, str]:
     data = response.get("data", response)
+    if not isinstance(data, Mapping):
+        return {"data_release_version": "", "data_release_date": "", "api_status": "", "api_tag": "", "api_commit": ""}
     release = data.get("data_release_version") or {}
     if isinstance(release, Mapping):
         version = f"{release.get('major')}.{release.get('minor')}"
@@ -329,8 +331,10 @@ class GDCClient:
                 count = int(pagination["count"])
             except (KeyError, TypeError, ValueError) as exc:
                 raise TechnicalError(f"Incomplete pagination response from {endpoint}", error_code="api_schema") from exc
+            if observed_total < 0 or count < 0:
+                raise TechnicalError(f"Invalid pagination response from {endpoint}", error_code="pagination")
             page = data["hits"]
-            if len(page) != count or (total is not None and total != observed_total):
+            if len(page) != count or (total is not None and total != observed_total) or count > page_size:
                 raise TechnicalError(f"Pagination changed for {endpoint}", error_code="pagination")
             total = observed_total
             all_hits.extend(page)
@@ -582,12 +586,32 @@ class MetadataRun:
         return sum(int(text(row.get("file_size")) or 0) for row in self.selected_files.values())
 
 
+@dataclass(frozen=True)
+class LocalDispatch:
+    outcome: str
+    root: Path
+    staging: Path | None = None
+    accepted: dict[str, Any] | None = None
+    reason: str = ""
+
+
 def add_status(status_records: list[dict[str, Any]], gate: str, response: Mapping[str, Any]) -> dict[str, str]:
     facts = state_tuple(response)
     status_records.append({"gate": gate, "checked_at_utc": utc_now(), "facts": facts, "response": response})
-    if facts["api_status"] != "OK" or not all(facts.get(key) for key in ("data_release_version", "data_release_date", "api_tag", "api_commit")):
+    if not valid_release_identity(facts):
         raise TechnicalError(f"GDC status tuple incomplete or not OK at {gate}", error_code="gdc_status")
     return facts
+
+
+def valid_release_identity(facts: Mapping[str, Any]) -> bool:
+    version = text(facts.get("data_release_version"))
+    return (
+        facts.get("api_status") == "OK"
+        and re.fullmatch(r"[0-9]+\.[0-9]+", version) is not None
+        and bool(text(facts.get("data_release_date")))
+        and bool(text(facts.get("api_tag")))
+        and bool(text(facts.get("api_commit")))
+    )
 
 
 def valid_project(project: Mapping[str, Any], project_id: str) -> bool:
@@ -1271,16 +1295,47 @@ def examination_summary(metadata: MetadataRun) -> tuple[dict[str, str], dict[str
     return values, details
 
 
-def current_tcga_projects(client: GDCClient) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def displayable_metadata_value(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip()) and not any(ord(char) < 32 for char in value)
+
+
+def current_tcga_projects(client: GDCClient) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
     rows, calls = client.collection("projects", TCGA_PROJECT_FILTER, PROJECT_FIELDS, page_size=100)
-    by_id: dict[str, dict[str, Any]] = {}
+    validated: list[dict[str, str]] = []
+    seen: set[str] = set()
     for row in rows:
-        project_id = text(row.get("project_id") or row.get("id"))
-        if project_id:
-            by_id[project_id] = dict(row)
-    if not by_id:
+        if not isinstance(row, Mapping):
+            raise TechnicalError("GDC project record is malformed", error_code="tcga_project_schema")
+        project_id = row.get("project_id")
+        project_name = row.get("name")
+        program = row.get("program")
+        if not displayable_metadata_value(project_id) or not displayable_metadata_value(project_name):
+            raise TechnicalError("GDC project identity is incomplete", error_code="tcga_project_identity")
+        if not isinstance(program, Mapping) or program.get("name") != "TCGA":
+            raise TechnicalError("GDC projects response contains a non-TCGA record", error_code="tcga_project_membership")
+        if project_id in seen:
+            raise TechnicalError(f"GDC returned duplicate project ID: {project_id}", error_code="tcga_project_duplicate")
+        seen.add(project_id)
+        validated.append({"project_id": project_id, "project_name": project_name})
+    if not validated:
         raise TechnicalError("GDC returned no current TCGA projects", error_code="tcga_project_discovery")
-    return [by_id[key] for key in sorted(by_id, key=ascii_sort_key)], calls
+    return sorted(validated, key=lambda row: ascii_sort_key(row["project_id"])), calls
+
+
+def list_output(release: str, projects: Sequence[Mapping[str, str]]) -> str:
+    lines = [f"Current TCGA projects: {len(projects)}", f"GDC release: {release}", "", "PROJECT ID  PROJECT NAME"]
+    lines.extend(f"{row['project_id']}  {row['project_name']}" for row in projects)
+    lines.extend(("", "Run a project with:", f"{PRODUCT_NAME} TCGA-OV"))
+    return "\n".join(lines) + "\n"
+
+
+def list_current_tcga_projects(client: GDCClient | None = None) -> int:
+    api_client = client or GDCClient()
+    status_response, _ = api_client.status()
+    release = add_status([], "LIST", status_response)["data_release_version"]
+    projects, _ = current_tcga_projects(api_client)
+    sys.stdout.write(list_output(release, projects))
+    return 0
 
 
 def structural_coverage_rows(summaries: Sequence[Mapping[str, Any]]) -> list[dict[str, str]]:
@@ -1424,52 +1479,6 @@ def inspect_existing(root: Path, project_id: str) -> str:
     return "UNKNOWN_EXISTING_RESULT_PRESENT"
 
 
-def supersede_relation(old_root: Path, candidate_root: Path) -> dict[str, str]:
-    """Read-only identity check for an explicit PARTIAL supersede.
-
-    This helper never replaces a tree.  It exists so a future authorized
-    publication operation can require an independent candidate and record the
-    old/new run identities without treating a v0.1.0 result as a parent.
-    """
-    old_manifest = old_root / "08_manifest" / "run_manifest.json"
-    candidate_manifest = candidate_root / "08_manifest" / "run_manifest.json"
-    if not old_manifest.is_file() or not candidate_manifest.is_file():
-        raise ReviewError("supersede requires both old and candidate manifests", error_code="supersede_identity")
-    old = json.loads(old_manifest.read_text(encoding="utf-8"))
-    candidate = json.loads(candidate_manifest.read_text(encoding="utf-8"))
-    if old.get("sop_version") == "0.1.0" or old.get("schema_version") == "0.1.0":
-        raise ReviewError("v0.1.0 legacy results cannot be superseded", error_code="legacy_supersede_forbidden")
-    if old.get("status") != "PARTIAL" or candidate.get("status") not in {"COMPLETE", "PARTIAL"}:
-        raise ReviewError("explicit supersede requires an accepted PARTIAL and an accepted candidate", error_code="supersede_identity")
-    if old.get("project_id") != candidate.get("project_id") or old.get("run_id") == candidate.get("run_id"):
-        raise ReviewError("old and candidate run identities are not distinct and exact", error_code="supersede_identity")
-    old_samples = set(old.get("delivered_sample_ids") or delivered_sample_ids_from_root(old_root))
-    candidate_samples = set(candidate.get("delivered_sample_ids") or delivered_sample_ids_from_root(candidate_root))
-    old_universe = text(old.get("source_universe_hash"))
-    candidate_universe = text(candidate.get("source_universe_hash"))
-    if old_universe and candidate_universe and old_universe == candidate_universe:
-        universe_relation = "SAME_SOURCE_UNIVERSE"
-        if candidate.get("status") == "COMPLETE" or (old_samples < candidate_samples and old_samples <= candidate_samples):
-            eligibility = "SUPERSEDE_ELIGIBLE"
-        else:
-            eligibility = "NO_SUPERSEDE_IMPROVEMENT"
-    else:
-        universe_relation = "SOURCE_UNIVERSE_CHANGED_REQUIRES_AUTHORIZATION"
-        eligibility = "SOURCE_UNIVERSE_CHANGED_REQUIRES_AUTHORIZATION"
-    return {
-        "project_id": text(candidate.get("project_id")),
-        "supersedes_run_id": text(old.get("run_id")),
-        "candidate_run_id": text(candidate.get("run_id")),
-        "candidate_status": text(candidate.get("status")),
-        "source_universe_relation": universe_relation,
-        "supersede_eligibility": eligibility,
-        "old_delivered_sample_count": str(len(old_samples)),
-        "candidate_delivered_sample_count": str(len(candidate_samples)),
-        "old_delivered_sample_set_hash": stable_sha256(sorted(old_samples, key=ascii_sort_key)),
-        "candidate_delivered_sample_set_hash": stable_sha256(sorted(candidate_samples, key=ascii_sort_key)),
-    }
-
-
 def preflight_lines(metadata: MetadataRun, output: Path) -> list[str]:
     delivered = [row for row in metadata.sample_rows if row["disposition"] == "ACCEPTED"]
     counts = {scope: sum(scope_member(row, scope) for row in delivered) for scope in SCOPE_NAMES}
@@ -1538,7 +1547,7 @@ def delivered_sample_set_hash(rows: Sequence[Mapping[str, str]]) -> str:
     return stable_sha256(sorted({row["sample_id"] for row in rows if row.get("sample_id")}, key=ascii_sort_key))
 
 
-def fingerprint(metadata: MetadataRun, scope: str, gene_type: str, dtt_version: str, dtt_arch: str) -> str:
+def fingerprint_payload(metadata: MetadataRun, scope: str, gene_type: str, dtt_version: str, dtt_arch: str) -> dict[str, Any]:
     stable_metadata = {
         "project_id": metadata.project_id,
         "project": metadata.project,
@@ -1548,16 +1557,23 @@ def fingerprint(metadata: MetadataRun, scope: str, gene_type: str, dtt_version: 
         "sample_disposition": metadata.sample_rows,
         "sample_file_mapping": metadata.mapping_rows,
     }
-    payload = {
+    return {
         "sop_version": VERSION, "schema_version": VERSION, "project_id": metadata.project_id,
-        "gdc_status": metadata.state, "metadata_snapshot_hash": hashlib.sha256(json.dumps(build_snapshot(metadata, metadata.status_records), sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+        "gdc_status": metadata.state,
         "selected_source_manifest_hash": hashlib.sha256(metadata.manifest_text.encode()).hexdigest(),
         "selected_sample_file_mapping_hash": hashlib.sha256(json.dumps(metadata.mapping_rows, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
         "sample_scope": scope, "gene_type": gene_type, "dtt_version": dtt_version, "dtt_architecture": dtt_arch,
         "gencode_table_sha256": sha256_file(GENCODE_RESOURCE), "gene_axis_sha256": gene_axis_sha(load_gene_table()),
+        "metadata_snapshot_hash": hashlib.sha256(json.dumps(stable_metadata, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
     }
-    payload["metadata_snapshot_hash"] = hashlib.sha256(json.dumps(stable_metadata, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def fingerprint_from_payload(payload: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def fingerprint(metadata: MetadataRun, scope: str, gene_type: str, dtt_version: str, dtt_arch: str) -> str:
+    return fingerprint_from_payload(fingerprint_payload(metadata, scope, gene_type, dtt_version, dtt_arch))
 
 
 def find_resume_staging(parent: Path, name: str, wanted: str) -> Path | None:
@@ -1570,6 +1586,292 @@ def find_resume_staging(parent: Path, name: str, wanted: str) -> Path | None:
             except (OSError, UnicodeError, json.JSONDecodeError):
                 continue
     return None
+
+
+def _read_json_object(path: Path, error_code: str) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ReviewError(f"unreadable local identity record: {path.name}", error_code=error_code) from exc
+    if not isinstance(value, dict):
+        raise ReviewError(f"local identity record is not an object: {path.name}", error_code=error_code)
+    return value
+
+
+def _read_required_tsv(root: Path, relative: str, fields: Sequence[str]) -> list[dict[str, str]]:
+    path = root / relative
+    try:
+        rows = read_tsv(path)
+    except (OSError, UnicodeError, csv.Error) as exc:
+        raise ReviewError(f"required accepted record is unreadable: {relative}", error_code="accepted_identity") from exc
+    if not rows or rows[0] != list(fields):
+        raise ReviewError(f"accepted record header is invalid: {relative}", error_code="accepted_identity")
+    result: list[dict[str, str]] = []
+    for row in rows[1:]:
+        if len(row) != len(fields):
+            raise ReviewError(f"accepted record row is invalid: {relative}", error_code="accepted_identity")
+        result.append(dict(zip(fields, row)))
+    return result
+
+
+def _matrix_header(path: Path) -> list[str]:
+    try:
+        with path.open("r", encoding="utf-8", newline="") as handle:
+            header = next(csv.reader(handle, delimiter="\t"))
+    except (OSError, UnicodeError, StopIteration, csv.Error) as exc:
+        raise ReviewError(f"accepted matrix is unreadable: {path.name}", error_code="accepted_identity") from exc
+    if len(header) < 5 or header[:5] != list(GENE_FIELDS):
+        raise ReviewError(f"accepted matrix header is invalid: {path.name}", error_code="accepted_identity")
+    if len(set(header[5:])) != len(header[5:]):
+        raise ReviewError(f"accepted matrix has duplicate sample columns: {path.name}", error_code="accepted_identity")
+    return header
+
+
+def load_accepted_plan(root: Path, project_id: str) -> dict[str, Any]:
+    if not root.is_dir():
+        raise ReviewError("accepted project root is not a directory", error_code="accepted_identity")
+    manifest = _read_json_object(root / "08_manifest" / "run_manifest.json", "accepted_identity")
+    if manifest.get("sop_version") not in {"0.3.0", VERSION} or manifest.get("schema_version") not in {"0.3.0", VERSION}:
+        raise ReviewError("accepted result is not a supported v0.3/v0.4 record", error_code="accepted_identity")
+    if manifest.get("project_id") != project_id or not text(manifest.get("run_id")):
+        raise ReviewError("accepted result project or run identity is invalid", error_code="accepted_identity")
+    status = text(manifest.get("status"))
+    if status not in {"PARTIAL", "COMPLETE"}:
+        raise ReviewError("accepted result status is invalid", error_code="accepted_identity")
+    fingerprint_value = text(manifest.get("resume_fingerprint"))
+    planning_release = text(manifest.get("planning_release") or manifest.get("gdc_data_release"))
+    if not fingerprint_value or not planning_release:
+        raise ReviewError("accepted result lacks frozen fingerprint or planning release", error_code="accepted_identity")
+    source_universe = manifest.get("source_universe")
+    if not isinstance(source_universe, Mapping) or source_universe.get("project_id") != project_id or not text(manifest.get("source_universe_hash")):
+        raise ReviewError("accepted result lacks frozen source identity", error_code="accepted_identity")
+    verify_published(root, project_id)
+    sample_rows = _read_required_tsv(root, "01_metadata/" + f"TCGA_{project_code(project_id)}_sample_disposition.tsv", SAMPLE_FIELDS)
+    mapping_rows = _read_required_tsv(root, "01_metadata/" + f"TCGA_{project_code(project_id)}_sample_file_mapping.tsv", MAPPING_FIELDS)
+    source_rows = _read_required_tsv(root, "08_manifest/gdc_source_manifest.tsv", SOURCE_MANIFEST_FIELDS)
+    if not sample_rows or not mapping_rows or not source_rows:
+        raise ReviewError("accepted result lacks a complete frozen plan", error_code="accepted_identity")
+    for row in sample_rows + mapping_rows + source_rows:
+        if row.get("project_id") != project_id:
+            raise ReviewError("accepted result contains a conflicting project identity", error_code="accepted_identity")
+    selected_mapping = [row for row in mapping_rows if row.get("selected") == "true"]
+    if any(row.get("selected") not in {"true", "false"} for row in mapping_rows):
+        raise ReviewError("accepted mapping selection state is invalid", error_code="accepted_identity")
+    selected_by_sample: dict[str, dict[str, str]] = {}
+    selected_by_file: dict[str, dict[str, str]] = {}
+    for row in selected_mapping:
+        sample_id, file_id = row.get("sample_id", ""), row.get("file_id", "")
+        if not sample_id or not file_id or sample_id in selected_by_sample or file_id in selected_by_file:
+            raise ReviewError("accepted plan does not prove one target per planned sample", error_code="accepted_identity")
+        selected_by_sample[sample_id] = row
+        selected_by_file[file_id] = row
+    dispositions: dict[str, dict[str, str]] = {}
+    for row in sample_rows:
+        sample_id = row.get("sample_id", "")
+        if not sample_id or sample_id in dispositions:
+            raise ReviewError("accepted sample identity is not unique", error_code="accepted_identity")
+        dispositions[sample_id] = row
+    if set(dispositions) != set(selected_by_sample):
+        raise ReviewError("accepted sample plan and selected mapping disagree", error_code="accepted_identity")
+    if any(row.get("disposition") != "ACCEPTED" for row in dispositions.values()):
+        raise ReviewError("accepted sample plan contains a non-planned disposition", error_code="accepted_identity")
+    if any(any(not row.get(field) for field in ("sample_id", "sample_submitter_id", "sample_type")) for row in dispositions.values()):
+        raise ReviewError("accepted sample type or identity is incomplete", error_code="accepted_identity")
+    source_by_file: dict[str, dict[str, str]] = {}
+    for row in source_rows:
+        file_id = row.get("file_id", "")
+        if not file_id or file_id in source_by_file or any(not row.get(field) for field in ("file_name", "md5sum", "file_size", "gdc_data_release")) or row.get("gdc_data_release") != planning_release:
+            raise ReviewError("accepted target file identity is incomplete", error_code="accepted_identity")
+        try:
+            if int(row["file_size"]) < 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise ReviewError("accepted target file size is invalid", error_code="accepted_identity")
+        source_by_file[file_id] = row
+    if set(source_by_file) != set(selected_by_file):
+        raise ReviewError("accepted target file set is not exact", error_code="accepted_identity")
+    for file_id, row in selected_by_file.items():
+        source = source_by_file[file_id]
+        if row.get("file_name") != source.get("file_name") or dispositions[row["sample_id"]].get("selected_file_name") != source.get("file_name"):
+            raise ReviewError(f"accepted target filename mismatch for {file_id}", error_code="accepted_identity")
+        if row.get("transfer_status") not in {"DELIVERED", "FAILED"}:
+            raise ReviewError("accepted target transfer state is incomplete", error_code="accepted_identity")
+    successful = {sample_id for sample_id, row in selected_by_sample.items() if row.get("transfer_status") == "DELIVERED"}
+    failed = set(selected_by_sample) - successful
+    if any(dispositions[sample_id].get("transfer_status") != selected_by_sample[sample_id].get("transfer_status") for sample_id in selected_by_sample):
+        raise ReviewError("accepted sample and mapping transfer states disagree", error_code="accepted_identity")
+    planned_ids = manifest.get("planned_sample_ids")
+    if planned_ids is not None and (not isinstance(planned_ids, list) or set(planned_ids) != set(selected_by_sample) or len(planned_ids) != len(set(planned_ids))):
+        raise ReviewError("accepted planned sample set is inconsistent", error_code="accepted_identity")
+    delivered_ids = manifest.get("delivered_sample_ids")
+    if not isinstance(delivered_ids, list) or len(delivered_ids) != len(set(delivered_ids)) or set(delivered_ids) != successful:
+        raise ReviewError("accepted successful sample set is inconsistent", error_code="accepted_identity")
+    if text(manifest.get("delivered_sample_set_hash")) != delivered_sample_set_hash([selected_by_sample[sample_id] for sample_id in successful]):
+        raise ReviewError("accepted successful sample hash is inconsistent", error_code="accepted_identity")
+    try:
+        selected_count = int(manifest.get("selected_file_count", -1))
+        delivered_count = int(manifest.get("delivered_sample_count", -1))
+        failed_count = int(manifest.get("failed_sample_count", -1))
+    except (TypeError, ValueError) as exc:
+        raise ReviewError("accepted plan counts are invalid", error_code="accepted_identity") from exc
+    if selected_count != len(selected_by_file) or delivered_count != len(successful) or failed_count != len(failed):
+        raise ReviewError("accepted plan counts are inconsistent", error_code="accepted_identity")
+    if status == "PARTIAL" and not failed:
+        raise ReviewError("accepted PARTIAL has no unresolved sample", error_code="accepted_identity")
+    if status == "COMPLETE" and failed:
+        raise ReviewError("accepted COMPLETE has unresolved samples", error_code="accepted_identity")
+    planned_targets = manifest.get("planned_targets")
+    if planned_targets is not None:
+        if not isinstance(planned_targets, Mapping) or set(planned_targets) != set(selected_by_sample):
+            raise ReviewError("accepted target identity map is inconsistent", error_code="accepted_identity")
+        for sample_id, target in planned_targets.items():
+            selected = selected_by_sample[sample_id]
+            source = source_by_file[selected["file_id"]]
+            if not isinstance(target, Mapping) or any(target.get(key) != value for key, value in (("sample_id", sample_id), ("sample_submitter_id", selected["sample_submitter_id"]), ("file_id", selected["file_id"]), ("file_name", source["file_name"]), ("md5sum", source["md5sum"]), ("file_size", source["file_size"]))):
+                raise ReviewError("accepted target identity map does not match the frozen plan", error_code="accepted_identity")
+    scope = text(manifest.get("sample_scope"))
+    gene_type = text(manifest.get("gene_type"))
+    if scope not in SCOPE_NAMES or gene_type != "ALL" and gene_type not in EXPECTED_GENE_TYPES:
+        raise ReviewError("accepted frozen scope is invalid", error_code="accepted_identity")
+    raw_header = _matrix_header(root / "03_expression" / f"TCGA_{project_code(project_id)}_all_samples_all_genes_unstranded_raw_counts.tsv")
+    display_header = _matrix_header(root / "03_expression" / f"TCGA_{project_code(project_id)}_all_samples_all_genes_log2_fpkm_uq_plus_1.tsv")
+    expected_submitters = {selected_by_sample[sample_id]["sample_submitter_id"] for sample_id in successful}
+    if raw_header[5:] != display_header[5:] or set(raw_header[5:]) != expected_submitters:
+        raise ReviewError("accepted matrices do not prove the successful sample set", error_code="accepted_identity")
+    selected_files: dict[str, dict[str, str]] = {}
+    for file_id, source in source_by_file.items():
+        selected_files[file_id] = {
+            "file_id": file_id, "file_name": source["file_name"], "md5sum": source["md5sum"], "file_size": source["file_size"],
+            "state": source.get("file_state") or "released", "access": source.get("access", "open"), "repository": source.get("repository", "Harmonized"),
+            "data_category": source.get("data_category", "Transcriptome Profiling"), "data_type": source.get("data_type", "Gene Expression Quantification"),
+            "experimental_strategy": source.get("experimental_strategy", "RNA-Seq"), "data_format": source.get("data_format", "TSV"),
+            "analysis": {"analysis_id": source.get("analysis_id", ""), "workflow_type": source.get("workflow_type", "STAR - Counts"), "workflow_version": source.get("workflow_version", "")},
+        }
+    return {
+        "root": root, "manifest": manifest, "status": status, "project_id": project_id, "run_id": text(manifest["run_id"]),
+        "fingerprint": fingerprint_value, "planning_release": planning_release, "scope": scope, "gene_type": gene_type,
+        "sample_rows": sample_rows, "mapping_rows": mapping_rows, "source_rows": source_rows, "selected_files": selected_files,
+        "planned_sample_ids": sorted(selected_by_sample, key=ascii_sort_key),
+        "successful_sample_ids": sorted(successful, key=ascii_sort_key), "failed_sample_ids": sorted(failed, key=ascii_sort_key),
+        "selected_by_sample": selected_by_sample, "source_by_file": source_by_file,
+        "baseline": {"run_id": text(manifest["run_id"]), "success_sha256": sha256_file(root / "SUCCESS"), "run_manifest_sha256": sha256_file(root / "08_manifest/run_manifest.json"), "inventory_sha256": sha256_file(root / "08_manifest/artifact_inventory.tsv")},
+    }
+
+
+def metadata_resume_payload(metadata: MetadataRun) -> dict[str, Any]:
+    return {
+        "project_id": metadata.project_id, "project": metadata.project, "cases": metadata.cases, "files": metadata.files,
+        "annotations": metadata.annotations, "samples": metadata.samples, "lineages_by_sample": metadata.lineages_by_sample,
+        "annotation_rows": metadata.annotation_rows, "annotation_by_sample": metadata.annotation_by_sample,
+        "annotation_counts": metadata.annotation_counts, "sample_rows": metadata.sample_rows, "mapping_rows": metadata.mapping_rows,
+        "selected_files": metadata.selected_files, "manifest_text": metadata.manifest_text, "manifest_rows": metadata.manifest_rows,
+        "state": metadata.state, "status_records": metadata.status_records, "raw_calls": metadata.raw_calls,
+    }
+
+
+def metadata_from_resume_payload(payload: Mapping[str, Any]) -> MetadataRun:
+    try:
+        return MetadataRun(
+            text(payload["project_id"]), dict(payload["project"]), list(payload["cases"]), list(payload["files"]), list(payload["annotations"]),
+            {str(key): dict(value) for key, value in payload["samples"].items()}, {str(key): list(value) for key, value in payload["lineages_by_sample"].items()},
+            list(payload["annotation_rows"]), {str(key): list(value) for key, value in payload["annotation_by_sample"].items()}, dict(payload["annotation_counts"]),
+            list(payload["sample_rows"]), list(payload["mapping_rows"]), {str(key): dict(value) for key, value in payload["selected_files"].items()},
+            text(payload["manifest_text"]), list(payload["manifest_rows"]), dict(payload["state"]), list(payload["status_records"]), list(payload["raw_calls"]),
+        )
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise ReviewError("unfinished staging metadata is incomplete", error_code="staging_identity") from exc
+
+
+def write_resume_plan(staging: Path, metadata: MetadataRun, scope: str, gene_type: str, fingerprint_value: str, fingerprint_value_payload: Mapping[str, Any], dtt_version: str, dtt_arch: str) -> None:
+    json_dump(staging / "resume_fingerprint.json", {"fingerprint": fingerprint_value, "created_at_utc": utc_now(), "project_id": metadata.project_id, "status": "STAGING"})
+    json_dump(staging / "resume_plan.json", {
+        "mode": "initial", "project_id": metadata.project_id, "fingerprint": fingerprint_value, "fingerprint_payload": dict(fingerprint_value_payload),
+        "sample_scope": scope, "gene_type": gene_type, "dtt_version": dtt_version, "dtt_architecture": dtt_arch,
+        "planning_release": metadata.state["data_release_version"], "metadata": metadata_resume_payload(metadata),
+    })
+
+
+def load_resume_staging(staging: Path, project_id: str) -> dict[str, Any]:
+    marker = _read_json_object(staging / "resume_fingerprint.json", "staging_identity")
+    plan = _read_json_object(staging / "resume_plan.json", "staging_identity")
+    if plan.get("mode") != "initial" or plan.get("project_id") != project_id or marker.get("project_id") != project_id or marker.get("fingerprint") != plan.get("fingerprint"):
+        raise ReviewError("unfinished staging project or fingerprint identity is inconsistent", error_code="staging_identity")
+    payload = plan.get("metadata")
+    if not isinstance(payload, Mapping):
+        raise ReviewError("unfinished staging lacks its frozen metadata plan", error_code="staging_identity")
+    metadata = metadata_from_resume_payload(payload)
+    if metadata.project_id != project_id:
+        raise ReviewError("unfinished staging metadata belongs to another project", error_code="staging_identity")
+    scope, gene_type = text(plan.get("sample_scope")), text(plan.get("gene_type"))
+    dtt_version, dtt_arch = text(plan.get("dtt_version")), text(plan.get("dtt_architecture"))
+    if scope not in SCOPE_NAMES or (gene_type != "ALL" and gene_type not in EXPECTED_GENE_TYPES) or not dtt_version or not dtt_arch:
+        raise ReviewError("unfinished staging scope or transfer identity is incomplete", error_code="staging_identity")
+    stored_payload = plan.get("fingerprint_payload")
+    if not isinstance(stored_payload, Mapping) or fingerprint_from_payload(stored_payload) != plan.get("fingerprint"):
+        raise ReviewError("unfinished staging fingerprint record is invalid", error_code="staging_identity")
+    if fingerprint(metadata, scope, gene_type, dtt_version, dtt_arch) != plan.get("fingerprint"):
+        raise ReviewError("unfinished staging fingerprint does not match its stored metadata", error_code="staging_identity")
+    return {"staging": staging, "plan": plan, "metadata": metadata, "scope": scope, "gene_type": gene_type, "fingerprint": text(plan["fingerprint"]), "dtt_version": dtt_version, "dtt_architecture": dtt_arch}
+
+
+def repair_state_for(staging: Path, accepted: Mapping[str, Any], project_id: str) -> dict[str, Any]:
+    marker = _read_json_object(staging / "resume_fingerprint.json", "staging_identity")
+    state = _read_json_object(staging / "repair_state.json", "staging_identity")
+    if state.get("mode") != "repair" or state.get("project_id") != project_id or state.get("fingerprint") != accepted.get("fingerprint") or marker.get("fingerprint") != accepted.get("fingerprint"):
+        raise ReviewError("repair staging is not linked to the accepted result", error_code="staging_identity")
+    if state.get("accepted_baseline") != accepted.get("baseline"):
+        raise ReviewError("repair staging accepted baseline no longer matches", error_code="staging_identity")
+    if state.get("planning_release") != accepted.get("planning_release") or state.get("scope") != accepted.get("scope") or state.get("gene_type") != accepted.get("gene_type"):
+        raise ReviewError("repair staging frozen plan is inconsistent", error_code="staging_identity")
+    targets = state.get("target_sample_ids")
+    if not isinstance(targets, list) or set(targets) != set(accepted.get("failed_sample_ids", [])):
+        raise ReviewError("repair staging target set is not the frozen failure set", error_code="staging_identity")
+    expected_files = [accepted["selected_by_sample"][sample_id]["file_id"] for sample_id in accepted["failed_sample_ids"]]
+    if state.get("target_file_ids") != expected_files:
+        raise ReviewError("repair staging target file identity is not frozen", error_code="staging_identity")
+    return {"staging": staging, "state": state}
+
+
+def local_staging_candidates(parent: Path, name: str) -> list[Path]:
+    if not parent.is_dir():
+        return []
+    return sorted((path for path in parent.glob(f".SOP-GDC-001_{name}_*.staging") if path.exists()), key=lambda path: ascii_sort_key(path.name))
+
+
+def classify_local_state(parent: Path, project_id: str) -> LocalDispatch:
+    root = parent / f"TCGA_{project_code(project_id)}"
+    name = f"TCGA_{project_code(project_id)}"
+    if parent.exists() and not parent.is_dir():
+        return LocalDispatch("UNSAFE_REFUSE", root, reason="output parent is not a directory")
+    if root.exists():
+        try:
+            accepted = load_accepted_plan(root, project_id)
+        except SOPError as error:
+            return LocalDispatch("UNSAFE_REFUSE", root, reason=str(error))
+        if accepted["status"] == "COMPLETE":
+            return LocalDispatch("COMPLETE_REFUSE", root, accepted=accepted, reason="accepted COMPLETE result is protected")
+        candidates = local_staging_candidates(parent, name)
+        if len(candidates) > 1:
+            return LocalDispatch("UNSAFE_REFUSE", root, accepted=accepted, reason="multiple repair staging candidates exist")
+        if candidates:
+            try:
+                repair_state_for(candidates[0], accepted, project_id)
+            except SOPError as error:
+                return LocalDispatch("UNSAFE_REFUSE", root, accepted=accepted, reason=str(error))
+            return LocalDispatch("RESUME", root, staging=candidates[0], accepted=accepted)
+        return LocalDispatch("PARTIAL_REPAIR", root, accepted=accepted)
+    candidates = local_staging_candidates(parent, name)
+    if len(candidates) > 1:
+        return LocalDispatch("UNSAFE_REFUSE", root, reason="multiple unfinished staging candidates exist")
+    if not candidates:
+        return LocalDispatch("NEW", root)
+    try:
+        resume = load_resume_staging(candidates[0], project_id)
+    except SOPError as error:
+        return LocalDispatch("UNSAFE_REFUSE", root, reason=str(error))
+    if resume.get("plan", {}).get("mode") != "initial":
+        return LocalDispatch("UNSAFE_REFUSE", root, reason="staging mode is not valid without an accepted result")
+    return LocalDispatch("RESUME", root, staging=candidates[0])
 
 
 def rename_noreplace(source: Path, target: Path) -> None:
@@ -1605,7 +1907,7 @@ def output_paths(root: Path, project_id: str) -> dict[str, Path]:
         "source_manifest": root / "08_manifest" / "gdc_source_manifest.tsv",
         "validation": root / "08_manifest" / "validation_checks.tsv",
         "inventory": root / "08_manifest" / "artifact_inventory.tsv",
-        "supersession": root / "08_manifest" / "supersession_record.json",
+        "repair_record": root / "08_manifest" / "repair_record.json",
         "success": root / "SUCCESS",
     }
 
@@ -1624,7 +1926,7 @@ def artifact_rows(root: Path) -> list[dict[str, str]]:
     }
     rows = []
     for path in root.rglob("*"):
-        if not path.is_file() or path.name in {"SUCCESS", "artifact_inventory.tsv", "supersession_record.json"}:
+        if not path.is_file() or path.name in {"SUCCESS", "artifact_inventory.tsv", "repair_record.json"}:
             continue
         relative = path.relative_to(root).as_posix()
         rows.append({"relative_path": relative, "artifact_role": roles.get(path.name, "artifact"), "size_bytes": str(path.stat().st_size), "sha256": sha256_file(path)})
@@ -1746,35 +2048,107 @@ def write_failure_record(home: Path, project_id: str, run_id: str, error: SOPErr
         pass
 
 
-def write_supersession_record(candidate_root: Path, old_root: Path, relation: Mapping[str, str], confirmation: str) -> Path:
-    paths = output_paths(candidate_root, relation["project_id"])
-    old_paths = output_paths(old_root, relation["project_id"])
-    record = {
-        "record_type": "PARTIAL_SUPERSESSION",
-        "project_id": relation["project_id"],
-        "old_run_id": relation["supersedes_run_id"], "new_run_id": relation["candidate_run_id"],
-        "old_sop_version": json.loads((old_root / "08_manifest" / "run_manifest.json").read_text(encoding="utf-8")).get("sop_version"),
-        "new_sop_version": VERSION, "old_schema_version": json.loads((old_root / "08_manifest" / "run_manifest.json").read_text(encoding="utf-8")).get("schema_version"), "new_schema_version": VERSION,
-        "old_status": "PARTIAL", "new_status": relation["candidate_status"],
-        "source_universe_relation": relation["source_universe_relation"], "supersede_eligibility": relation["supersede_eligibility"],
-        "old_expected_sample_count": relation["old_delivered_sample_count"], "new_expected_sample_count": relation["candidate_delivered_sample_count"],
-        "old_delivered_sample_set_hash": relation["old_delivered_sample_set_hash"], "new_delivered_sample_set_hash": relation["candidate_delivered_sample_set_hash"],
-        "old_success_sha256": sha256_file(old_paths["success"]), "old_run_manifest_sha256": sha256_file(old_paths["run_manifest"]), "old_artifact_inventory_sha256": sha256_file(old_paths["inventory"]),
-        "new_success_sha256": sha256_file(paths["success"]), "new_run_manifest_sha256": sha256_file(paths["run_manifest"]), "new_artifact_inventory_sha256": sha256_file(paths["inventory"]),
-        "explicit_confirmation": confirmation, "confirmed_at_utc": utc_now(), "replacement_verification": "PENDING",
-    }
-    json_dump(paths["supersession"], record)
-    return paths["supersession"]
+def source_manifest_rows_frozen(plan: Mapping[str, Any]) -> list[dict[str, str]]:
+    return [dict(row) for row in plan["source_rows"]]
 
 
-def promote_supersede(old_root: Path, candidate_root: Path, relation: Mapping[str, str]) -> Path:
-    if relation.get("supersede_eligibility") != "SUPERSEDE_ELIGIBLE":
-        raise ReviewError(f"candidate cannot supersede existing PARTIAL: {relation.get('supersede_eligibility')}", error_code="supersede_not_improved")
+def repair_metadata(plan: Mapping[str, Any], current_state: Mapping[str, str], status_records: Sequence[Mapping[str, Any]], raw_calls: Sequence[Mapping[str, Any]]) -> MetadataRun:
+    root = plan["root"]
+    snapshot_path = output_paths(root, plan["project_id"])["snapshot"]
+    snapshot = _read_json_object(snapshot_path, "accepted_identity")
+    sample_rows = [dict(row) for row in plan["sample_rows"]]
+    mapping_rows = [dict(row) for row in plan["mapping_rows"]]
+    annotation_rows = _read_required_tsv(root, "02_annotation/" + f"TCGA_{project_code(plan['project_id'])}_entity_annotations.tsv", ANNOTATION_OUTPUT_FIELDS)
+    samples = {row["sample_id"]: {key: row.get(key, "") for key in ("sample_id", "sample_submitter_id", "sample_type", "tissue_type", "tumor_descriptor", "specimen_type", "preservation_method", "portion_is_ffpe")} for row in sample_rows}
+    selected_files = {key: dict(value) for key, value in plan["selected_files"].items()}
+    return MetadataRun(
+        plan["project_id"], dict(snapshot.get("project", {})), list(snapshot.get("cases", [])), list(snapshot.get("eligible_files", [])), list(snapshot.get("annotations", [])),
+        samples, {sample_id: [] for sample_id in samples}, annotation_rows, {sample_id: [] for sample_id in samples}, dict(snapshot.get("annotation_counts", {})),
+        sample_rows, mapping_rows, selected_files, metadata_manifest(selected_files), [], dict(current_state), list(status_records), list(raw_calls),
+    )
+
+
+def merge_repair_transfer_records(plan: Mapping[str, Any], new_source_ids: set[str]) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    sample_rows = [dict(row) for row in plan["sample_rows"]]
+    mapping_rows = [dict(row) for row in plan["mapping_rows"]]
+    for row in mapping_rows:
+        if row.get("selected") == "true" and row.get("file_id") in new_source_ids:
+            row["transfer_status"] = "DELIVERED"
+            row["transfer_attempts"] = "validated"
+            row["transfer_reason"] = "md5_size_validated_repair"
+    state_by_file = {row.get("file_id"): row.get("transfer_status") for row in mapping_rows if row.get("selected") == "true"}
+    reason_by_file = {row.get("file_id"): row.get("transfer_reason", "") for row in mapping_rows if row.get("selected") == "true"}
+    for row in sample_rows:
+        file_id = row.get("selected_file_id")
+        if file_id in new_source_ids:
+            row["transfer_status"] = "DELIVERED"
+            row["transfer_reason"] = "md5_size_validated_repair"
+        elif file_id in state_by_file:
+            row["transfer_status"] = state_by_file[file_id]
+            row["transfer_reason"] = reason_by_file[file_id]
+    delivered = sorted((row for row in sample_rows if row.get("transfer_status") == "DELIVERED"), key=lambda row: ascii_sort_key(row["sample_submitter_id"]))
+    return sample_rows, mapping_rows
+
+
+def combine_matrix(existing: Path, destination: Path, source_paths: Mapping[str, Path], new_rows: Sequence[Mapping[str, str]], genes: Sequence[Mapping[str, str]], display: bool) -> None:
+    old_header = _matrix_header(existing)
+    old_samples = old_header[5:]
+    new_by_sample: dict[str, dict[str, str]] = {}
+    for row in new_rows:
+        sample_id = row.get("sample_submitter_id", "")
+        file_id = row.get("file_id", "")
+        if not sample_id or sample_id in old_samples or sample_id in new_by_sample or file_id not in source_paths:
+            raise TechnicalError("repair matrix sample identity is not exact", error_code="matrix_axis")
+        new_by_sample[sample_id] = parse_star_file(source_paths[file_id])
+    final_samples = sorted([*old_samples, *new_by_sample], key=ascii_sort_key)
+    temporary = destination.with_name(f".{destination.name}.repair-tmp")
+    try:
+        with existing.open("r", encoding="utf-8", newline="") as source, temporary.open("w", encoding="utf-8", newline="\n") as target:
+            reader = csv.reader(source, delimiter="\t")
+            header = next(reader)
+            old_indexes = {sample_id: index for index, sample_id in enumerate(header[5:], 5)}
+            target.write("\t".join([*header[:5], *final_samples]) + "\n")
+            for row in reader:
+                if len(row) != len(header):
+                    raise TechnicalError("accepted matrix row width is invalid", error_code="matrix_axis")
+                values = {sample_id: row[index] for sample_id, index in old_indexes.items()}
+                for sample_id, records in new_by_sample.items():
+                    record = records.get(row[0])
+                    values[sample_id] = (record or {}).get("display" if display else "raw", "NA")
+                target.write("\t".join([*row[:5], *(values[sample_id] for sample_id in final_samples)]) + "\n")
+        os.replace(temporary, destination)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def write_repair_record(candidate_root: Path, plan: Mapping[str, Any], run_id: str, status: str, current_release: str, attempted: Sequence[str], newly_successful: Sequence[str], still_failed: Sequence[str]) -> None:
+    paths = output_paths(candidate_root, plan["project_id"])
+    json_dump(paths["repair_record"], {
+        "record_type": "PARTIAL_REPAIR", "project_id": plan["project_id"], "request_fingerprint": plan["fingerprint"],
+        "original_planning_release": plan["planning_release"], "current_repair_execution_release": current_release,
+        "accepted_baseline": plan["baseline"], "successful_count_before_repair": len(plan["successful_sample_ids"]), "failed_count_before_repair": len(plan["failed_sample_ids"]),
+        "attempted_sample_ids": sorted(set(attempted), key=ascii_sort_key), "newly_successful_sample_ids": sorted(set(newly_successful), key=ascii_sort_key),
+        "still_failed_sample_ids": sorted(set(still_failed), key=ascii_sort_key), "repair_run_id": run_id, "repair_time": utc_now(),
+        "final_status": status, "replacement_verification": "PENDING",
+    })
+
+
+def promote_repair(old_root: Path, candidate_root: Path, plan: Mapping[str, Any], candidate_run_id: str) -> Path:
+    try:
+        current_baseline = {"run_id": plan["run_id"], "success_sha256": sha256_file(old_root / "SUCCESS"), "run_manifest_sha256": sha256_file(old_root / "08_manifest/run_manifest.json"), "inventory_sha256": sha256_file(old_root / "08_manifest/artifact_inventory.tsv")}
+    except OSError as exc:
+        raise ReviewError("accepted PARTIAL disappeared during repair", error_code="repair_baseline_changed") from exc
+    if current_baseline != plan["baseline"]:
+        raise ReviewError("accepted PARTIAL changed during repair", error_code="repair_baseline_changed")
+    candidate_manifest = _read_json_object(candidate_root / "08_manifest" / "run_manifest.json", "repair_identity")
+    if candidate_manifest.get("project_id") != plan["project_id"] or candidate_manifest.get("resume_fingerprint") != plan["fingerprint"] or candidate_manifest.get("status") not in {"PARTIAL", "COMPLETE"}:
+        raise ReviewError("repair candidate identity is not exact", error_code="repair_identity")
     parent = old_root.parent
-    quarantine = parent / f".{old_root.name}.supersede-old-{relation['candidate_run_id']}"
-    failed_candidate = parent / f".{old_root.name}.supersede-candidate-failed-{relation['candidate_run_id']}"
+    quarantine = parent / f".{old_root.name}.repair-old-{candidate_run_id}"
+    failed_candidate = parent / f".{old_root.name}.repair-candidate-failed-{candidate_run_id}"
     if quarantine.exists() or failed_candidate.exists():
-        raise TechnicalError("supersede quarantine path already exists", error_code="supersede_atomicity")
+        raise TechnicalError("repair publication quarantine path already exists", error_code="repair_atomicity")
     old_moved = False
     candidate_moved = False
     try:
@@ -1782,7 +2156,7 @@ def promote_supersede(old_root: Path, candidate_root: Path, relation: Mapping[st
         old_moved = True
         rename_noreplace(candidate_root, old_root)
         candidate_moved = True
-        verify_published(old_root, relation["project_id"])
+        verify_published(old_root, plan["project_id"])
     except Exception as error:
         try:
             if candidate_moved and old_root.exists():
@@ -1790,68 +2164,90 @@ def promote_supersede(old_root: Path, candidate_root: Path, relation: Mapping[st
             if old_moved and not old_root.exists() and quarantine.exists():
                 rename_noreplace(quarantine, old_root)
         except Exception as rollback_error:
-            raise TechnicalError(f"supersede rollback failed: {rollback_error}", error_code="supersede_rollback") from error
+            raise TechnicalError(f"repair rollback failed: {rollback_error}", error_code="repair_rollback") from error
         if isinstance(error, SOPError):
             raise
-        raise TechnicalError(f"supersede promotion failed: {error}", error_code="supersede_atomicity") from error
+        raise TechnicalError(f"repair publication failed: {error}", error_code="repair_atomicity") from error
     shutil.rmtree(quarantine)
-    record_path = output_paths(old_root, relation["project_id"])["supersession"]
-    record = json.loads(record_path.read_text(encoding="utf-8"))
+    record_path = output_paths(old_root, plan["project_id"])["repair_record"]
+    record = _read_json_object(record_path, "repair_identity")
     record["replacement_verification"] = "PASS"
     record["replaced_at_utc"] = utc_now()
-    record["new_final_success_sha256"] = sha256_file(output_paths(old_root, relation["project_id"])["success"])
+    record["new_final_success_sha256"] = sha256_file(output_paths(old_root, plan["project_id"])["success"])
     json_dump(record_path, record)
     return old_root
 
 
-def execute_run(project_id: str, input_fn: Callable[[], str] = input, client: GDCClient | None = None, *, supersede_old_root: Path | None = None) -> int:
-    project_code(project_id)
-    home = Path.home()
-    root = output_root(home, project_id)
-    supersede_mode = supersede_old_root is not None
-    gate = inspect_existing(root, project_id)
-    if supersede_mode:
-        if gate != "PARTIAL_RESULT_PRESENT":
-            print(gate, file=sys.stderr)
-            return 3
-        supersede_old_root = root
-    elif gate != "ABSENT":
-        print(gate, file=sys.stderr)
-        return 3
-    started = utc_now()
-    run_id = new_run_id()
+def frozen_target_files(client: GDCClient, plan: Mapping[str, Any], target_file_ids: Sequence[str]) -> tuple[dict[str, dict[str, str]], list[dict[str, Any]]]:
+    if not target_file_ids:
+        return {}, []
+    filter_value = {"op": "in", "content": {"field": "file_id", "value": sorted(target_file_ids, key=ascii_sort_key)}}
+    rows, calls = client.collection("files", filter_value, FILE_FIELDS, page_size=1000)
+    expected = {file_id: plan["selected_files"][file_id] for file_id in target_file_ids}
+    available: dict[str, dict[str, str]] = {}
+    for row in rows:
+        if not isinstance(row, Mapping):
+            raise TechnicalError("frozen-target response contains a malformed record", error_code="repair_target_schema")
+        file_id = text(row.get("file_id") or row.get("id"))
+        if file_id not in expected or file_id in available:
+            raise TechnicalError("frozen-target response contains an unexpected or duplicate file", error_code="repair_target_identity")
+        expected_row = expected[file_id]
+        if any(text(row.get(key)) != expected_row[key] for key in ("file_name", "md5sum", "file_size")):
+            raise TechnicalError(f"frozen target identity changed for {file_id}", error_code="repair_target_identity")
+        cases = row.get("cases")
+        if isinstance(cases, list) and cases and not any(nested(case, "project", "project_id") == plan["project_id"] for case in cases if isinstance(case, Mapping)):
+            raise TechnicalError(f"frozen target project identity changed for {file_id}", error_code="repair_target_identity")
+        available[file_id] = expected_row
+    return available, calls
+
+
+def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[], str], api_client: GDCClient, root: Path, started: str, run_id: str) -> int:
     metadata: MetadataRun | None = None
-    staging: Path | None = None
+    staging: Path | None = dispatch.staging
     try:
-        metadata = discover_metadata(client or GDCClient(), project_id)
-        for line in preflight_lines(metadata, root):
-            print(line)
-        selection = choose_scope_and_gene(metadata, input_fn)
-        if selection is None:
-            return 3
-        scope, gene_type = selection
-        print("Proceed [P] / Quit [Q]")
-        if read_choice(input_fn).upper() != "P":
-            print("STOPPED_FOR_REVIEW: user_quit; no expression data were downloaded.")
-            return 3
-        dtt_path, dtt_version, dtt_arch = resolve_dtt()
-        api_client = client or GDCClient()
-        status2_response, status2_transport = api_client.status()
-        state2 = add_status(metadata.status_records, "S2", status2_response)
-        metadata.raw_calls.append({"name": "status", "transport": status2_transport, "response": status2_response})
-        if state2 != metadata.state:
-            raise ReviewError("GDC status changed after Proceed and before transfer", error_code="gdc_state_changed")
-        fingerprint_value = fingerprint(metadata, scope, gene_type, dtt_version, dtt_arch)
-        parent = root.parent
-        parent.mkdir(parents=True, exist_ok=True)
-        name = f"TCGA_{project_code(project_id)}"
-        staging = None if supersede_mode else find_resume_staging(parent, name, fingerprint_value)
-        if staging is None:
-            suffix = "supersede.staging" if supersede_mode else "staging"
-            staging = parent / f".SOP-GDC-001_{name}_{run_id}.{suffix}"
-            staging.mkdir()
-            json_dump(staging / "resume_fingerprint.json", {"fingerprint": fingerprint_value, "created_at_utc": utc_now(), "project_id": project_id, "status": "STAGING"})
-        log_lines = [f"[STAGE] metadata preflight project={project_id}", f"[STAGE] selected scope={scope} gene_type={gene_type}"]
+        if dispatch.outcome == "NEW":
+            metadata = discover_metadata(api_client, project_id)
+            for line in preflight_lines(metadata, root):
+                print(line)
+            selection = choose_scope_and_gene(metadata, input_fn)
+            if selection is None:
+                return 3
+            scope, gene_type = selection
+            print("Proceed [P] / Quit [Q]")
+            if read_choice(input_fn).upper() != "P":
+                print("STOPPED_FOR_REVIEW: user_quit; no expression data were downloaded.")
+                return 3
+            dtt_path, dtt_version, dtt_arch = resolve_dtt()
+            status_response, status_transport = api_client.status()
+            state = add_status(metadata.status_records, "S2", status_response)
+            metadata.raw_calls.append({"name": "status", "transport": status_transport, "response": status_response})
+            if state != metadata.state:
+                raise ReviewError("GDC status changed after Proceed and before transfer", error_code="gdc_state_changed")
+            fingerprint_value_payload = fingerprint_payload(metadata, scope, gene_type, dtt_version, dtt_arch)
+            fingerprint_value = fingerprint_from_payload(fingerprint_value_payload)
+            staging = root.parent / f".SOP-GDC-001_TCGA_{project_code(project_id)}_{run_id}.staging"
+            staging.mkdir(parents=True, exist_ok=False)
+            write_resume_plan(staging, metadata, scope, gene_type, fingerprint_value, fingerprint_value_payload, dtt_version, dtt_arch)
+        else:
+            resume = load_resume_staging(dispatch.staging, project_id) if dispatch.staging else None
+            if resume is None:
+                raise ReviewError("unfinished staging is missing", error_code="staging_identity")
+            metadata, scope, gene_type = resume["metadata"], resume["scope"], resume["gene_type"]
+            fingerprint_value, dtt_version, dtt_arch = resume["fingerprint"], resume["dtt_version"], resume["dtt_architecture"]
+            print(f"Resuming exact staging for {project_id}: {scope} + {gene_type}")
+            print("Proceed [P] / Quit [Q]")
+            if read_choice(input_fn).upper() != "P":
+                print("STOPPED_FOR_REVIEW: user_quit; no expression data were downloaded.")
+                return 3
+            dtt_path, actual_version, actual_arch = resolve_dtt()
+            if (actual_version, actual_arch) != (dtt_version, dtt_arch) or fingerprint(metadata, scope, gene_type, actual_version, actual_arch) != fingerprint_value:
+                raise ReviewError("unfinished staging transfer or fingerprint identity changed", error_code="staging_identity")
+            status_response, status_transport = api_client.status()
+            state = add_status([], "RESUME", status_response)
+            metadata.raw_calls.append({"name": "status", "transport": status_transport, "response": status_response})
+            if state != metadata.state:
+                raise ReviewError("GDC status changed before exact staging resume", error_code="gdc_state_changed")
+        log_lines = [f"[STAGE] project={project_id}", f"[STAGE] selected scope={scope} gene_type={gene_type}"]
         source_paths, attempts, dtt_path, dtt_version, dtt_arch = transfer_files(staging, metadata.selected_files, log_lines)
         delivered = update_transfer_records(metadata, source_paths, attempts)
         if not delivered:
@@ -1860,29 +2256,19 @@ def execute_run(project_id: str, input_fn: Callable[[], str] = input, client: GD
         verify_sources(source_paths, {file_id: metadata.selected_files[file_id] for file_id in source_paths}, genes)
         make_tree(staging)
         paths = output_paths(staging, project_id)
-        canonical_rows = delivered
-        build_matrix(paths["canonical_raw"], source_paths, canonical_rows, genes, False)
-        build_matrix(paths["canonical_display"], source_paths, canonical_rows, genes, True)
+        build_matrix(paths["canonical_raw"], source_paths, delivered, genes, False)
+        build_matrix(paths["canonical_display"], source_paths, delivered, genes, True)
         chosen_sample_ids = {row["sample_submitter_id"] for row in delivered if scope_member(row, scope)}
         derived_paths: list[Path] = []
         if scope != "All samples" or gene_type != "ALL":
             prefix = f"TCGA_{project_code(project_id)}_{SCOPE_SLUGS[scope]}_{gene_type if gene_type != 'ALL' else 'all_genes'}"
-            derived_paths = [
-                paths["canonical_raw"].parent / f"{prefix}_unstranded_raw_counts.tsv",
-                paths["canonical_display"].parent / f"{prefix}_log2_fpkm_uq_plus_1.tsv",
-            ]
+            derived_paths = [paths["canonical_raw"].parent / f"{prefix}_unstranded_raw_counts.tsv", paths["canonical_display"].parent / f"{prefix}_log2_fpkm_uq_plus_1.tsv"]
             derive_matrix(paths["canonical_raw"], derived_paths[0], scope, gene_type, chosen_sample_ids)
             derive_matrix(paths["canonical_display"], derived_paths[1], scope, gene_type, chosen_sample_ids)
-        status3_response, status3_transport = api_client.status()
-        state3 = add_status(metadata.status_records, "S3", status3_response)
-        if state3 != metadata.state:
-            raise ReviewError("GDC status changed before publication", error_code="gdc_state_changed")
-        metadata.raw_calls.append({"name": "status", "transport": status3_transport, "response": status3_response})
         status_value = "COMPLETE" if len(delivered) == len(metadata.selected_files) else "PARTIAL"
         universe_payload = source_universe_payload(metadata)
         universe_hash = stable_sha256(universe_payload)
-        snapshot = build_snapshot(metadata, metadata.status_records)
-        json_dump(paths["snapshot"], snapshot)
+        json_dump(paths["snapshot"], build_snapshot(metadata, metadata.status_records))
         paths["download_manifest"].write_text(metadata.manifest_text, encoding="utf-8", newline="\n")
         write_tsv(paths["project_summary"], tuple(project_summary(metadata, delivered)), [project_summary(metadata, delivered)])
         write_tsv(paths["sample_disposition"], SAMPLE_FIELDS, metadata.sample_rows)
@@ -1901,8 +2287,6 @@ def execute_run(project_id: str, input_fn: Callable[[], str] = input, client: GD
             derived_sample_headers = sorted(chosen_sample_ids, key=ascii_sort_key)
             validate_matrix(derived_paths[0], expected_derived_genes, derived_sample_headers, False)
             validate_matrix(derived_paths[1], expected_derived_genes, derived_sample_headers, True)
-        # Source cleanup is gated by source integrity, canonical/derived axis
-        # validation and the complete machine evidence written above.
         shutil.rmtree(staging / "verified_sources", ignore_errors=True)
         for temporary in staging.glob("download_attempt_*"):
             shutil.rmtree(temporary, ignore_errors=True)
@@ -1911,53 +2295,31 @@ def execute_run(project_id: str, input_fn: Callable[[], str] = input, client: GD
         source_cleanup = "PASS" if not (staging / "verified_sources").exists() and not list(staging.glob("download_attempt_*")) else "FAIL"
         write_readme(staging, metadata, delivered, scope, gene_type, status_value, paths)
         write_report(staging, metadata, delivered, scope, gene_type, status_value, attempts)
-        validation = validation_rows(metadata, delivered, genes, scope, gene_type, dtt_path, source_cleanup)
-        write_tsv(paths["validation"], VALIDATION_FIELDS, validation)
+        write_tsv(paths["validation"], VALIDATION_FIELDS, validation_rows(metadata, delivered, genes, scope, gene_type, dtt_path, source_cleanup))
         json_dump(paths["run_manifest"], {
-            "schema_version": VERSION, "sop_name": PRODUCT_NAME, "sop_version": VERSION, "run_id": run_id, "candidate_id": run_id, "supersedes_run_id": None,
+            "schema_version": VERSION, "sop_name": PRODUCT_NAME, "sop_version": VERSION, "run_id": run_id, "candidate_id": run_id, "repair": None,
             "status": status_value, "project_id": project_id, "output_root": str(root), "started_at_utc": started, "completed_at_utc": utc_now(),
-            "gdc_status": metadata.state, "gdc_data_release": metadata.state["data_release_version"], "expression_contract": EXPRESSION_FILTER,
+            "gdc_status": metadata.state, "gdc_data_release": metadata.state["data_release_version"], "planning_release": metadata.state["data_release_version"], "expression_contract": EXPRESSION_FILTER,
             "sample_unit": "one unique GDC sample per column", "sample_scope": scope, "gene_type": gene_type,
             "canonical_raw": paths["canonical_raw"].relative_to(staging).as_posix(), "canonical_display": paths["canonical_display"].relative_to(staging).as_posix(),
             "canonical_gene_rows": len(genes), "canonical_sample_columns": len(delivered), "derived_artifacts": [path.relative_to(staging).as_posix() for path in paths["canonical_raw"].parent.glob(f"{paths['canonical_raw'].stem.split('_all_samples')[0]}_*.tsv") if path not in {paths["canonical_raw"], paths["canonical_display"]}],
-            "selected_file_count": len(metadata.selected_files), "delivered_sample_count": len(delivered), "failed_sample_count": len(metadata.selected_files) - len(delivered),
+            "selected_file_count": len(metadata.selected_files), "planned_sample_ids": sorted({row["sample_id"] for row in metadata.sample_rows if row.get("selected_file_id")}, key=ascii_sort_key), "delivered_sample_count": len(delivered), "failed_sample_count": len(metadata.selected_files) - len(delivered),
+            "planned_targets": {row["sample_id"]: {"sample_id": row["sample_id"], "sample_submitter_id": row["sample_submitter_id"], "file_id": row["selected_file_id"], "file_name": metadata.selected_files[row["selected_file_id"]]["file_name"], "md5sum": metadata.selected_files[row["selected_file_id"]]["md5sum"], "file_size": metadata.selected_files[row["selected_file_id"]]["file_size"]} for row in metadata.sample_rows if row.get("selected_file_id")},
             "download_backend": "GDC Data Transfer Tool 2.3.0", "dtt_absolute_path": str(dtt_path), "dtt_version": dtt_version, "dtt_architecture": dtt_arch,
             "dtt_connections": TRANSFER_CONNECTIONS, "chunk_size": CHUNK_SIZE, "max_file_attempts": MAX_FILE_ATTEMPTS, "download_attempts": attempts,
             "resume_fingerprint": fingerprint_value, "gencode_table_sha256": sha256_file(GENCODE_RESOURCE), "gene_axis_sha256": gene_axis_sha(genes),
             "source_universe": universe_payload, "source_universe_hash": universe_hash,
-            "delivered_sample_ids": sorted({row["sample_id"] for row in delivered}, key=ascii_sort_key), "delivered_sample_set_hash": delivered_sample_set_hash(delivered),
+            "delivered_sample_ids": sorted({row["sample_id"] for row in delivered}, key=ascii_sort_key), "successful_sample_ids": sorted({row["sample_id"] for row in delivered}, key=ascii_sort_key), "failed_sample_ids": sorted({row["sample_id"] for row in metadata.sample_rows if row.get("selected_file_id")} - {row["sample_id"] for row in delivered}, key=ascii_sort_key), "delivered_sample_set_hash": delivered_sample_set_hash(delivered),
             "source_cleanup_status": source_cleanup, "reserved_empty_directories": ["04_results", "05_figures"], "no_clobber_publication": True,
         })
-        # The resume marker is staging-only; its exact fingerprint is carried
-        # in run_manifest before inventory and publication.
         (staging / "resume_fingerprint.json").unlink(missing_ok=True)
+        (staging / "resume_plan.json").unlink(missing_ok=True)
         (staging / "transfer_attempts.json").unlink(missing_ok=True)
-        (paths["log"]).write_text("\n".join(f"{utc_now()} {line}" for line in log_lines + [f"[EVENT] status={status_value}", "[EVENT] source cleanup PASS", "[EVENT] final artifacts fixed before inventory"]) + "\n", encoding="utf-8", newline="\n")
+        paths["log"].write_text("\n".join(f"{utc_now()} {line}" for line in log_lines + [f"[EVENT] status={status_value}", "[EVENT] source cleanup PASS", "[EVENT] final artifacts fixed before inventory"]) + "\n", encoding="utf-8", newline="\n")
         expected_inventory = artifact_rows(staging)
         write_tsv(paths["inventory"], ("relative_path", "artifact_role", "size_bytes", "sha256"), expected_inventory)
         verify_inventory(staging, expected_inventory)
         paths["success"].write_text(f"status={status_value}\nrun_id={run_id}\nartifact_inventory_sha256={sha256_file(paths['inventory'])}\n", encoding="utf-8", newline="\n")
-        if supersede_mode:
-            verify_published(staging, project_id)
-            relation = supersede_relation(root, staging)
-            if relation["supersede_eligibility"] == "SOURCE_UNIVERSE_CHANGED_REQUIRES_AUTHORIZATION":
-                print("SOURCE_UNIVERSE_CHANGED_REQUIRES_AUTHORIZATION", file=sys.stderr)
-                staging = None
-                return 3
-            if relation["supersede_eligibility"] == "NO_SUPERSEDE_IMPROVEMENT":
-                print("NO_SUPERSEDE_IMPROVEMENT", file=sys.stderr)
-                staging = None
-                return 3
-            print("Replace existing PARTIAL [R] / Keep existing [K]")
-            if read_choice(input_fn).upper() != "R":
-                print(f"KEEP_EXISTING_PARTIAL: candidate retained as non-accepted staging at {staging}")
-                staging = None
-                return 3
-            write_supersession_record(staging, root, relation, "R")
-            promoted = promote_supersede(root, staging, relation)
-            staging = None
-            print(f"PASS: {PRODUCT_NAME} {VERSION} superseded {promoted} ({status_value})")
-            return 0
         if root.exists():
             raise ReviewError(f"output appeared before publication: {root}", error_code="existing_output")
         rename_noreplace(staging, root)
@@ -1968,27 +2330,176 @@ def execute_run(project_id: str, input_fn: Callable[[], str] = input, client: GD
     except CLIError:
         raise
     except ReviewError as error:
-        if staging is not None and staging.exists() and error.error_code == "existing_output":
-            shutil.rmtree(staging, ignore_errors=True)
-        elif staging is not None and staging.exists() and error.error_code not in {"dtt_missing", "dtt_version", "gdc_state_changed"}:
-            shutil.rmtree(staging, ignore_errors=True)
-        write_failure_record(home, project_id, run_id, error, started, metadata)
+        write_failure_record(Path.home(), project_id, run_id, error, started, metadata)
         print(f"STOPPED_FOR_REVIEW: {error.error_code}; {error}", file=sys.stderr)
         return 3
     except SOPError as error:
-        if staging is not None and staging.exists():
-            # A staging tree is intentionally retained only for exact resume.
-            pass
-        write_failure_record(home, project_id, run_id, error, started, metadata)
+        write_failure_record(Path.home(), project_id, run_id, error, started, metadata)
         print(f"FAILED: {error.error_code}; {error}", file=sys.stderr)
         return 1
 
 
-HELP_TEXT = """SOP-GDC-001 0.3.0
-Usage: SOP-GDC-001 TCGA-<PROJECT_CODE>
-       SOP-GDC-001 TCGA-<PROJECT_CODE> --supersede-partial
+def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[], str], api_client: GDCClient, root: Path, started: str, run_id: str) -> int:
+    plan = dispatch.accepted
+    if plan is None:
+        print("UNSAFE_REFUSE: accepted PARTIAL identity is unavailable", file=sys.stderr)
+        return 3
+    staging: Path | None = dispatch.staging
+    metadata: MetadataRun | None = None
+    try:
+        print("Accepted PARTIAL result found.")
+        print(f"Completed samples: {len(plan['successful_sample_ids'])}")
+        print(f"Samples remaining: {len(plan['failed_sample_ids'])}")
+        print("Mode: PARTIAL repair")
+        status_response, status_transport = api_client.status()
+        current_state = add_status([], "R0", status_response)
+        target_file_ids = [plan["selected_by_sample"][sample_id]["file_id"] for sample_id in plan["failed_sample_ids"]]
+        available, target_calls = frozen_target_files(api_client, plan, target_file_ids)
+        print("Proceed [P] / Quit [Q]")
+        if read_choice(input_fn).upper() != "P":
+            print("STOPPED_FOR_REVIEW: user_quit; accepted PARTIAL remains unchanged.")
+            return 3
+        if staging is None:
+            staging = root.parent / f".SOP-GDC-001_TCGA_{project_code(project_id)}_{run_id}.staging"
+            staging.mkdir(parents=True, exist_ok=False)
+            json_dump(staging / "resume_fingerprint.json", {"fingerprint": plan["fingerprint"], "created_at_utc": utc_now(), "project_id": project_id, "status": "REPAIR_STAGING"})
+            json_dump(staging / "repair_state.json", {"mode": "repair", "project_id": project_id, "fingerprint": plan["fingerprint"], "accepted_baseline": plan["baseline"], "planning_release": plan["planning_release"], "scope": plan["scope"], "gene_type": plan["gene_type"], "target_sample_ids": plan["failed_sample_ids"], "target_file_ids": target_file_ids, "created_at_utc": utc_now()})
+        else:
+            repair_state_for(staging, plan, project_id)
+        local_targets: dict[str, dict[str, str]] = {}
+        for file_id in target_file_ids:
+            local = staging / "verified_sources" / file_id
+            expected = plan["selected_files"][file_id]
+            if local.is_file() and local.stat().st_size == int(expected["file_size"]) and md5_file(local) == expected["md5sum"]:
+                local_targets[file_id] = expected
+        selected_for_transfer = {**available, **local_targets}
+        log_lines = [f"[REPAIR] project={project_id}", f"[REPAIR] target_samples={len(plan['failed_sample_ids'])}"]
+        source_paths: dict[str, Path] = {}
+        attempts: list[dict[str, Any]] = []
+        dtt_path: Path | None = None
+        dtt_version, dtt_arch = "", ""
+        if selected_for_transfer:
+            source_paths, attempts, dtt_path, dtt_version, dtt_arch = transfer_files(staging, selected_for_transfer, log_lines)
+        new_source_ids = set(source_paths) - {plan["selected_by_sample"][sample_id]["file_id"] for sample_id in plan["successful_sample_ids"]}
+        if not new_source_ids:
+            print("FAILED: no additional sample succeeded; accepted PARTIAL remains unchanged.", file=sys.stderr)
+            return 1
+        genes = load_gene_table()
+        verify_sources(source_paths, {file_id: plan["selected_files"][file_id] for file_id in new_source_ids}, genes)
+        new_rows = [plan["selected_by_sample"][sample_id] for sample_id in plan["failed_sample_ids"] if plan["selected_by_sample"][sample_id]["file_id"] in new_source_ids]
+        shutil.copytree(root, staging, dirs_exist_ok=True)
+        paths = output_paths(staging, project_id)
+        old_paths = output_paths(root, project_id)
+        sample_rows, mapping_rows = merge_repair_transfer_records(plan, new_source_ids)
+        current_status_records = [{"gate": "R0", "checked_at_utc": utc_now(), "facts": current_state, "response": status_response}]
+        raw_calls = [{"name": "status", "transport": status_transport, "response": status_response}, {"name": "frozen_target_files", "calls": target_calls}]
+        metadata = repair_metadata({**plan, "sample_rows": sample_rows, "mapping_rows": mapping_rows}, current_state, current_status_records, raw_calls)
+        delivered = sorted((row for row in sample_rows if row.get("transfer_status") == "DELIVERED"), key=lambda row: ascii_sort_key(row["sample_submitter_id"]))
+        combine_matrix(old_paths["canonical_raw"], paths["canonical_raw"], {file_id: source_paths[file_id] for file_id in new_source_ids}, new_rows, genes, False)
+        combine_matrix(old_paths["canonical_display"], paths["canonical_display"], {file_id: source_paths[file_id] for file_id in new_source_ids}, new_rows, genes, True)
+        chosen_sample_ids = {row["sample_submitter_id"] for row in delivered if scope_member(row, plan["scope"])}
+        derived_paths: list[Path] = []
+        if plan["scope"] != "All samples" or plan["gene_type"] != "ALL":
+            prefix = f"TCGA_{project_code(project_id)}_{SCOPE_SLUGS[plan['scope']]}_{plan['gene_type'] if plan['gene_type'] != 'ALL' else 'all_genes'}"
+            derived_paths = [paths["canonical_raw"].parent / f"{prefix}_unstranded_raw_counts.tsv", paths["canonical_display"].parent / f"{prefix}_log2_fpkm_uq_plus_1.tsv"]
+            derive_matrix(paths["canonical_raw"], derived_paths[0], plan["scope"], plan["gene_type"], chosen_sample_ids)
+            derive_matrix(paths["canonical_display"], derived_paths[1], plan["scope"], plan["gene_type"], chosen_sample_ids)
+        status_value = "COMPLETE" if len(delivered) == len(plan["planned_sample_ids"]) else "PARTIAL"
+        attempted_file_ids = {text(record.get("file_id")) for record in attempts if record.get("file_id")}
+        attempted_sample_ids = [sample_id for sample_id in plan["failed_sample_ids"] if plan["selected_by_sample"][sample_id]["file_id"] in attempted_file_ids or plan["selected_by_sample"][sample_id]["file_id"] in new_source_ids]
+        write_tsv(paths["project_summary"], tuple(project_summary(metadata, delivered)), [project_summary(metadata, delivered)])
+        write_tsv(paths["sample_disposition"], SAMPLE_FIELDS, sample_rows)
+        write_tsv(paths["mapping"], MAPPING_FIELDS, mapping_rows)
+        write_tsv(paths["status"], STATUS_FIELDS, status_tsv_rows(current_status_records, current_state))
+        write_tsv(paths["source_manifest"], SOURCE_MANIFEST_FIELDS, source_manifest_rows_frozen(plan))
+        expected_sample_headers = [row["sample_submitter_id"] for row in delivered]
+        raw_header, raw_gene_ids = validate_matrix(paths["canonical_raw"], genes, expected_sample_headers, False)
+        display_header, display_gene_ids = validate_matrix(paths["canonical_display"], genes, expected_sample_headers, True)
+        if raw_header != display_header or raw_gene_ids != display_gene_ids:
+            raise TechnicalError("repair canonical raw/display axes differ", error_code="matrix_axis")
+        expected_derived_genes = [gene for gene in genes if plan["gene_type"] == "ALL" or gene["gene_type"] == plan["gene_type"]]
+        if derived_paths:
+            validate_matrix(derived_paths[0], expected_derived_genes, sorted(chosen_sample_ids, key=ascii_sort_key), False)
+            validate_matrix(derived_paths[1], expected_derived_genes, sorted(chosen_sample_ids, key=ascii_sort_key), True)
+        shutil.rmtree(staging / "verified_sources", ignore_errors=True)
+        for temporary in staging.glob("download_attempt_*"):
+            shutil.rmtree(temporary, ignore_errors=True)
+        for temporary in staging.glob("chunk_*.tsv"):
+            temporary.unlink(missing_ok=True)
+        status_cleanup = "PASS"
+        write_readme(staging, metadata, delivered, plan["scope"], plan["gene_type"], status_value, paths)
+        write_repair_report(staging, plan, current_state["data_release_version"], delivered, attempts, status_value)
+        write_tsv(paths["validation"], VALIDATION_FIELDS, validation_rows(metadata, delivered, genes, plan["scope"], plan["gene_type"], dtt_path or Path("repair-local-source"), status_cleanup))
+        new_run_manifest = {
+            "schema_version": VERSION, "sop_name": PRODUCT_NAME, "sop_version": VERSION, "run_id": run_id, "candidate_id": run_id,
+            "status": status_value, "project_id": project_id, "output_root": str(root), "started_at_utc": started, "completed_at_utc": utc_now(),
+            "gdc_status": current_state, "gdc_data_release": current_state["data_release_version"], "planning_release": plan["planning_release"], "current_repair_execution_release": current_state["data_release_version"], "expression_contract": EXPRESSION_FILTER,
+            "sample_unit": "one unique GDC sample per column", "sample_scope": plan["scope"], "gene_type": plan["gene_type"], "canonical_raw": paths["canonical_raw"].relative_to(staging).as_posix(), "canonical_display": paths["canonical_display"].relative_to(staging).as_posix(),
+            "canonical_gene_rows": len(genes), "canonical_sample_columns": len(delivered), "derived_artifacts": [path.relative_to(staging).as_posix() for path in paths["canonical_raw"].parent.glob(f"{paths['canonical_raw'].stem.split('_all_samples')[0]}_*.tsv") if path not in {paths["canonical_raw"], paths["canonical_display"]}],
+            "selected_file_count": len(plan["selected_files"]), "planned_sample_ids": plan["planned_sample_ids"], "planned_targets": {sample_id: {"sample_id": sample_id, "sample_submitter_id": plan["selected_by_sample"][sample_id]["sample_submitter_id"], "file_id": plan["selected_by_sample"][sample_id]["file_id"], "file_name": plan["source_by_file"][plan["selected_by_sample"][sample_id]["file_id"]]["file_name"], "md5sum": plan["source_by_file"][plan["selected_by_sample"][sample_id]["file_id"]]["md5sum"], "file_size": plan["source_by_file"][plan["selected_by_sample"][sample_id]["file_id"]]["file_size"]} for sample_id in plan["planned_sample_ids"]}, "delivered_sample_count": len(delivered), "failed_sample_count": len(plan["planned_sample_ids"]) - len(delivered), "successful_sample_ids": sorted({row["sample_id"] for row in delivered}, key=ascii_sort_key), "failed_sample_ids": sorted(set(plan["planned_sample_ids"]) - {row["sample_id"] for row in delivered}, key=ascii_sort_key),
+            "download_backend": "GDC Data Transfer Tool 2.3.0", "dtt_absolute_path": str(dtt_path) if dtt_path else "staging-validated", "dtt_version": dtt_version, "dtt_architecture": dtt_arch, "dtt_connections": TRANSFER_CONNECTIONS, "chunk_size": CHUNK_SIZE, "max_file_attempts": MAX_FILE_ATTEMPTS, "download_attempts": attempts,
+            "resume_fingerprint": plan["fingerprint"], "gencode_table_sha256": sha256_file(GENCODE_RESOURCE), "gene_axis_sha256": gene_axis_sha(genes), "source_universe": plan["manifest"].get("source_universe", {"project_id": project_id, "frozen_from_run_id": plan["run_id"]}), "source_universe_hash": plan["manifest"].get("source_universe_hash", ""), "delivered_sample_ids": sorted({row["sample_id"] for row in delivered}, key=ascii_sort_key), "delivered_sample_set_hash": delivered_sample_set_hash(delivered), "repair": {"original_run_id": plan["run_id"], "original_planning_release": plan["planning_release"], "current_repair_execution_release": current_state["data_release_version"], "accepted_baseline": plan["baseline"], "attempted_sample_ids": sorted({row["sample_id"] for row in new_rows}, key=ascii_sort_key), "newly_successful_sample_ids": sorted({row["sample_id"] for row in new_rows}, key=ascii_sort_key), "still_failed_sample_ids": sorted(set(plan["planned_sample_ids"]) - {row["sample_id"] for row in delivered}, key=ascii_sort_key)},
+            "source_cleanup_status": status_cleanup, "reserved_empty_directories": ["04_results", "05_figures"], "no_clobber_publication": True,
+        }
+        json_dump(paths["run_manifest"], new_run_manifest)
+        write_repair_record(staging, plan, run_id, status_value, current_state["data_release_version"], attempted_sample_ids, [row["sample_id"] for row in new_rows], sorted(set(plan["planned_sample_ids"]) - {row["sample_id"] for row in delivered}, key=ascii_sort_key))
+        (staging / "resume_fingerprint.json").unlink(missing_ok=True)
+        (staging / "repair_state.json").unlink(missing_ok=True)
+        (staging / "transfer_attempts.json").unlink(missing_ok=True)
+        paths["log"].write_text("\n".join(f"{utc_now()} {line}" for line in [f"[REPAIR] project={project_id}", f"[EVENT] status={status_value}", "[EVENT] source cleanup PASS", "[EVENT] final artifacts fixed before inventory"]) + "\n", encoding="utf-8", newline="\n")
+        expected_inventory = artifact_rows(staging)
+        write_tsv(paths["inventory"], ("relative_path", "artifact_role", "size_bytes", "sha256"), expected_inventory)
+        verify_inventory(staging, expected_inventory)
+        paths["success"].write_text(f"status={status_value}\nrun_id={run_id}\nartifact_inventory_sha256={sha256_file(paths['inventory'])}\n", encoding="utf-8", newline="\n")
+        promote_repair(root, staging, plan, run_id)
+        staging = None
+        print(f"PASS: {PRODUCT_NAME} {VERSION} repaired {root} ({status_value})")
+        return 0
+    except ReviewError as error:
+        write_failure_record(Path.home(), project_id, run_id, error, started, metadata)
+        print(f"STOPPED_FOR_REVIEW: {error.error_code}; {error}", file=sys.stderr)
+        return 3
+    except SOPError as error:
+        write_failure_record(Path.home(), project_id, run_id, error, started, metadata)
+        print(f"FAILED: {error.error_code}; {error}", file=sys.stderr)
+        return 1
+
+
+def write_repair_report(root: Path, plan: Mapping[str, Any], current_release: str, delivered: Sequence[Mapping[str, str]], attempts: Sequence[Mapping[str, Any]], status: str) -> None:
+    prefix = f"TCGA_{project_code(plan['project_id'])}"
+    (root / "06_reports" / f"{prefix}_run_report.md").write_text("\n".join((
+        f"# {PRODUCT_NAME} repair report: {plan['project_id']}", "", f"- Status: {status}", f"- Original planning release: {plan['planning_release']}", f"- Current repair execution release: {current_release}",
+        f"- Samples delivered: {len(delivered)}; samples remaining: {len(plan['planned_sample_ids']) - len(delivered)}", f"- Repair transfer attempts recorded: {len(attempts)} file-attempt records", f"- Frozen request fingerprint: `{plan['fingerprint']}`", "- The accepted PARTIAL baseline remained canonical until candidate validation and transactional publication.", "",
+    )) + "\n", encoding="utf-8", newline="\n")
+
+
+def execute_run(project_id: str, input_fn: Callable[[], str] | None = None, client: GDCClient | None = None) -> int:
+    input_fn = input if input_fn is None else input_fn
+    project_code(project_id)
+    home = Path.home()
+    root = output_root(home, project_id)
+    dispatch = classify_local_state(root.parent, project_id)
+    if dispatch.outcome == "COMPLETE_REFUSE":
+        print("COMPLETE_REFUSE: accepted COMPLETE result is protected; no network or mutation.", file=sys.stderr)
+        return 3
+    if dispatch.outcome == "UNSAFE_REFUSE":
+        print(f"UNSAFE_REFUSE: {dispatch.reason}; no network or mutation.", file=sys.stderr)
+        return 3
+    started, run_id = utc_now(), new_run_id()
+    api_client = client or GDCClient()
+    if dispatch.outcome in {"PARTIAL_REPAIR"} or (dispatch.outcome == "RESUME" and dispatch.accepted is not None):
+        return execute_repair(project_id, dispatch, input_fn, api_client, root, started, run_id)
+    return execute_initial(project_id, dispatch, input_fn, api_client, root, started, run_id)
+
+
+HELP_TEXT = """SOP-GDC-001 0.4.0
+Usage: SOP-GDC-001 --list
        SOP-GDC-001 --help
        SOP-GDC-001 --version
+       SOP-GDC-001 <PROJECT_ID>
+
+List current official TCGA project IDs and names from GDC metadata.
+Run one exact project with: SOP-GDC-001 TCGA-<PROJECT_CODE>
 """
 
 
@@ -2000,12 +2511,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args == ["--version"]:
         print(f"{PRODUCT_NAME} {VERSION}")
         return 0
-    if len(args) not in {1, 2} or (len(args) == 2 and args[1] != "--supersede-partial"):
-        print("CLI_MISUSE: expected SOP-GDC-001 TCGA-<PROJECT_CODE> [--supersede-partial]", file=sys.stderr)
+    if "--supersede-partial" in args:
+        print("CLI_MISUSE: --supersede-partial was removed; rerun the ordinary SOP-GDC-001 <PROJECT_ID> command", file=sys.stderr)
+        return 2
+    if "--list" in args:
+        if args != ["--list"]:
+            print("CLI_MISUSE: --list is an independent top-level mode", file=sys.stderr)
+            return 2
+        try:
+            return list_current_tcga_projects()
+        except SOPError as error:
+            print(f"FAILED: {error.error_code}; {error}", file=sys.stderr)
+            return 1
+    if len(args) != 1 or args[0].startswith("-"):
+        print("CLI_MISUSE: expected SOP-GDC-001 --list | --help | --version | <PROJECT_ID>", file=sys.stderr)
         return 2
     try:
-        if len(args) == 2:
-            return execute_run(args[0], supersede_old_root=output_root(Path.home(), args[0]))
         return execute_run(args[0])
     except CLIError as error:
         print(f"CLI_MISUSE: {error}", file=sys.stderr)

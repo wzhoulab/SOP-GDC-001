@@ -1,18 +1,20 @@
 import csv
 import hashlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from types import SimpleNamespace
 from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location("sop_gdc_001_v0_3_0", ROOT / "SOP_GDC_001_v0.3.0.py")
+SPEC = importlib.util.spec_from_file_location("sop_gdc_001_v0_4_0", ROOT / "SOP_GDC_001_v0.4.0.py")
 assert SPEC is not None and SPEC.loader is not None
 sop = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = sop
@@ -254,20 +256,7 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(delivered, [])
             self.assertEqual(metadata.sample_rows[0]["transfer_status"], "FAILED")
 
-    def test_explicit_supersede_identity_is_read_only_and_legacy_forbidden(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            old = root / "old"; candidate = root / "candidate"
-            (old / "08_manifest").mkdir(parents=True); (candidate / "08_manifest").mkdir(parents=True)
-            (old / "08_manifest/run_manifest.json").write_text(json.dumps({"sop_version": "0.2.0", "schema_version": "0.2.0", "status": "PARTIAL", "project_id": "TCGA-BRCA", "run_id": "old"}), encoding="utf-8")
-            (candidate / "08_manifest/run_manifest.json").write_text(json.dumps({"sop_version": "0.2.0", "schema_version": "0.2.0", "status": "COMPLETE", "project_id": "TCGA-BRCA", "run_id": "new"}), encoding="utf-8")
-            self.assertEqual(sop.supersede_relation(old, candidate)["supersedes_run_id"], "old")
-            (old / "08_manifest/run_manifest.json").write_text(json.dumps({"sop_version": "0.1.0", "schema_version": "0.1.0", "status": "SUCCESS", "project_id": "TCGA-BRCA", "run_id": "legacy"}), encoding="utf-8")
-            with self.assertRaises(sop.ReviewError) as context:
-                sop.supersede_relation(old, candidate)
-            self.assertEqual(context.exception.error_code, "legacy_supersede_forbidden")
-
-    def test_existing_statuses_and_supersede_universe_boundaries(self):
+    def test_existing_statuses_remain_classified(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for status, expected in (("COMPLETE", "COMPLETE_RESULT_PRESENT"), ("PARTIAL", "PARTIAL_RESULT_PRESENT")):
@@ -276,22 +265,8 @@ class ContractTests(unittest.TestCase):
                 (tree / "SUCCESS").write_text("status\n", encoding="utf-8")
                 (tree / "08_manifest/run_manifest.json").write_text(json.dumps({"sop_version": "0.3.0", "schema_version": "0.3.0", "status": status, "project_id": "TCGA-BRCA"}), encoding="utf-8")
                 self.assertEqual(sop.inspect_existing(tree, "TCGA-BRCA"), expected)
-            old = root / "old"; candidate = root / "candidate"
-            (old / "08_manifest").mkdir(parents=True); (candidate / "08_manifest").mkdir(parents=True)
-            base = {"sop_version": "0.3.0", "schema_version": "0.3.0", "project_id": "TCGA-BRCA", "source_universe_hash": "u", "delivered_sample_ids": ["s1"], "run_id": "old"}
-            old_manifest = {**base, "status": "PARTIAL"}
-            candidate_manifest = {**base, "status": "PARTIAL", "run_id": "new", "delivered_sample_ids": ["s1"]}
-            (old / "08_manifest/run_manifest.json").write_text(json.dumps(old_manifest), encoding="utf-8")
-            (candidate / "08_manifest/run_manifest.json").write_text(json.dumps(candidate_manifest), encoding="utf-8")
-            self.assertEqual(sop.supersede_relation(old, candidate)["supersede_eligibility"], "NO_SUPERSEDE_IMPROVEMENT")
-            candidate_manifest["delivered_sample_ids"] = ["s1", "s2"]
-            (candidate / "08_manifest/run_manifest.json").write_text(json.dumps(candidate_manifest), encoding="utf-8")
-            self.assertEqual(sop.supersede_relation(old, candidate)["supersede_eligibility"], "SUPERSEDE_ELIGIBLE")
-            candidate_manifest["source_universe_hash"] = "different"
-            (candidate / "08_manifest/run_manifest.json").write_text(json.dumps(candidate_manifest), encoding="utf-8")
-            self.assertEqual(sop.supersede_relation(old, candidate)["supersede_eligibility"], "SOURCE_UNIVERSE_CHANGED_REQUIRES_AUTHORIZATION")
 
-    def test_controlled_partial_candidate_and_explicit_supersede(self):
+    def test_controlled_partial_candidate_and_automatic_repair(self):
         c = case("c1", "CASE-1", [sample("c1", "01A"), sample("c1", "11A", tissue="Normal", descriptor="Not Applicable")])
         reference_rows = sop.load_gene_table()[:2]
         content = star_text(rows=[(row["gdc_gene_id"], row["official_gene_symbol"], row["gene_type"], str(index + 1), str(index + 1)) for index, row in enumerate(reference_rows)]).encode("utf-8")
@@ -314,7 +289,18 @@ class ContractTests(unittest.TestCase):
                 if endpoint == "cases":
                     return [c], []
                 if endpoint == "files":
-                    return files, []
+                    requested = set(kwargs.get("target_file_ids", []))
+                    if not requested and isinstance(filters, dict):
+                        content = filters.get("content", {})
+                        if isinstance(content, dict):
+                            requested = set(content.get("value", [])) if content.get("field") == "file_id" else set()
+                        elif isinstance(content, list):
+                            for item in content:
+                                nested = item.get("content", {}) if isinstance(item, dict) else {}
+                                if nested.get("field") == "file_id":
+                                    requested = set(nested.get("value", []))
+                                    break
+                    return ([row for row in files if not requested or row["file_id"] in requested], [])
                 if endpoint == "annotations":
                     return [], []
                 raise AssertionError(endpoint)
@@ -354,42 +340,154 @@ class ContractTests(unittest.TestCase):
                 old_mapping = (accepted / "01_metadata/TCGA_BRCA_sample_file_mapping.tsv").read_bytes()
 
                 with patch.dict(os.environ, {sop.DTT_ENV: str(fake), "FAKE_TEMPLATES": str(templates), "FAKE_FAIL_ID": ""}):
-                    self.assertEqual(sop.execute_run("TCGA-BRCA", input_fn=iter(["All samples", "ALL", "P", "R"]).__next__, client=client, supersede_old_root=accepted), 0)
+                    self.assertEqual(sop.execute_run("TCGA-BRCA", input_fn=iter(["P"]).__next__, client=client), 0)
                 final_manifest = json.loads((accepted / "08_manifest/run_manifest.json").read_text(encoding="utf-8"))
                 self.assertEqual(final_manifest["status"], "COMPLETE")
                 self.assertEqual(final_manifest["delivered_sample_count"], 2)
-                supersession = json.loads((accepted / "08_manifest/supersession_record.json").read_text(encoding="utf-8"))
-                self.assertEqual(supersession["old_status"], "PARTIAL")
-                self.assertEqual(supersession["new_status"], "COMPLETE")
-                self.assertEqual(supersession["replacement_verification"], "PASS")
+                repair = json.loads((accepted / "08_manifest/repair_record.json").read_text(encoding="utf-8"))
+                self.assertEqual(repair["final_status"], "COMPLETE")
+                self.assertEqual(repair["replacement_verification"], "PASS")
                 self.assertNotEqual(old_mapping, (accepted / "01_metadata/TCGA_BRCA_sample_file_mapping.tsv").read_bytes())
-                self.assertEqual(list(accepted.parent.glob(".TCGA_BRCA.supersede-*")), [])
+                self.assertEqual(list(accepted.parent.glob(".TCGA_BRCA.repair-*")), [])
 
-    def test_supersede_verification_failure_rolls_back_old_result(self):
+    def test_repair_verification_failure_rolls_back_old_result(self):
         with tempfile.TemporaryDirectory() as directory:
             parent = Path(directory)
             old = parent / "TCGA_BRCA"
-            candidate = parent / ".TCGA_BRCA.supersede.staging"
+            candidate = parent / ".TCGA_BRCA.repair.staging"
             (old / "08_manifest").mkdir(parents=True)
             (candidate / "08_manifest").mkdir(parents=True)
             (old / "marker").write_text("old", encoding="utf-8")
             (candidate / "marker").write_text("candidate", encoding="utf-8")
+            (old / "SUCCESS").write_text("old", encoding="utf-8")
+            (old / "08_manifest/run_manifest.json").write_text("old", encoding="utf-8")
+            (old / "08_manifest/artifact_inventory.tsv").write_text("old", encoding="utf-8")
+            (candidate / "08_manifest/run_manifest.json").write_text(json.dumps({"project_id": "TCGA-BRCA", "resume_fingerprint": "fp", "status": "COMPLETE"}), encoding="utf-8")
             relation = {
+                "run_id": "old",
+                "fingerprint": "fp",
+                "baseline": {"run_id": "old", "success_sha256": sop.sha256_file(old / "SUCCESS"), "run_manifest_sha256": sop.sha256_file(old / "08_manifest/run_manifest.json"), "inventory_sha256": sop.sha256_file(old / "08_manifest/artifact_inventory.tsv")},
                 "project_id": "TCGA-BRCA",
-                "candidate_run_id": "new-run",
-                "supersede_eligibility": "SUPERSEDE_ELIGIBLE",
             }
             with patch.object(sop, "verify_published", side_effect=RuntimeError("injected verification failure")):
                 with self.assertRaises(sop.TechnicalError) as context:
-                    sop.promote_supersede(old, candidate, relation)
-            self.assertEqual(context.exception.error_code, "supersede_atomicity")
+                    sop.promote_repair(old, candidate, relation, "new-run")
+            self.assertEqual(context.exception.error_code, "repair_atomicity")
             self.assertTrue(old.is_dir())
             self.assertEqual((old / "marker").read_text(encoding="utf-8"), "old")
             self.assertFalse(candidate.exists())
-            failed = parent / ".TCGA_BRCA.supersede-candidate-failed-new-run"
+            failed = parent / ".TCGA_BRCA.repair-candidate-failed-new-run"
             self.assertTrue(failed.is_dir())
             self.assertEqual((failed / "marker").read_text(encoding="utf-8"), "candidate")
-            self.assertFalse((parent / ".TCGA_BRCA.supersede-old-new-run").exists())
+            self.assertFalse((parent / ".TCGA_BRCA.repair-old-new-run").exists())
+
+    def test_four_sample_repair_is_monotonic_and_targets_only_failures(self):
+        samples = [sample("c1", suffix, sample_id=f"sample-{index}") for index, suffix in enumerate(("01A", "02A", "03A", "04A"), 1)]
+        c = case("c1", "CASE-1", samples)
+        reference_rows = sop.load_gene_table()[:2]
+        files = []
+        contents = {}
+        for index, sample_index in enumerate(range(4), 1):
+            content = star_text(rows=[(row["gdc_gene_id"], row["official_gene_symbol"], row["gene_type"], str(index), str(index)) for row in reference_rows]).encode("utf-8")
+            file_obj = expression_file(c, sample_indexes=(sample_index,), file_id=f"file-{index}")
+            file_obj["md5sum"] = hashlib.md5(content).hexdigest()
+            file_obj["file_size"] = str(len(content))
+            files.append(file_obj)
+            contents[file_obj["file_name"]] = content
+
+        class FakeClient:
+            def status(self):
+                return {"data": {"data_release_version": {"major": 46, "minor": 0, "release_date": "2026-08-10"}, "status": "OK", "tag": "8.5.0", "commit": "commit"}}, {"path": "status"}
+
+            def project(self, project_id):
+                return {"data": {"project_id": project_id, "name": "Fake", "state": "open", "released": True, "program": {"name": "TCGA", "program_id": "p"}}}, {"path": "projects/" + project_id}
+
+            def collection(self, endpoint, filters, fields, **kwargs):
+                if endpoint == "cases":
+                    return [c], []
+                if endpoint == "files":
+                    content = filters.get("content", []) if isinstance(filters, dict) else []
+                    requested = set()
+                    if isinstance(content, dict) and content.get("field") == "file_id":
+                        requested = set(content.get("value", []))
+                    else:
+                        for item in content if isinstance(content, list) else [content]:
+                            nested = item.get("content", {}) if isinstance(item, dict) else {}
+                            if nested.get("field") == "file_id":
+                                requested = set(nested.get("value", []))
+                    return ([row for row in files if not requested or row["file_id"] in requested], [])
+                if endpoint == "annotations":
+                    return [], []
+                raise AssertionError(endpoint)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            templates = root / "templates"
+            templates.mkdir()
+            for name, content in contents.items():
+                (templates / name).write_bytes(content)
+            log = root / "transfer.log"
+            fake = root / "gdc-client"
+            fake.write_text(
+                "#!/usr/bin/env python3\n"
+                "import csv, os, shutil, sys\n"
+                "from pathlib import Path\n"
+                "if sys.argv[1] == '--version': print('2.3'); raise SystemExit(0)\n"
+                "manifest = Path(sys.argv[sys.argv.index('--manifest') + 1])\n"
+                "dest = Path(sys.argv[sys.argv.index('--dir') + 1])\n"
+                "failed = set(filter(None, os.environ.get('FAKE_FAIL_ID', '').split(',')))\n"
+                "rows = list(csv.DictReader(manifest.open(), delimiter='\\t'))\n"
+                "with open(os.environ['TRANSFER_LOG'], 'a') as handle: handle.write(','.join(row['id'] for row in rows) + '\\n')\n"
+                "exit_code = 0\n"
+                "for row in rows:\n"
+                "    if row['id'] in failed: exit_code = 1; continue\n"
+                "    target = dest / row['id'] / row['filename']; target.parent.mkdir(parents=True, exist_ok=True)\n"
+                "    shutil.copyfile(Path(os.environ['FAKE_TEMPLATES']) / row['filename'], target)\n"
+                "raise SystemExit(exit_code)\n",
+                encoding="utf-8",
+            )
+            fake.chmod(0o755)
+            home = root / "home"
+            client = FakeClient()
+            env = {sop.DTT_ENV: str(fake), "FAKE_TEMPLATES": str(templates), "TRANSFER_LOG": str(log), "FAKE_FAIL_ID": "file-3,file-4"}
+            with patch.object(Path, "home", return_value=home), patch.dict(os.environ, env):
+                with patch.object(sop, "GDCClient", return_value=client), patch.object(sop, "input", side_effect=["All samples", "ALL", "P"]):
+                    self.assertEqual(sop.main(["TCGA-BRCA"]), 0)
+                accepted = sop.output_root(home, "TCGA-BRCA")
+                first = json.loads((accepted / "08_manifest/run_manifest.json").read_text(encoding="utf-8"))
+                self.assertEqual(first["successful_sample_ids"], ["sample-1", "sample-2"])
+                self.assertEqual(set(first["failed_sample_ids"]), {"sample-3", "sample-4"})
+                s1_s2_before = [line.split("\t")[5:7] for line in (accepted / "03_expression/TCGA_BRCA_all_samples_all_genes_unstranded_raw_counts.tsv").read_text(encoding="utf-8").splitlines()[1:3]]
+                plan = sop.load_accepted_plan(accepted, "TCGA-BRCA")
+                repair_staging = accepted.parent / ".SOP-GDC-001_TCGA_BRCA_interrupted.staging"
+                repair_staging.mkdir()
+                (repair_staging / "verified_sources").mkdir()
+                (repair_staging / "resume_fingerprint.json").write_text(json.dumps({"fingerprint": plan["fingerprint"], "project_id": "TCGA-BRCA"}), encoding="utf-8")
+                (repair_staging / "repair_state.json").write_text(json.dumps({"mode": "repair", "project_id": "TCGA-BRCA", "fingerprint": plan["fingerprint"], "accepted_baseline": plan["baseline"], "planning_release": plan["planning_release"], "scope": plan["scope"], "gene_type": plan["gene_type"], "target_sample_ids": plan["failed_sample_ids"], "target_file_ids": [plan["selected_by_sample"][sample_id]["file_id"] for sample_id in plan["failed_sample_ids"]]}), encoding="utf-8")
+                self.assertEqual(sop.classify_local_state(accepted.parent, "TCGA-BRCA").outcome, "RESUME")
+                with patch.dict(os.environ, {"FAKE_FAIL_ID": "file-4"}):
+                    with patch.object(sop, "GDCClient", return_value=client), patch.object(sop, "input", return_value="P"):
+                        self.assertEqual(sop.main(["TCGA-BRCA"]), 0)
+                middle = json.loads((accepted / "08_manifest/run_manifest.json").read_text(encoding="utf-8"))
+                self.assertEqual(set(middle["successful_sample_ids"]), {"sample-1", "sample-2", "sample-3"})
+                self.assertEqual(middle["status"], "PARTIAL")
+                with patch.dict(os.environ, {"FAKE_FAIL_ID": ""}):
+                    with patch.object(sop, "GDCClient", return_value=client), patch.object(sop, "input", return_value="P"):
+                        self.assertEqual(sop.main(["TCGA-BRCA"]), 0)
+                final = json.loads((accepted / "08_manifest/run_manifest.json").read_text(encoding="utf-8"))
+                self.assertEqual(final["status"], "COMPLETE")
+                self.assertEqual(final["planned_sample_ids"], ["sample-1", "sample-2", "sample-3", "sample-4"])
+                self.assertEqual(final["successful_sample_ids"], final["planned_sample_ids"])
+                final_rows = (accepted / "03_expression/TCGA_BRCA_all_samples_all_genes_unstranded_raw_counts.tsv").read_text(encoding="utf-8").splitlines()[1:3]
+                self.assertEqual([line.split("\t")[5:7] for line in final_rows], s1_s2_before)
+                transfer_targets = [set(filter(None, line.split(","))) for line in log.read_text(encoding="utf-8").splitlines()]
+                self.assertTrue(any(targets == {"file-3", "file-4"} for targets in transfer_targets))
+                self.assertTrue(any(targets == {"file-4"} for targets in transfer_targets))
+                self.assertFalse(any("file-1" in targets or "file-2" in targets for targets in transfer_targets[-6:]))
+                accepted_success = (accepted / "SUCCESS").read_bytes()
+                with patch.object(sop, "GDCClient", side_effect=AssertionError("network")):
+                    self.assertEqual(sop.main(["TCGA-BRCA"]), 3)
+                self.assertEqual((accepted / "SUCCESS").read_bytes(), accepted_success)
 
     def test_metadata_examination_is_deterministic_and_does_not_build_manifest(self):
         c = case("c1", "CASE-1", [sample("c1")])
@@ -451,10 +549,131 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(marker.read_text(encoding="utf-8"), "user")
 
     def test_cli_contract(self):
-        self.assertEqual(sop.main(["--version"]), 0)
-        self.assertEqual(sop.main(["--help"]), 0)
+        version = io.StringIO()
+        with redirect_stdout(version):
+            self.assertEqual(sop.main(["--version"]), 0)
+        self.assertEqual(version.getvalue(), "SOP-GDC-001 0.4.0\n")
+        help_text = io.StringIO()
+        with redirect_stdout(help_text):
+            self.assertEqual(sop.main(["--help"]), 0)
+        self.assertIn("SOP-GDC-001 --list", help_text.getvalue())
+        self.assertIn("SOP-GDC-001 <PROJECT_ID>", help_text.getvalue())
+        self.assertNotIn("supersede-partial", help_text.getvalue())
         self.assertEqual(sop.main([]), 2)
         self.assertEqual(sop.main(["BRCA"]), 2)
+
+    def test_removed_option_and_list_conflicts_are_pre_network(self):
+        for args in (("TCGA-OV", "--list"), ("--list", "TCGA-OV"), ("TCGA-OV", "--supersede-partial")):
+            stderr = io.StringIO()
+            with patch.object(sop, "list_current_tcga_projects", side_effect=AssertionError("network")), patch.object(sop, "execute_run", side_effect=AssertionError("execution")), redirect_stderr(stderr):
+                self.assertEqual(sop.main(list(args)), 2)
+            self.assertNotIn("Traceback", stderr.getvalue())
+
+    def test_dynamic_list_is_current_sorted_and_side_effect_free(self):
+        status = {"data": {"data_release_version": {"major": 47, "minor": 1, "release_date": "2026-08-28"}, "status": "OK", "tag": "9.0.0", "commit": "live"}}
+        rows = [
+            {"project_id": "TCGA-ZZZ", "name": "Official Z", "program": {"name": "TCGA"}},
+            {"project_id": "TCGA-AAA", "name": "Official A", "program": {"name": "TCGA"}},
+        ]
+
+        class FakeClient:
+            def __init__(self):
+                self.filters = None
+
+            def status(self):
+                return status, {"path": "status"}
+
+            def collection(self, endpoint, filters, fields, **kwargs):
+                self.filters = (endpoint, filters, fields, kwargs)
+                return rows, [{"page": 1}, {"page": 2}]
+
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            client = FakeClient()
+            stdout = io.StringIO()
+            with patch.object(Path, "home", return_value=home), redirect_stdout(stdout):
+                self.assertEqual(sop.list_current_tcga_projects(client), 0)
+            output = stdout.getvalue()
+            self.assertIn("Current TCGA projects: 2", output)
+            self.assertIn("GDC release: 47.1", output)
+            self.assertIn("TCGA-AAA  Official A", output)
+            self.assertIn("TCGA-ZZZ  Official Z", output)
+            self.assertLess(output.index("TCGA-AAA"), output.index("TCGA-ZZZ"))
+            self.assertTrue(output.endswith("Run a project with:\nSOP-GDC-001 TCGA-OV\n"))
+            self.assertEqual(client.filters[0], "projects")
+            self.assertEqual(client.filters[1], sop.TCGA_PROJECT_FILTER)
+            self.assertEqual(list(home.rglob("*")), [])
+
+    def test_dynamic_list_fails_closed_without_partial_output(self):
+        status = {"data": {"data_release_version": {"major": 47, "minor": 1, "release_date": "2026-08-28"}, "status": "OK", "tag": "9.0.0", "commit": "live"}}
+
+        class FakeClient:
+            def status(self):
+                return status, {}
+
+            def collection(self, endpoint, filters, fields, **kwargs):
+                return ([{"project_id": "TCGA-AAA", "name": "A", "program": {"name": "TCGA"}}, {"project_id": "TCGA-AAA", "name": "Different", "program": {"name": "TCGA"}}], [])
+
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            with self.assertRaises(sop.TechnicalError):
+                sop.list_current_tcga_projects(FakeClient())
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertNotIn("Current TCGA projects", stderr.getvalue())
+
+    def test_dynamic_list_reads_all_pages_before_printing(self):
+        status = {"data": {"data_release_version": {"major": 47, "minor": 1, "release_date": "2026-08-28"}, "status": "OK", "tag": "9.0.0", "commit": "live"}}
+
+        class Response:
+            status = 200
+            headers = {}
+
+            def __init__(self, value):
+                self.value = json.dumps(value).encode("utf-8")
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return self.value
+
+        class Opener:
+            def __init__(self):
+                self.offsets = []
+
+            def __call__(self, request, timeout):
+                from urllib.parse import parse_qs, urlparse
+                parsed = parse_qs(urlparse(request.full_url).query)
+                if request.full_url.endswith("/status"):
+                    return Response(status)
+                offset = int(parsed["from"][0])
+                self.offsets.append(offset)
+                pages = {0: [{"project_id": "TCGA-AAA", "name": "A", "program": {"name": "TCGA"}}], 1: [{"project_id": "TCGA-ZZZ", "name": "Z", "program": {"name": "TCGA"}}]}
+                return Response({"data": {"hits": pages[offset], "pagination": {"total": 2, "count": 1}}})
+
+        opener = Opener()
+        stdout = io.StringIO()
+        with redirect_stdout(stdout):
+            self.assertEqual(sop.list_current_tcga_projects(sop.GDCClient(opener=opener)), 0)
+        self.assertEqual(opener.offsets, [0, 1])
+        self.assertEqual(stdout.getvalue().count("TCGA-"), 3)
+
+    def test_local_dispatch_new_resume_and_unsafe(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            self.assertEqual(sop.classify_local_state(parent, "TCGA-BRCA").outcome, "NEW")
+            staging = parent / ".SOP-GDC-001_TCGA_BRCA_test.staging"
+            staging.mkdir()
+            metadata = sop.MetadataRun("TCGA-BRCA", {"project_id": "TCGA-BRCA"}, [], [], [], {}, {}, [], {}, {}, [], [], {}, "", [], {"data_release_version": "46.0", "data_release_date": "2026-08-10", "api_status": "OK", "api_tag": "tag", "api_commit": "commit"}, [], [])
+            payload = sop.fingerprint_payload(metadata, "All samples", "ALL", "2.3.0", "x86_64")
+            value = sop.fingerprint_from_payload(payload)
+            sop.write_resume_plan(staging, metadata, "All samples", "ALL", value, payload, "2.3.0", "x86_64")
+            self.assertEqual(sop.classify_local_state(parent, "TCGA-BRCA").outcome, "RESUME")
+            (parent / ".SOP-GDC-001_TCGA_BRCA_bad.staging").mkdir()
+            self.assertEqual(sop.classify_local_state(parent, "TCGA-BRCA").outcome, "UNSAFE_REFUSE")
 
 
 if __name__ == "__main__":

@@ -1,10 +1,10 @@
-# SOP-GDC-001 v0.3.0
+# SOP-GDC-001 v0.4.0
 
 ## Purpose and status
 
 SOP-GDC-001 is a single-project TCGA RNA-seq delivery flow. This local
-v0.3.0 implementation provides the WSL/Ubuntu x86_64 main path and Stage 2
-TCGA-wide examination support. It accepts one
+v0.4.0 implementation provides the WSL/Ubuntu x86_64 main path and Stage 3
+CLI interaction completion. It accepts one
 exact GDC project ID such as `TCGA-BRCA` and confirms the project belongs to
 the TCGA program from GDC metadata.
 
@@ -25,11 +25,11 @@ unique GENCODE v36 genes, the five product columns, and no STAR technical rows.
 
 ## Use
 
-The launcher is deployed with the v0.3.0 core as:
+The launcher is deployed with the v0.4.0 core as:
 
 ```text
 ~/.local/bin/SOP-GDC-001
-~/.local/share/SOP-GDC-001/SOP_GDC_001_v0.3.0.py
+~/.local/share/SOP-GDC-001/SOP_GDC_001_v0.4.0.py
 ```
 
 From the WSL home directory:
@@ -38,12 +38,20 @@ From the WSL home directory:
 cd ~
 SOP-GDC-001 --version
 SOP-GDC-001 --help
+SOP-GDC-001 --list
 SOP-GDC-001 TCGA-BRCA
-SOP-GDC-001 TCGA-BRCA --supersede-partial
 ```
 
-The run performs the existing-output/legacy gate, metadata-only preflight,
-sample-scope and exact gene-type selection, then asks `Proceed [P] / Quit [Q]`.
+`SOP-GDC-001 --list` retrieves current GDC status and official TCGA project
+metadata, validates the complete paginated response, and prints exact project
+IDs and official names. It does not inspect files, samples or transfer data
+and creates no files.
+
+The ordinary project command performs the existing-output/local-tree gate,
+metadata-only preflight, sample-scope and exact gene-type selection, then asks
+`Proceed [P] / Quit [Q]`. Trusted staging resumes automatically. An accepted
+`PARTIAL` result automatically enters repair and targets only its unresolved
+samples under the original frozen plan.
 Canonical all-samples × ALL-genes raw and display matrices are always made;
 non-ALL choices add one derived raw/display pair.
 
@@ -87,14 +95,14 @@ After all artifacts validate, large source files, DTT UUID directories, chunk
 manifests, partial files and temporary matrices are removed. A permanently
 failed file produces a formally recorded `PARTIAL` result and its sample is
 omitted rather than represented by an all-`NA` column. Existing accepted or
-legacy trees are never overwritten, resumed or migrated automatically. An
-accepted PARTIAL can only be considered through the explicit
-`--supersede-partial` candidate path; replacement requires exact `R`
-confirmation after independent validation and same-source-universe improvement.
+legacy trees are never overwritten or migrated automatically. A repair can
+replace an accepted `PARTIAL` only with a validated monotonic candidate having
+the same frozen request fingerprint and target identities. An accepted
+`COMPLETE` result is never reopened.
 
 ## Boundaries
 
-This v0.3.0 development path is a WSL scale/recovery qualification. The
+This v0.4.0 development path is a WSL CLI and runtime qualification. The
 metadata-wide examination is callable from the core for Stage-owned evidence
 and is not an additional user CLI. Production install, self-contained bundles,
 automatic dependency updates, macOS Apple Silicon, cross-platform
