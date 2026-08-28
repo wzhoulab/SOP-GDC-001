@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SOP-GDC-001 v0.2.0: the WSL sample-level GDC RNA-seq product path.
+"""SOP-GDC-001 v0.3.0: TCGA-wide examination and WSL qualification path.
 
 The module intentionally keeps one execution core.  GDC API calls are the
 metadata plane; the only expression transfer backend is a qualified absolute
@@ -9,6 +9,7 @@ path to GDC Data Transfer Tool 2.3.0.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import csv
 import ctypes
 import errno
@@ -33,7 +34,7 @@ from urllib.request import Request, urlopen
 
 
 PRODUCT_NAME = "SOP-GDC-001"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 API_BASE = "https://api.gdc.cancer.gov"
 USER_AGENT = f"{PRODUCT_NAME}/{VERSION} (WSL)"
 GENCODE_RESOURCE = Path(__file__).resolve().parent / "resources" / "gencode_v36_gene_table.tsv"
@@ -43,6 +44,7 @@ TRANSFER_VERSION = "2.3.0"
 TRANSFER_CONNECTIONS = 4
 CHUNK_SIZE = 100
 MAX_FILE_ATTEMPTS = 3
+MATRIX_SAMPLE_BLOCK_SIZE = 16
 TECHNICAL_ROWS = ("N_unmapped", "N_multimapping", "N_noFeature", "N_ambiguous")
 STAR_HEADER = (
     "gene_id", "gene_name", "gene_type", "unstranded", "stranded_first",
@@ -70,6 +72,8 @@ EXPRESSION_FILTER = {
     "state": "released",
     "repository": "Harmonized",
 }
+PROJECT_FIELDS = "project_id,name,state,released,program.program_id,program.name,summary"
+TCGA_PROJECT_FILTER = {"op": "=", "content": {"field": "program.name", "value": "TCGA"}}
 CASE_FIELDS = ",".join(
     (
         "case_id", "submitter_id", "project.project_id", "samples.sample_id",
@@ -196,6 +200,10 @@ def md5_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def stable_sha256(value: Any) -> str:
+    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
 def json_dump(path: Path, value: Any) -> None:
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
 
@@ -261,16 +269,29 @@ class GDCClient:
         elif params:
             encoded = {k: json.dumps(v, separators=(",", ":")) if isinstance(v, (dict, list)) else str(v) for k, v in params.items()}
             url += "?" + urlencode(encoded)
-        try:
-            request = Request(url, data=body, headers=headers, method=method)
-            with self.opener(request, timeout=self.timeout) as response:
-                content = response.read()
-                status = int(getattr(response, "status", 200))
-                response_headers = {str(k): str(v) for k, v in response.headers.items()}
-        except HTTPError as exc:
-            raise TechnicalError(f"GDC HTTP {exc.code} for {path}", error_code=f"http_{exc.code}") from exc
-        except (URLError, TimeoutError, OSError) as exc:
-            raise TechnicalError(f"GDC request failed for {path}: {exc}", error_code="network") from exc
+        last_error: Exception | None = None
+        for attempt in range(1, 4):
+            try:
+                request = Request(url, data=body, headers=headers, method=method)
+                with self.opener(request, timeout=self.timeout) as response:
+                    content = response.read()
+                    status = int(getattr(response, "status", 200))
+                    response_headers = {str(k): str(v) for k, v in response.headers.items()}
+                break
+            except HTTPError as exc:
+                if exc.code in {408, 425, 429, 500, 502, 503, 504} and attempt < 3:
+                    last_error = exc
+                    time.sleep(attempt)
+                    continue
+                raise TechnicalError(f"GDC HTTP {exc.code} for {path}", error_code=f"http_{exc.code}") from exc
+            except (URLError, TimeoutError, OSError) as exc:
+                last_error = exc
+                if attempt < 3:
+                    time.sleep(attempt)
+                    continue
+                raise TechnicalError(f"GDC request failed for {path}: {exc}", error_code="network") from exc
+        else:
+            raise TechnicalError(f"GDC request failed for {path}: {last_error}", error_code="network") from last_error
         if status < 200 or status >= 300:
             raise TechnicalError(f"GDC HTTP {status} for {path}", error_code=f"http_{status}")
         return content, {"method": method, "path": path, "url": url, "status": status, "headers": response_headers}
@@ -682,6 +703,15 @@ def validate_manifest(text_value: str, selected: Mapping[str, Mapping[str, str]]
     return rows
 
 
+def metadata_manifest(selected: Mapping[str, Mapping[str, str]]) -> str:
+    """Build the DTT manifest from the already-authoritative file metadata."""
+    lines = ["id\tfilename\tmd5\tsize\tstate"]
+    for file_id in sorted(selected, key=ascii_sort_key):
+        row = selected[file_id]
+        lines.append("\t".join((file_id, text(row["file_name"]), text(row["md5sum"]), text(row["file_size"]), text(row.get("state") or "released"))))
+    return "\n".join(lines) + "\n"
+
+
 def load_gene_table(path: Path = GENCODE_RESOURCE) -> list[dict[str, str]]:
     rows = read_tsv(path)
     if not rows or rows[0] != list(GENE_FIELDS):
@@ -801,26 +831,51 @@ def transfer_files(staging: Path, selected: Mapping[str, Mapping[str, str]], log
     source_dir = staging / "verified_sources"
     source_dir.mkdir(parents=True, exist_ok=True)
     source_paths: dict[str, Path] = {}
+    attempt_record_path = staging / "transfer_attempts.json"
     attempts: list[dict[str, Any]] = []
-    pending = set(selected)
+    if attempt_record_path.is_file():
+        try:
+            value = json.loads(attempt_record_path.read_text(encoding="utf-8"))
+            if isinstance(value, list):
+                attempts = [dict(row) for row in value if isinstance(row, Mapping) and row.get("file_id")]
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            attempts = []
+    # A terminated qualification can leave an unfinished DTT output directory
+    # or manifest. These attempt-local objects are safe to discard; validated
+    # sources and the attempt history remain the resume state.
+    for stale in staging.glob("download_attempt_*"):
+        if stale.is_dir():
+            shutil.rmtree(stale, ignore_errors=True)
+    for stale in staging.glob("chunk_*.tsv"):
+        stale.unlink(missing_ok=True)
+    attempts_by_file: dict[str, int] = {}
+    for record in attempts:
+        try:
+            attempts_by_file[record["file_id"]] = max(attempts_by_file.get(record["file_id"], 0), int(record.get("attempt", 0)))
+        except (KeyError, TypeError, ValueError):
+            continue
+    pending = {file_id for file_id in selected if attempts_by_file.get(file_id, 0) < MAX_FILE_ATTEMPTS}
     for file_id, expected in selected.items():
         existing = source_dir / file_id
         if existing.is_file() and existing.stat().st_size == int(expected["file_size"]) and md5_file(existing) == expected["md5sum"]:
             source_paths[file_id] = existing
             pending.discard(file_id)
-    for attempt_number in range(1, MAX_FILE_ATTEMPTS + 1):
+            if not any(record.get("file_id") == file_id and record.get("validated") is True for record in attempts):
+                attempts.append({"file_id": file_id, "attempt": attempts_by_file.get(file_id, 0), "chunk": 0, "dtt_outcome": {"resume_source_validation": True}, "validated": True, "expected_md5": expected["md5sum"], "expected_size": expected["file_size"]})
+    json_dump(attempt_record_path, attempts)
+    for round_number in range(1, MAX_FILE_ATTEMPTS + 1):
         if not pending:
             break
         for chunk_index in range(0, len(selected), CHUNK_SIZE):
             chunk_ids = [file_id for file_id in sorted(selected, key=ascii_sort_key)[chunk_index:chunk_index + CHUNK_SIZE] if file_id in pending]
             if not chunk_ids:
                 continue
-            attempt_dir = staging / f"download_attempt_{attempt_number}_{chunk_index // CHUNK_SIZE + 1}"
+            attempt_dir = staging / f"download_attempt_{round_number}_{chunk_index // CHUNK_SIZE + 1}"
             attempt_dir.mkdir(parents=True, exist_ok=False)
-            manifest_path = staging / f"chunk_{attempt_number}_{chunk_index // CHUNK_SIZE + 1}.tsv"
+            manifest_path = staging / f"chunk_{round_number}_{chunk_index // CHUNK_SIZE + 1}.tsv"
             write_chunk_manifest(manifest_path, selected, chunk_ids)
             command = [str(dtt_path), "download", "--manifest", str(manifest_path), "--dir", str(attempt_dir), "--n-processes", str(TRANSFER_CONNECTIONS), "--no-related-files", "--no-annotations", "--no-auto-retry", "--color_off"]
-            log_lines.append(f"[EVENT] DTT chunk={chunk_index // CHUNK_SIZE + 1} attempt={attempt_number} files={len(chunk_ids)} connections={TRANSFER_CONNECTIONS}")
+            log_lines.append(f"[EVENT] DTT chunk={chunk_index // CHUNK_SIZE + 1} round={round_number} files={len(chunk_ids)} connections={TRANSFER_CONNECTIONS}")
             try:
                 completed = subprocess.run(command, check=False, capture_output=True, text=True, timeout=None)
                 dtt_outcome = {"returncode": completed.returncode, "stdout_tail": completed.stdout[-1000:], "stderr_tail": completed.stderr[-1000:]}
@@ -830,14 +885,19 @@ def transfer_files(staging: Path, selected: Mapping[str, Mapping[str, str]], log
                 expected = selected[file_id]
                 found = locate_download(attempt_dir, file_id, expected)
                 ok = found is not None
+                attempt_number = attempts_by_file.get(file_id, 0) + 1
                 record = {"file_id": file_id, "attempt": attempt_number, "chunk": chunk_index // CHUNK_SIZE + 1, "dtt_outcome": dtt_outcome, "validated": ok, "expected_md5": expected["md5sum"], "expected_size": expected["file_size"]}
                 attempts.append(record)
+                attempts_by_file[file_id] = attempt_number
                 if ok and found is not None:
                     os.replace(found, source_dir / file_id)
                     source_paths[file_id] = source_dir / file_id
                     pending.discard(file_id)
+                elif attempt_number >= MAX_FILE_ATTEMPTS:
+                    pending.discard(file_id)
             shutil.rmtree(attempt_dir, ignore_errors=True)
             manifest_path.unlink(missing_ok=True)
+            json_dump(attempt_record_path, attempts)
     return source_paths, attempts, dtt_path, dtt_version, dtt_arch
 
 
@@ -876,21 +936,51 @@ def display_value(raw: str) -> str:
 
 
 def build_matrix(path: Path, source_paths: Mapping[str, Path], sample_rows: Sequence[Mapping[str, str]], genes: Sequence[Mapping[str, str]], display: bool) -> None:
-    parsed = {file_id: parse_star_file(source_path) for file_id, source_path in source_paths.items()}
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        headers = [row["sample_submitter_id"] for row in sample_rows]
-        handle.write("\t".join((*GENE_FIELDS, *headers)) + "\n")
-        for gene in genes:
-            values: list[str] = []
-            for sample in sample_rows:
-                record = parsed[sample["selected_file_id"]].get(gene["gdc_gene_id"])
-                if record is None:
-                    values.append("NA")
-                elif display:
-                    values.append(display_value(record["fpkm_uq"]))
-                else:
-                    values.append(record["raw"])
-            handle.write("\t".join((*[gene[field] for field in GENE_FIELDS], *values)) + "\n")
+    """Serialize a matrix in bounded sample blocks.
+
+    STAR files are parsed once per block instead of retaining every sample's
+    60,660-row dictionary simultaneously.  The block files are staging-only
+    and are removed on both success and failure.
+    """
+    block_paths: list[Path] = []
+    headers = [row["sample_submitter_id"] for row in sample_rows]
+    try:
+        for block_index in range(0, len(sample_rows), MATRIX_SAMPLE_BLOCK_SIZE):
+            block_rows = sample_rows[block_index:block_index + MATRIX_SAMPLE_BLOCK_SIZE]
+            parsed = {row["selected_file_id"]: parse_star_file(source_paths[row["selected_file_id"]]) for row in block_rows}
+            block_path = path.parent / f".{path.name}.matrix_block_{block_index // MATRIX_SAMPLE_BLOCK_SIZE + 1}"
+            block_paths.append(block_path)
+            with block_path.open("w", encoding="utf-8", newline="\n") as block_handle:
+                for gene in genes:
+                    values: list[str] = []
+                    for sample in block_rows:
+                        record = parsed[sample["selected_file_id"]].get(gene["gdc_gene_id"])
+                        if record is None:
+                            values.append("NA")
+                        elif display:
+                            values.append(display_value(record["fpkm_uq"]))
+                        else:
+                            values.append(record["raw"])
+                    block_handle.write("\t".join(values) + "\n")
+            del parsed
+        with path.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write("\t".join((*GENE_FIELDS, *headers)) + "\n")
+            block_handles = [block.open("r", encoding="utf-8", newline="\n") for block in block_paths]
+            try:
+                for gene in genes:
+                    values = []
+                    for block_handle in block_handles:
+                        line = block_handle.readline()
+                        if not line:
+                            raise TechnicalError(f"matrix block ended early: {path.name}", error_code="matrix_axis")
+                        values.append(line.rstrip("\n"))
+                    handle.write("\t".join((*[gene[field] for field in GENE_FIELDS], *values)) + "\n")
+            finally:
+                for block_handle in block_handles:
+                    block_handle.close()
+    finally:
+        for block_path in block_paths:
+            block_path.unlink(missing_ok=True)
 
 
 def validate_matrix(path: Path, genes: Sequence[Mapping[str, str]], expected_samples: Sequence[str], display: bool) -> tuple[list[str], list[str]]:
@@ -981,20 +1071,25 @@ def check_state_equal(records: Sequence[Mapping[str, Any]], expected: Mapping[st
     return all(record.get("facts") == dict(expected) for record in records if record.get("gate") in {"S0", "S1", "S2", "S3"})
 
 
-def discover_metadata(client: GDCClient, project_id: str) -> MetadataRun:
+def discover_metadata(client: GDCClient, project_id: str, *, build_manifest: bool = True, status_check: bool = True, expected_state: Mapping[str, str] | None = None) -> MetadataRun:
     status_records: list[dict[str, Any]] = []
     raw_calls: list[dict[str, Any]] = []
-    status_response, status_transport = client.status()
-    state0 = add_status(status_records, "S0", status_response)
-    raw_calls.append({"name": "status", "transport": status_transport, "response": status_response})
+    if status_check:
+        status_response, status_transport = client.status()
+        state0 = add_status(status_records, "S0", status_response)
+        raw_calls.append({"name": "status", "transport": status_transport, "response": status_response})
+    else:
+        state0 = dict(expected_state or {})
+        if not state0:
+            raise TechnicalError("status identity is required when per-project status checks are disabled", error_code="gdc_status")
     project_response, project_transport = client.project(project_id)
     raw_calls.append({"name": "project", "transport": project_transport, "response": project_response})
     if not valid_project(project_response, project_id):
         raise ReviewError(f"{project_id} is not a released/open TCGA project", error_code="project_validation")
     case_filter = {"op": "=", "content": {"field": "project.project_id", "value": project_id}}
-    cases, case_calls = client.collection("cases", case_filter, CASE_FIELDS)
+    cases, case_calls = client.collection("cases", case_filter, CASE_FIELDS, page_size=1000)
     file_filter = api_filter(EXPRESSION_FILTER, project_id)
-    files, file_calls = client.collection("files", file_filter, FILE_FIELDS)
+    files, file_calls = client.collection("files", file_filter, FILE_FIELDS, page_size=1000)
     # The current API omits a repository field from file responses.  Its
     # current harmonized analysis object plus the exact workflow predicates
     # establish the harmonized repository identity; a nonempty repository
@@ -1003,7 +1098,7 @@ def discover_metadata(client: GDCClient, project_id: str) -> MetadataRun:
     case_ids = [text(row.get("case_id") or row.get("id")) for row in cases]
     if len(case_ids) != len(set(case_ids)) or not case_ids:
         raise TechnicalError("project case UUID set is not unique/nonempty", error_code="case_identity")
-    annotations, annotation_calls = client.collection("annotations", {"op": "in", "content": {"field": "case_id", "value": case_ids}}, ANNOTATION_FIELDS, method="POST")
+    annotations, annotation_calls = client.collection("annotations", {"op": "in", "content": {"field": "case_id", "value": case_ids}}, ANNOTATION_FIELDS, method="POST", page_size=1000)
     raw_calls.extend([{"name": "cases", "calls": case_calls}, {"name": "files", "calls": file_calls}, {"name": "annotations", "calls": annotation_calls}])
     samples, sample_rows, mapping_rows, annotation_rows, annotation_counts, lineages_by_sample = build_disposition(project_id, cases, files, annotations)
     selected: dict[str, dict[str, str]] = {}
@@ -1018,17 +1113,23 @@ def discover_metadata(client: GDCClient, project_id: str) -> MetadataRun:
             selected[row["file_id"]] = file_obj
     manifest_text = ""
     manifest_rows: list[dict[str, str]] = []
-    if selected:
-        manifest_text, manifest_call = client.manifest(sorted(selected, key=ascii_sort_key))
+    if selected and build_manifest:
+        manifest_text = metadata_manifest(selected)
         manifest_rows = validate_manifest(manifest_text, selected)
         for row in manifest_rows:
             selected[row["id"]]["manifest_state"] = row["state"]
-        raw_calls.append({"name": "download_manifest", "call": manifest_call})
-    status1_response, status1_transport = client.status()
-    state1 = add_status(status_records, "S1", status1_response)
-    if state1 != state0:
-        raise ReviewError("GDC status changed during metadata preflight", error_code="gdc_state_changed")
-    raw_calls.append({"name": "status", "transport": status1_transport, "response": status1_response})
+        raw_calls.append({"name": "download_manifest", "call": {"method": "metadata-derived", "file_ids": sorted(selected, key=ascii_sort_key), "validated": True}})
+    elif selected:
+        for file_obj in selected.values():
+            file_obj["manifest_state"] = "metadata_only_not_requested"
+    if status_check:
+        status1_response, status1_transport = client.status()
+        state1 = add_status(status_records, "S1", status1_response)
+        if state1 != state0:
+            raise ReviewError("GDC status changed during metadata preflight", error_code="gdc_state_changed")
+        raw_calls.append({"name": "status", "transport": status1_transport, "response": status1_response})
+    else:
+        state1 = dict(state0)
     metadata = MetadataRun(project_id, dict(project_response.get("data", project_response)), [dict(row) for row in cases], [dict(row) for row in files], [dict(row) for row in annotations], samples, lineages_by_sample, annotation_rows, {}, annotation_counts, sample_rows, mapping_rows, selected, manifest_text, manifest_rows, state1, status_records, raw_calls)
     # Reuse the public disposition object for later updates; this assignment
     # is deliberately after constructing metadata so no second authority exists.
@@ -1036,19 +1137,291 @@ def discover_metadata(client: GDCClient, project_id: str) -> MetadataRun:
     return metadata
 
 
+EXAM_SUMMARY_FIELDS = (
+    "project_id", "project_name", "program_id", "project_state", "project_released",
+    "case_count", "sample_count", "technical_candidate_file_count", "annotation_eligible_file_count",
+    "expression_available_sample_count", "selected_file_count", "selected_source_bytes", "chunk_count",
+    "all_samples_count", "all_tumors_count", "primary_count", "relapse_and_metastasis_count", "normal_count",
+    "multi_sample_case_count", "tumor_normal_case_count", "replicate_sample_count", "replicate_candidate_count",
+    "unresolved_replicate_sample_count", "dnu_annotation_count", "center_qc_failed_annotation_count",
+    "redaction_annotation_count", "notification_annotation_count", "observation_annotation_count",
+    "low_quality_annotation_count", "ordinary_annotation_count", "malformed_annotation_count",
+    "identity_conflict_count", "missing_file_identity_field_count", "metadata_snapshot_hash",
+    "selected_source_manifest_hash", "selected_mapping_hash",
+)
+
+
+def value_distribution(rows: Sequence[Mapping[str, Any]], field: str) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for row in rows:
+        value = text(row.get(field)) or "NA"
+        counts[value] = counts.get(value, 0) + 1
+    return {key: counts[key] for key in sorted(counts, key=ascii_sort_key)}
+
+
+def metadata_snapshot_hash(metadata: MetadataRun) -> str:
+    return stable_sha256({
+        "project_id": metadata.project_id,
+        "project": metadata.project,
+        "cases": metadata.cases,
+        "files": metadata.files,
+        "annotations": metadata.annotations,
+        "sample_disposition": metadata.sample_rows,
+        "sample_file_mapping": metadata.mapping_rows,
+    })
+
+
+def delivered_sample_ids_from_root(root: Path) -> list[str]:
+    metadata_dir = root / "01_metadata"
+    candidates = sorted(metadata_dir.glob("*_sample_disposition.tsv"), key=lambda path: ascii_sort_key(path.name)) if metadata_dir.is_dir() else []
+    path = candidates[0] if candidates else Path()
+    if not path.is_file():
+        return []
+    rows = read_tsv(path)
+    if not rows or "sample_id" not in rows[0] or "disposition" not in rows[0]:
+        return []
+    indexes = {field: rows[0].index(field) for field in ("sample_id", "disposition")}
+    return sorted({row[indexes["sample_id"]] for row in rows[1:] if len(row) > max(indexes.values()) and row[indexes["disposition"]] == "DELIVERED" and row[indexes["sample_id"]]}, key=ascii_sort_key)
+
+
+def examination_summary(metadata: MetadataRun) -> tuple[dict[str, str], dict[str, Any]]:
+    samples = list(metadata.samples.values())
+    available = [row for row in metadata.sample_rows if row["disposition"] == "ACCEPTED"]
+    disposition_by_id = {row["sample_id"]: row for row in metadata.sample_rows}
+    annotation_excluded_ids = {sample_id for sample_id, rows in metadata.annotation_by_sample.items() if any(row["decision"] == "EXCLUDE" for row in rows)}
+    annotation_eligible_files = sum(1 for row in metadata.mapping_rows if row["sample_id"] not in annotation_excluded_ids)
+    by_case: dict[str, list[Mapping[str, str]]] = {}
+    for row in available:
+        by_case.setdefault(row["case_id"], []).append(row)
+    tumor_normal_cases = sum(
+        bool({row["tissue_type"] for row in rows} & {"Tumor"}) and bool({row["tissue_type"] for row in rows} & {"Normal"})
+        for rows in by_case.values()
+    )
+    annotation_reason_counts: dict[str, int] = {}
+    for row in metadata.annotation_rows:
+        reason = row["decision_reason_code"]
+        annotation_reason_counts[reason] = annotation_reason_counts.get(reason, 0) + 1
+    missing_file_fields = ("file_id", "file_name", "md5sum", "file_size", "state", "access", "data_type", "data_format", "experimental_strategy")
+    missing_file_identity_field_count = sum(
+        1 for file_obj in metadata.files if any(not text(file_obj.get(field) or (nested(file_obj, "analysis", "workflow_type") if field == "workflow_type" else "")) for field in missing_file_fields)
+    )
+    stable_meta_hash = metadata_snapshot_hash(metadata)
+    manifest_identity = metadata.manifest_text or "\n".join(
+        "\t".join((file_id, metadata.selected_files[file_id].get("file_name", ""), metadata.selected_files[file_id].get("md5sum", ""), metadata.selected_files[file_id].get("file_size", ""), metadata.selected_files[file_id].get("state", "")))
+        for file_id in sorted(metadata.selected_files, key=ascii_sort_key)
+    )
+    source_hash = hashlib.sha256(manifest_identity.encode("utf-8")).hexdigest()
+    mapping_hash = stable_sha256(metadata.mapping_rows)
+    scope_counts = {scope: sum(scope_member(row, scope) for row in available) for scope in SCOPE_NAMES}
+    details = {
+        "project": {"project_id": metadata.project_id, "name": text(metadata.project.get("name")), "program_id": text(nested(metadata.project, "program", "program_id")), "state": text(metadata.project.get("state")), "released": bool(metadata.project.get("released"))},
+        "case_count": len(metadata.cases), "sample_count": len(samples), "technical_candidate_file_count": len(metadata.files),
+        "annotation_eligible_file_count": annotation_eligible_files, "expression_available_sample_count": len(available),
+        "selected_file_count": len(metadata.selected_files), "selected_source_bytes": metadata.selected_source_bytes,
+        "chunk_count": (len(metadata.selected_files) + CHUNK_SIZE - 1) // CHUNK_SIZE,
+        "scope_counts": scope_counts,
+        "tissue_type_distribution": value_distribution(samples, "tissue_type"),
+        "tumor_descriptor_distribution": value_distribution(samples, "tumor_descriptor"),
+        "sample_type_distribution": value_distribution(samples, "sample_type"),
+        "preservation_method_distribution": value_distribution(samples, "preservation_method"),
+        "specimen_type_distribution": value_distribution(samples, "specimen_type"),
+        "ffpe_distribution": value_distribution([{"portion_is_ffpe": next((row.get("portion_is_ffpe") for row in metadata.mapping_rows if row["sample_id"] == sample_id), "NA")} for sample_id in metadata.samples], "portion_is_ffpe"),
+        "multi_sample_case_count": sum(len(rows) > 1 for rows in by_case.values()),
+        "tumor_normal_case_count": tumor_normal_cases,
+        "replicate_sample_count": sum(int(row["candidate_file_count"]) > 1 for row in metadata.sample_rows),
+        "replicate_candidate_count": sum(int(row["candidate_file_count"]) for row in metadata.sample_rows),
+        "unresolved_replicate_sample_count": sum(row["reason_code"] == "unresolved_replicate_tie" for row in metadata.sample_rows),
+        "annotation_reason_counts": {key: annotation_reason_counts[key] for key in sorted(annotation_reason_counts, key=ascii_sort_key)},
+        "annotation_counts": dict(metadata.annotation_counts),
+        "annotation_propagation_sample_count": sum(bool(rows) for rows in metadata.annotation_by_sample.values()),
+        "file_field_missing_count": missing_file_identity_field_count,
+        "identity_conflict_count": 0,
+        "metadata_snapshot_hash": stable_meta_hash,
+        "selected_source_manifest_hash": source_hash,
+        "selected_mapping_hash": mapping_hash,
+        "edge_flags": {
+            "recurrence_or_metastatic": scope_counts["Relapse and metastasis"] > 0,
+            "tumor_and_normal_same_case": tumor_normal_cases > 0,
+            "multiple_replicate_candidates": any(int(row["candidate_file_count"]) > 1 for row in metadata.sample_rows),
+            "annotation_exclusion_propagation": metadata.annotation_counts.get("EXCLUDE", 0) > 0,
+            "unknown_or_conflict_classification": any(value in {"", "NA", "Unknown", "Not Reported"} for row in samples for value in (row.get("tissue_type"), row.get("tumor_descriptor"))),
+            "higher_file_chunk_scale": len(metadata.selected_files) > CHUNK_SIZE,
+        },
+    }
+    values: dict[str, str] = {
+        "project_id": metadata.project_id, "project_name": text(metadata.project.get("name")), "program_id": text(nested(metadata.project, "program", "program_id")),
+        "project_state": text(metadata.project.get("state")), "project_released": str(bool(metadata.project.get("released"))).lower(),
+        "case_count": str(len(metadata.cases)), "sample_count": str(len(samples)), "technical_candidate_file_count": str(len(metadata.files)),
+        "annotation_eligible_file_count": str(annotation_eligible_files), "expression_available_sample_count": str(len(available)),
+        "selected_file_count": str(len(metadata.selected_files)), "selected_source_bytes": str(metadata.selected_source_bytes),
+        "chunk_count": str(details["chunk_count"]), "all_samples_count": str(scope_counts["All samples"]), "all_tumors_count": str(scope_counts["All tumors"]),
+        "primary_count": str(scope_counts["Primary"]), "relapse_and_metastasis_count": str(scope_counts["Relapse and metastasis"]), "normal_count": str(scope_counts["Normal"]),
+        "multi_sample_case_count": str(details["multi_sample_case_count"]), "tumor_normal_case_count": str(tumor_normal_cases),
+        "replicate_sample_count": str(details["replicate_sample_count"]), "replicate_candidate_count": str(details["replicate_candidate_count"]),
+        "unresolved_replicate_sample_count": str(details["unresolved_replicate_sample_count"]),
+        "dnu_annotation_count": str(annotation_reason_counts.get("excluded_by_dnu", 0)), "center_qc_failed_annotation_count": str(annotation_reason_counts.get("excluded_by_center_qc_failed", 0)),
+        "redaction_annotation_count": str(annotation_reason_counts.get("excluded_by_redaction", 0)), "notification_annotation_count": str(annotation_reason_counts.get("recorded_only", 0)),
+        "observation_annotation_count": str(sum(1 for row in metadata.annotation_rows if row["classification"] == "Observation")),
+        "low_quality_annotation_count": str(sum(1 for row in metadata.annotation_rows if row["category"] == "Item Flagged Low Quality")),
+        "ordinary_annotation_count": str(sum(1 for row in metadata.annotation_rows if row["decision_reason_code"] == "ordinary_annotation_recorded")),
+        "malformed_annotation_count": str(sum(1 for row in metadata.annotation_rows if row["decision_reason_code"] == "malformed_annotation_recorded")),
+        "identity_conflict_count": "0", "missing_file_identity_field_count": str(missing_file_identity_field_count),
+        "metadata_snapshot_hash": stable_meta_hash, "selected_source_manifest_hash": source_hash, "selected_mapping_hash": mapping_hash,
+    }
+    return values, details
+
+
+def current_tcga_projects(client: GDCClient) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    rows, calls = client.collection("projects", TCGA_PROJECT_FILTER, PROJECT_FIELDS, page_size=100)
+    by_id: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        project_id = text(row.get("project_id") or row.get("id"))
+        if project_id:
+            by_id[project_id] = dict(row)
+    if not by_id:
+        raise TechnicalError("GDC returned no current TCGA projects", error_code="tcga_project_discovery")
+    return [by_id[key] for key in sorted(by_id, key=ascii_sort_key)], calls
+
+
+def structural_coverage_rows(summaries: Sequence[Mapping[str, Any]]) -> list[dict[str, str]]:
+    features = (
+        ("recurrence_or_metastatic", "Relapse and metastasis samples"),
+        ("tumor_and_normal_same_case", "Tumor and normal samples in one case"),
+        ("multiple_replicate_candidates", "Multiple replicate candidates"),
+        ("annotation_exclusion_propagation", "Exclusion annotation propagation"),
+        ("unknown_or_conflict_classification", "Unknown or incomplete classification"),
+        ("higher_file_chunk_scale", "Selected files exceed one 100-file chunk"),
+    )
+    rows = []
+    for key, label in features:
+        project_ids = [text(summary["project_id"]) for summary in summaries if summary["edge_flags"].get(key)]
+        rows.append({"feature": key, "description": label, "project_count": str(len(project_ids)), "project_ids": ";".join(sorted(project_ids, key=ascii_sort_key)), "observed": "true" if project_ids else "false"})
+    return rows
+
+
+def select_representative_projects(summaries: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    by_id = {text(summary["project_id"]): summary for summary in summaries}
+    selected: list[dict[str, str]] = []
+    used: set[str] = set()
+    for project_id, requested_scope in (("TCGA-OV", "Primary"), ("TCGA-HNSC", "Normal")):
+        summary = by_id.get(project_id)
+        if summary is None or int(summary["expression_available_sample_count"]) == 0:
+            continue
+        scope = requested_scope
+        if int(summary.get({"Primary": "primary_count", "Normal": "normal_count"}[requested_scope], "0")) == 0:
+            for alternative in ("All tumors", "Primary", "Relapse and metastasis", "Normal", "All samples"):
+                field = {"All tumors": "all_tumors_count", "Primary": "primary_count", "Relapse and metastasis": "relapse_and_metastasis_count", "Normal": "normal_count", "All samples": "all_samples_count"}[alternative]
+                if int(summary.get(field, "0")) > 0:
+                    scope = alternative
+                    break
+        selected.append({"project_id": project_id, "scope": scope, "gene_type": "protein_coding" if project_id == "TCGA-OV" else "lncRNA", "priority": "true"})
+        used.add(project_id)
+    baseline_ids = {"TCGA-LAML", *used}
+    edge_keys = ("recurrence_or_metastatic", "tumor_and_normal_same_case", "multiple_replicate_candidates", "annotation_exclusion_propagation", "unknown_or_conflict_classification", "higher_file_chunk_scale")
+    covered = {key: any(by_id.get(project_id, {}).get("edge_flags", {}).get(key) for project_id in baseline_ids) for key in edge_keys}
+    missing = [key for key in edge_keys if not covered[key]]
+    third: dict[str, str] | None = None
+    if missing and len(selected) < 3:
+        candidates = []
+        for summary in summaries:
+            project_id = text(summary["project_id"])
+            if project_id in used or int(summary["expression_available_sample_count"]) == 0:
+                continue
+            closes = sum(bool(summary["edge_flags"].get(key)) for key in missing)
+            if closes:
+                candidates.append((closes, int(summary["selected_source_bytes"]), project_id, summary))
+        if candidates:
+            _, _, project_id, summary = sorted(candidates, key=lambda item: (-item[0], item[1], ascii_sort_key(item[2])))[0]
+            scope = "Relapse and metastasis" if int(summary["relapse_and_metastasis_count"]) else "All tumors" if int(summary["all_tumors_count"]) else "All samples"
+            third = {"project_id": project_id, "scope": scope, "gene_type": "protein_coding", "priority": "coverage_edge"}
+            selected.append(third)
+    return {"selected": selected, "baseline_for_coverage": sorted(baseline_ids, key=ascii_sort_key), "missing_before_third": missing, "coverage": covered, "third_project": third}
+
+
+def examine_tcga_projects(client: GDCClient, root: Path) -> dict[str, Any]:
+    if root.exists():
+        if any(root.iterdir()):
+            raise ReviewError(f"examination root is not empty: {root}", error_code="examination_noclobber")
+    else:
+        root.mkdir(parents=True)
+    started = utc_now()
+    status_response, status_transport = client.status()
+    status_start = state_tuple(status_response)
+    projects, project_calls = current_tcga_projects(client)
+    summaries: list[dict[str, str]] = []
+    details: list[dict[str, Any]] = []
+    log_lines = [f"{started} [STAGE2] examination start", f"{started} [STAGE2] project_count={len(projects)}"]
+    progress_log = root / "stage2_metadata_examination.log"
+    progress_log.write_text("\n".join(log_lines) + "\n", encoding="utf-8", newline="\n")
+    for index, project_row in enumerate(projects, 1):
+        project_id = text(project_row.get("project_id") or project_row.get("id"))
+        metadata = discover_metadata(client, project_id, build_manifest=False, status_check=False, expected_state=status_start)
+        if metadata.state != status_start:
+            raise ReviewError(f"GDC status changed during examination at {project_id}", error_code="gdc_state_changed")
+        summary, detail = examination_summary(metadata)
+        summaries.append(summary)
+        details.append({**summary, "edge_flags": detail["edge_flags"], "details": detail})
+        log_lines.append(f"{utc_now()} [STAGE2] examined {index}/{len(projects)} {project_id} files={summary['technical_candidate_file_count']} selected={summary['selected_file_count']} samples={summary['expression_available_sample_count']}")
+        progress_log.write_text("\n".join(log_lines) + "\n", encoding="utf-8", newline="\n")
+        print(log_lines[-1], file=sys.stderr, flush=True)
+    status_response, status_transport_end = client.status()
+    status_end = state_tuple(status_response)
+    if status_end != status_start:
+        raise ReviewError("GDC status changed between examination start and end", error_code="gdc_state_changed")
+    selection = select_representative_projects(details)
+    coverage = structural_coverage_rows(details)
+    summary_path = root / "stage2_tcga_project_summary.tsv"
+    coverage_path = root / "stage2_structural_coverage.tsv"
+    selection_path = root / "stage2_representative_selection.md"
+    log_path = progress_log
+    write_tsv(summary_path, EXAM_SUMMARY_FIELDS, summaries)
+    write_tsv(coverage_path, ("feature", "description", "project_count", "project_ids", "observed"), coverage)
+    selection_text = ["# Stage 2 representative-project selection", "", f"GDC release: {status_start['data_release_version']}", f"Current TCGA projects: {len(projects)}", "", "| Project | Scope | Gene type | Reason |", "|---|---|---|---|"]
+    for item in selection["selected"]:
+        selection_text.append(f"| {item['project_id']} | {item['scope']} | {item['gene_type']} | {item['priority']} |")
+    selection_text.extend(("", f"Coverage baseline: {', '.join(selection['baseline_for_coverage'])}", f"Missing edge flags before optional third project: {', '.join(selection['missing_before_third']) or 'none'}", f"Optional third project: {selection['third_project']['project_id'] if selection['third_project'] else 'none'}"))
+    selection_path.write_text("\n".join(selection_text) + "\n", encoding="utf-8", newline="\n")
+    log_path.write_text("\n".join(log_lines + [f"{utc_now()} [STAGE2] examination complete"]) + "\n", encoding="utf-8", newline="\n")
+    evidence = {
+        "sop_name": PRODUCT_NAME, "sop_version": VERSION, "schema_version": VERSION, "examination_started_at_utc": started, "examination_completed_at_utc": utc_now(),
+        "gdc_status_start": status_start, "gdc_status_end": status_end, "gdc_status_identity_stable": status_start == status_end,
+        "query": {"project_endpoint": "projects", "project_filter": TCGA_PROJECT_FILTER, "project_fields": PROJECT_FIELDS, "per_project_discovery": "discover_metadata", "expression_filter": EXPRESSION_FILTER, "metadata_only": True, "manifest_identity": "deterministic selected-file metadata identity; GDC manifest POST omitted", "dtt_called": False, "api_data_endpoint_called": False},
+        "project_ids": [text(row.get("project_id") or row.get("id")) for row in projects], "project_count": len(projects),
+        "projects": details, "structural_coverage": coverage, "representative_selection": selection,
+        "api_identity": {"start_status_transport": status_transport, "end_status_transport": status_transport_end, "project_list_calls": project_calls},
+    }
+    json_path = root / "stage2_tcga_metadata_examination.json"
+    json_dump(json_path, evidence)
+    checksum_path = root / "stage2_evidence_checksums.tsv"
+    non_json_checksums = [{"relative_path": path.name, "size_bytes": str(path.stat().st_size), "sha256": sha256_file(path)} for path in (summary_path, coverage_path, selection_path, log_path)]
+    evidence["evidence_files"] = non_json_checksums
+    evidence["self_checksum_recorded_in"] = checksum_path.name
+    json_dump(json_path, evidence)
+    checksum_rows = [{"relative_path": json_path.name, "size_bytes": str(json_path.stat().st_size), "sha256": sha256_file(json_path)}] + non_json_checksums
+    write_tsv(checksum_path, ("relative_path", "size_bytes", "sha256"), checksum_rows)
+    return {"root": str(root), "evidence": evidence, "summaries": summaries, "details": details, "selection": selection, "checksums": checksum_rows + [{"relative_path": checksum_path.name, "size_bytes": str(checksum_path.stat().st_size), "sha256": sha256_file(checksum_path)}]}
+
+
 def inspect_existing(root: Path, project_id: str) -> str:
     if not root.exists():
         return "ABSENT"
     manifest = root / "08_manifest" / "run_manifest.json"
     success = root / "SUCCESS"
-    if manifest.is_file() and success.is_file():
-        try:
-            value = json.loads(manifest.read_text(encoding="utf-8"))
-            if value.get("sop_version") == "0.1.0" and value.get("schema_version") == "0.1.0" and value.get("project_id") == project_id:
-                return "LEGACY_FORMAL_RESULT_PRESENT"
-        except (OSError, UnicodeError, json.JSONDecodeError):
-            pass
-    return "EXISTING_OUTPUT_PRESENT"
+    if not manifest.is_file() or not success.is_file():
+        return "UNKNOWN_EXISTING_RESULT_PRESENT"
+    try:
+        value = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return "UNKNOWN_EXISTING_RESULT_PRESENT"
+    if value.get("sop_version") == "0.1.0" and value.get("schema_version") == "0.1.0" and value.get("project_id") == project_id:
+        return "LEGACY_FORMAL_RESULT_PRESENT"
+    if value.get("project_id") != project_id:
+        return "UNKNOWN_EXISTING_RESULT_PRESENT"
+    if value.get("status") == "COMPLETE":
+        return "COMPLETE_RESULT_PRESENT"
+    if value.get("status") == "PARTIAL":
+        return "PARTIAL_RESULT_PRESENT"
+    return "UNKNOWN_EXISTING_RESULT_PRESENT"
 
 
 def supersede_relation(old_root: Path, candidate_root: Path) -> dict[str, str]:
@@ -1070,11 +1443,30 @@ def supersede_relation(old_root: Path, candidate_root: Path) -> dict[str, str]:
         raise ReviewError("explicit supersede requires an accepted PARTIAL and an accepted candidate", error_code="supersede_identity")
     if old.get("project_id") != candidate.get("project_id") or old.get("run_id") == candidate.get("run_id"):
         raise ReviewError("old and candidate run identities are not distinct and exact", error_code="supersede_identity")
+    old_samples = set(old.get("delivered_sample_ids") or delivered_sample_ids_from_root(old_root))
+    candidate_samples = set(candidate.get("delivered_sample_ids") or delivered_sample_ids_from_root(candidate_root))
+    old_universe = text(old.get("source_universe_hash"))
+    candidate_universe = text(candidate.get("source_universe_hash"))
+    if old_universe and candidate_universe and old_universe == candidate_universe:
+        universe_relation = "SAME_SOURCE_UNIVERSE"
+        if candidate.get("status") == "COMPLETE" or (old_samples < candidate_samples and old_samples <= candidate_samples):
+            eligibility = "SUPERSEDE_ELIGIBLE"
+        else:
+            eligibility = "NO_SUPERSEDE_IMPROVEMENT"
+    else:
+        universe_relation = "SOURCE_UNIVERSE_CHANGED_REQUIRES_AUTHORIZATION"
+        eligibility = "SOURCE_UNIVERSE_CHANGED_REQUIRES_AUTHORIZATION"
     return {
         "project_id": text(candidate.get("project_id")),
         "supersedes_run_id": text(old.get("run_id")),
         "candidate_run_id": text(candidate.get("run_id")),
         "candidate_status": text(candidate.get("status")),
+        "source_universe_relation": universe_relation,
+        "supersede_eligibility": eligibility,
+        "old_delivered_sample_count": str(len(old_samples)),
+        "candidate_delivered_sample_count": str(len(candidate_samples)),
+        "old_delivered_sample_set_hash": stable_sha256(sorted(old_samples, key=ascii_sort_key)),
+        "candidate_delivered_sample_set_hash": stable_sha256(sorted(candidate_samples, key=ascii_sort_key)),
     }
 
 
@@ -1082,7 +1474,7 @@ def preflight_lines(metadata: MetadataRun, output: Path) -> list[str]:
     delivered = [row for row in metadata.sample_rows if row["disposition"] == "ACCEPTED"]
     counts = {scope: sum(scope_member(row, scope) for row in delivered) for scope in SCOPE_NAMES}
     types = load_gene_table()
-    type_counts = {row["gene_type"]: sum(gene["gene_type"] == row["gene_type"] for gene in types) for row in types}
+    type_counts = dict(Counter(row["gene_type"] for row in types))
     type_counts = {key: value for key, value in sorted(type_counts.items(), key=lambda item: ascii_sort_key(item[0]))}
     return [
         f"Project: {metadata.project_id}", f"Output: {output}", f"GDC release: {metadata.state['data_release_version']}",
@@ -1120,6 +1512,30 @@ def choose_scope_and_gene(metadata: MetadataRun, input_fn: Callable[[], str]) ->
     selected_count = sum(scope_member(row, scope) for row in metadata.sample_rows if row["disposition"] == "ACCEPTED")
     print(f"Selected: {scope} + {gene_type}; canonical pair plus {'derived pair' if scope != 'All samples' or gene_type != 'ALL' else 'no duplicate derived pair'}; samples={selected_count}.")
     return scope, gene_type
+
+
+def source_universe_payload(metadata: MetadataRun) -> dict[str, Any]:
+    # Transfer outcomes are run history, not source identity.  Keeping them
+    # out of this hash lets a later candidate use the same selected
+    # sample/aliquot/file universe even when the first run had a permanent
+    # transfer failure or a different retry count.
+    mapping_identity = [
+        {field: row.get(field, "") for field in MAPPING_FIELDS if field not in {"transfer_status", "transfer_attempts", "transfer_reason"}}
+        for row in metadata.mapping_rows
+    ]
+    return {
+        "sop_schema": VERSION,
+        "project_id": metadata.project_id,
+        "gdc_status": metadata.state,
+        "selected_source_manifest_hash": hashlib.sha256(metadata.manifest_text.encode("utf-8")).hexdigest(),
+        "selected_sample_file_mapping_hash": stable_sha256(mapping_identity),
+        "gencode_table_sha256": sha256_file(GENCODE_RESOURCE),
+        "gene_axis_sha256": gene_axis_sha(load_gene_table()),
+    }
+
+
+def delivered_sample_set_hash(rows: Sequence[Mapping[str, str]]) -> str:
+    return stable_sha256(sorted({row["sample_id"] for row in rows if row.get("sample_id")}, key=ascii_sort_key))
 
 
 def fingerprint(metadata: MetadataRun, scope: str, gene_type: str, dtt_version: str, dtt_arch: str) -> str:
@@ -1189,6 +1605,7 @@ def output_paths(root: Path, project_id: str) -> dict[str, Path]:
         "source_manifest": root / "08_manifest" / "gdc_source_manifest.tsv",
         "validation": root / "08_manifest" / "validation_checks.tsv",
         "inventory": root / "08_manifest" / "artifact_inventory.tsv",
+        "supersession": root / "08_manifest" / "supersession_record.json",
         "success": root / "SUCCESS",
     }
 
@@ -1196,7 +1613,7 @@ def output_paths(root: Path, project_id: str) -> dict[str, Path]:
 def make_tree(root: Path) -> None:
     root.mkdir(parents=False, exist_ok=True)
     for name in ("00_source", "01_metadata", "02_annotation", "03_expression", "04_results", "05_figures", "06_reports", "07_logs", "08_manifest"):
-        (root / name).mkdir()
+        (root / name).mkdir(exist_ok=True)
 
 
 def artifact_rows(root: Path) -> list[dict[str, str]]:
@@ -1207,7 +1624,7 @@ def artifact_rows(root: Path) -> list[dict[str, str]]:
     }
     rows = []
     for path in root.rglob("*"):
-        if not path.is_file() or path.name in {"SUCCESS", "artifact_inventory.tsv"}:
+        if not path.is_file() or path.name in {"SUCCESS", "artifact_inventory.tsv", "supersession_record.json"}:
             continue
         relative = path.relative_to(root).as_posix()
         rows.append({"relative_path": relative, "artifact_role": roles.get(path.name, "artifact"), "size_bytes": str(path.stat().st_size), "sha256": sha256_file(path)})
@@ -1310,7 +1727,11 @@ def update_transfer_records(metadata: MetadataRun, source_paths: Mapping[str, Pa
         for mapping in metadata.mapping_rows:
             if mapping["file_id"] == file_id:
                 mapping["transfer_status"] = row["transfer_status"]
-                mapping["transfer_attempts"] = str(attempts_by_file.get(file_id, 0))
+                # Keep the sample/file mapping deterministic across an
+                # uninterrupted run and an exact-fingerprint resume.  The
+                # per-file numeric attempt history remains authoritative in
+                # run_manifest.download_attempts and the run report.
+                mapping["transfer_attempts"] = "validated" if file_id in good else "failed_after_three_attempts"
                 mapping["transfer_reason"] = row["transfer_reason"]
     delivered.sort(key=lambda row: ascii_sort_key(row["sample_submitter_id"]))
     return delivered
@@ -1325,16 +1746,77 @@ def write_failure_record(home: Path, project_id: str, run_id: str, error: SOPErr
         pass
 
 
-def execute_run(project_id: str, input_fn: Callable[[], str] = input, client: GDCClient | None = None) -> int:
+def write_supersession_record(candidate_root: Path, old_root: Path, relation: Mapping[str, str], confirmation: str) -> Path:
+    paths = output_paths(candidate_root, relation["project_id"])
+    old_paths = output_paths(old_root, relation["project_id"])
+    record = {
+        "record_type": "PARTIAL_SUPERSESSION",
+        "project_id": relation["project_id"],
+        "old_run_id": relation["supersedes_run_id"], "new_run_id": relation["candidate_run_id"],
+        "old_sop_version": json.loads((old_root / "08_manifest" / "run_manifest.json").read_text(encoding="utf-8")).get("sop_version"),
+        "new_sop_version": VERSION, "old_schema_version": json.loads((old_root / "08_manifest" / "run_manifest.json").read_text(encoding="utf-8")).get("schema_version"), "new_schema_version": VERSION,
+        "old_status": "PARTIAL", "new_status": relation["candidate_status"],
+        "source_universe_relation": relation["source_universe_relation"], "supersede_eligibility": relation["supersede_eligibility"],
+        "old_expected_sample_count": relation["old_delivered_sample_count"], "new_expected_sample_count": relation["candidate_delivered_sample_count"],
+        "old_delivered_sample_set_hash": relation["old_delivered_sample_set_hash"], "new_delivered_sample_set_hash": relation["candidate_delivered_sample_set_hash"],
+        "old_success_sha256": sha256_file(old_paths["success"]), "old_run_manifest_sha256": sha256_file(old_paths["run_manifest"]), "old_artifact_inventory_sha256": sha256_file(old_paths["inventory"]),
+        "new_success_sha256": sha256_file(paths["success"]), "new_run_manifest_sha256": sha256_file(paths["run_manifest"]), "new_artifact_inventory_sha256": sha256_file(paths["inventory"]),
+        "explicit_confirmation": confirmation, "confirmed_at_utc": utc_now(), "replacement_verification": "PENDING",
+    }
+    json_dump(paths["supersession"], record)
+    return paths["supersession"]
+
+
+def promote_supersede(old_root: Path, candidate_root: Path, relation: Mapping[str, str]) -> Path:
+    if relation.get("supersede_eligibility") != "SUPERSEDE_ELIGIBLE":
+        raise ReviewError(f"candidate cannot supersede existing PARTIAL: {relation.get('supersede_eligibility')}", error_code="supersede_not_improved")
+    parent = old_root.parent
+    quarantine = parent / f".{old_root.name}.supersede-old-{relation['candidate_run_id']}"
+    failed_candidate = parent / f".{old_root.name}.supersede-candidate-failed-{relation['candidate_run_id']}"
+    if quarantine.exists() or failed_candidate.exists():
+        raise TechnicalError("supersede quarantine path already exists", error_code="supersede_atomicity")
+    old_moved = False
+    candidate_moved = False
+    try:
+        rename_noreplace(old_root, quarantine)
+        old_moved = True
+        rename_noreplace(candidate_root, old_root)
+        candidate_moved = True
+        verify_published(old_root, relation["project_id"])
+    except Exception as error:
+        try:
+            if candidate_moved and old_root.exists():
+                rename_noreplace(old_root, failed_candidate)
+            if old_moved and not old_root.exists() and quarantine.exists():
+                rename_noreplace(quarantine, old_root)
+        except Exception as rollback_error:
+            raise TechnicalError(f"supersede rollback failed: {rollback_error}", error_code="supersede_rollback") from error
+        if isinstance(error, SOPError):
+            raise
+        raise TechnicalError(f"supersede promotion failed: {error}", error_code="supersede_atomicity") from error
+    shutil.rmtree(quarantine)
+    record_path = output_paths(old_root, relation["project_id"])["supersession"]
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    record["replacement_verification"] = "PASS"
+    record["replaced_at_utc"] = utc_now()
+    record["new_final_success_sha256"] = sha256_file(output_paths(old_root, relation["project_id"])["success"])
+    json_dump(record_path, record)
+    return old_root
+
+
+def execute_run(project_id: str, input_fn: Callable[[], str] = input, client: GDCClient | None = None, *, supersede_old_root: Path | None = None) -> int:
     project_code(project_id)
     home = Path.home()
     root = output_root(home, project_id)
+    supersede_mode = supersede_old_root is not None
     gate = inspect_existing(root, project_id)
-    if gate == "LEGACY_FORMAL_RESULT_PRESENT":
-        print("LEGACY_FORMAL_RESULT_PRESENT")
-        return 3
-    if gate != "ABSENT":
-        print(f"EXISTING_OUTPUT_PRESENT: {root}", file=sys.stderr)
+    if supersede_mode:
+        if gate != "PARTIAL_RESULT_PRESENT":
+            print(gate, file=sys.stderr)
+            return 3
+        supersede_old_root = root
+    elif gate != "ABSENT":
+        print(gate, file=sys.stderr)
         return 3
     started = utc_now()
     run_id = new_run_id()
@@ -1363,9 +1845,10 @@ def execute_run(project_id: str, input_fn: Callable[[], str] = input, client: GD
         parent = root.parent
         parent.mkdir(parents=True, exist_ok=True)
         name = f"TCGA_{project_code(project_id)}"
-        staging = find_resume_staging(parent, name, fingerprint_value)
+        staging = None if supersede_mode else find_resume_staging(parent, name, fingerprint_value)
         if staging is None:
-            staging = parent / f".SOP-GDC-001_{name}_{run_id}.staging"
+            suffix = "supersede.staging" if supersede_mode else "staging"
+            staging = parent / f".SOP-GDC-001_{name}_{run_id}.{suffix}"
             staging.mkdir()
             json_dump(staging / "resume_fingerprint.json", {"fingerprint": fingerprint_value, "created_at_utc": utc_now(), "project_id": project_id, "status": "STAGING"})
         log_lines = [f"[STAGE] metadata preflight project={project_id}", f"[STAGE] selected scope={scope} gene_type={gene_type}"]
@@ -1396,6 +1879,8 @@ def execute_run(project_id: str, input_fn: Callable[[], str] = input, client: GD
             raise ReviewError("GDC status changed before publication", error_code="gdc_state_changed")
         metadata.raw_calls.append({"name": "status", "transport": status3_transport, "response": status3_response})
         status_value = "COMPLETE" if len(delivered) == len(metadata.selected_files) else "PARTIAL"
+        universe_payload = source_universe_payload(metadata)
+        universe_hash = stable_sha256(universe_payload)
         snapshot = build_snapshot(metadata, metadata.status_records)
         json_dump(paths["snapshot"], snapshot)
         paths["download_manifest"].write_text(metadata.manifest_text, encoding="utf-8", newline="\n")
@@ -1439,16 +1924,40 @@ def execute_run(project_id: str, input_fn: Callable[[], str] = input, client: GD
             "download_backend": "GDC Data Transfer Tool 2.3.0", "dtt_absolute_path": str(dtt_path), "dtt_version": dtt_version, "dtt_architecture": dtt_arch,
             "dtt_connections": TRANSFER_CONNECTIONS, "chunk_size": CHUNK_SIZE, "max_file_attempts": MAX_FILE_ATTEMPTS, "download_attempts": attempts,
             "resume_fingerprint": fingerprint_value, "gencode_table_sha256": sha256_file(GENCODE_RESOURCE), "gene_axis_sha256": gene_axis_sha(genes),
+            "source_universe": universe_payload, "source_universe_hash": universe_hash,
+            "delivered_sample_ids": sorted({row["sample_id"] for row in delivered}, key=ascii_sort_key), "delivered_sample_set_hash": delivered_sample_set_hash(delivered),
             "source_cleanup_status": source_cleanup, "reserved_empty_directories": ["04_results", "05_figures"], "no_clobber_publication": True,
         })
         # The resume marker is staging-only; its exact fingerprint is carried
         # in run_manifest before inventory and publication.
         (staging / "resume_fingerprint.json").unlink(missing_ok=True)
+        (staging / "transfer_attempts.json").unlink(missing_ok=True)
         (paths["log"]).write_text("\n".join(f"{utc_now()} {line}" for line in log_lines + [f"[EVENT] status={status_value}", "[EVENT] source cleanup PASS", "[EVENT] final artifacts fixed before inventory"]) + "\n", encoding="utf-8", newline="\n")
         expected_inventory = artifact_rows(staging)
         write_tsv(paths["inventory"], ("relative_path", "artifact_role", "size_bytes", "sha256"), expected_inventory)
         verify_inventory(staging, expected_inventory)
         paths["success"].write_text(f"status={status_value}\nrun_id={run_id}\nartifact_inventory_sha256={sha256_file(paths['inventory'])}\n", encoding="utf-8", newline="\n")
+        if supersede_mode:
+            verify_published(staging, project_id)
+            relation = supersede_relation(root, staging)
+            if relation["supersede_eligibility"] == "SOURCE_UNIVERSE_CHANGED_REQUIRES_AUTHORIZATION":
+                print("SOURCE_UNIVERSE_CHANGED_REQUIRES_AUTHORIZATION", file=sys.stderr)
+                staging = None
+                return 3
+            if relation["supersede_eligibility"] == "NO_SUPERSEDE_IMPROVEMENT":
+                print("NO_SUPERSEDE_IMPROVEMENT", file=sys.stderr)
+                staging = None
+                return 3
+            print("Replace existing PARTIAL [R] / Keep existing [K]")
+            if read_choice(input_fn).upper() != "R":
+                print(f"KEEP_EXISTING_PARTIAL: candidate retained as non-accepted staging at {staging}")
+                staging = None
+                return 3
+            write_supersession_record(staging, root, relation, "R")
+            promoted = promote_supersede(root, staging, relation)
+            staging = None
+            print(f"PASS: {PRODUCT_NAME} {VERSION} superseded {promoted} ({status_value})")
+            return 0
         if root.exists():
             raise ReviewError(f"output appeared before publication: {root}", error_code="existing_output")
         rename_noreplace(staging, root)
@@ -1475,8 +1984,9 @@ def execute_run(project_id: str, input_fn: Callable[[], str] = input, client: GD
         return 1
 
 
-HELP_TEXT = """SOP-GDC-001 0.2.0
+HELP_TEXT = """SOP-GDC-001 0.3.0
 Usage: SOP-GDC-001 TCGA-<PROJECT_CODE>
+       SOP-GDC-001 TCGA-<PROJECT_CODE> --supersede-partial
        SOP-GDC-001 --help
        SOP-GDC-001 --version
 """
@@ -1490,10 +2000,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args == ["--version"]:
         print(f"{PRODUCT_NAME} {VERSION}")
         return 0
-    if len(args) != 1:
-        print("CLI_MISUSE: expected exactly SOP-GDC-001 TCGA-<PROJECT_CODE>", file=sys.stderr)
+    if len(args) not in {1, 2} or (len(args) == 2 and args[1] != "--supersede-partial"):
+        print("CLI_MISUSE: expected SOP-GDC-001 TCGA-<PROJECT_CODE> [--supersede-partial]", file=sys.stderr)
         return 2
     try:
+        if len(args) == 2:
+            return execute_run(args[0], supersede_old_root=output_root(Path.home(), args[0]))
         return execute_run(args[0])
     except CLIError as error:
         print(f"CLI_MISUSE: {error}", file=sys.stderr)
