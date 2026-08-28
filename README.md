@@ -1,59 +1,94 @@
-# SOP-GDC-001 v0.1.0
+# SOP-GDC-001 v0.2.0
 
 ## Purpose and status
 
-SOP-GDC-001 is a single-project GDC RNA-seq qualification flow. Version 0.1.0 is a release candidate for the WSL environment and supports one data entry: `TCGA-LAML`.
+SOP-GDC-001 is a single-project TCGA RNA-seq delivery flow. This local
+v0.2.0 implementation provides the WSL/Ubuntu x86_64 main path. It accepts one
+exact GDC project ID such as `TCGA-BRCA` and confirms the project belongs to
+the TCGA program from GDC metadata.
 
-## Supported scope
+## Runtime and transfer
 
-The flow accepts GDC open-access, released, harmonized RNA-seq `STAR - Counts` gene-expression files. A Primary Tumor case enters the matrix only when it has exactly one eligible expression object with a complete identity chain. The product uses non-negative integer `unstranded` raw counts, removes the four STAR summary rows (`N_unmapped`, `N_multimapping`, `N_noFeature`, and `N_ambiguous`), and assembles an all-gene-by-case matrix using versioned GENCODE v36 Ensembl gene IDs.
+The metadata plane uses the GDC API for project, case, sample, annotation,
+file, status and manifest records. Expression files are transferred only by a
+qualified absolute path in `SOP_GDC_DTT_PATH` naming GDC Data Transfer Tool
+2.3.0. The runtime uses four connections, serial chunks of at most 100 files,
+and three per-file attempts. There is no API `/data`, curl, browser or other
+transfer fallback.
 
-The supported runtime is WSL with Python 3.11 or newer and the Python standard library. Other GDC projects, macOS, native Windows, clinical or downstream analysis are outside v0.1.0.
+The product-owned `resources/gencode_v36_gene_table.tsv` is the only runtime
+gene reference. Its provenance, upstream checksums and deterministic build
+rules are in `resources/gencode_v36_provenance.json`. The table has 60,660
+unique GENCODE v36 genes, the five product columns, and no STAR technical rows.
 
-## Installation and use
+## Use
 
-The launcher and Python core are manually deployed as:
+The launcher is deployed with the v0.2.0 core as:
 
 ```text
 ~/.local/bin/SOP-GDC-001
-~/.local/share/SOP-GDC-001/SOP_GDC_001_v0.1.0.py
+~/.local/share/SOP-GDC-001/SOP_GDC_001_v0.2.0.py
 ```
 
-Run the supported data action from the WSL home directory:
+From the WSL home directory:
 
 ```bash
 cd ~
-SOP-GDC-001 TCGA-LAML
+SOP-GDC-001 --version
+SOP-GDC-001 --help
+SOP-GDC-001 TCGA-BRCA
 ```
 
-`SOP-GDC-001 --help` prints the supported command summary. `SOP-GDC-001 --version` prints `SOP-GDC-001 0.1.0`.
+The run performs the existing-output/legacy gate, metadata-only preflight,
+sample-scope and exact gene-type selection, then asks `Proceed [P] / Quit [Q]`.
+Canonical all-samples × ALL-genes raw and display matrices are always made;
+non-ALL choices add one derived raw/display pair.
+
+## Scientific behavior
+
+Each expression column is one unique GDC sample named by exact
+`sample.submitter_id`; sample UUID is the machine authority. The five scopes
+are `All samples`, `All tumors`, `Primary`, `Relapse and metastasis`, and
+`Normal`. Scope classification uses `tissue_type` and `tumor_descriptor`.
+Preservation, specimen and FFPE fields are recorded only.
+
+Only approved DNU, Center QC failed and Redaction annotations exclude an
+entity lineage. Notification, Observation, Low Quality and ordinary or
+malformed records are retained as evidence. Multiple aliquot/file candidates
+for one sample use Broad GDAC RNA precedence H > R > T, then later plate and
+full aliquot barcode; unresolved ties remain local unresolved records.
+
+Canonical raw values are unstranded STAR counts. Display values are
+`log2(FPKM-UQ + 1)` from the source file. Missing genes, invalid source values
+and missing annotations are `NA`; a legal zero remains `0`. No filtering,
+normalization, batch correction or downstream analysis is performed.
 
 ## Outputs
 
-Successful results are written to `~/Lab_Project/Public_GDC/TCGA_LAML` with the contract-defined navigation from `00_source/` through `08_manifest/`:
+An accepted project is one no-clobber tree at
+`~/Lab_Project/Public_GDC/TCGA_<CODE>`:
 
-- `00_source/`: lossless GDC metadata snapshot and the approved download manifest.
-- `01_metadata/`: project summary, complete case disposition, and accepted case-to-file mapping.
-- `02_annotation/`: gene annotation and entity annotation decisions.
-- `03_expression/`: the unstranded raw-count matrix.
-- `04_results/`: validation summary.
-- `05_figures/`: empty in v0.1.0.
-- `06_reports/`: human-readable run report.
-- `07_logs/`: run log.
-- `08_manifest/`: run manifest, GDC status checks, source manifest, and artifact inventory.
+```text
+README.md  SUCCESS
+00_source/  01_metadata/  02_annotation/  03_expression/
+04_results/ 05_figures/ 06_reports/ 07_logs/ 08_manifest/
+```
 
-The root `SUCCESS` marker is written only after validation, source cleanup, inventory verification, and atomic publication succeed.
+`04_results/` and `05_figures/` remain empty, and `04_scripts/` is not
+created. All tables are UTF-8, LF, uncompressed TSV files. `08_manifest/` is
+machine authority for run, status, source, validation, fingerprint, artifact
+and checksum evidence. README is the sole complete Methods location; reports
+explain the run; logs preserve event history.
 
-## Behavior and limitations
+After all artifacts validate, large source files, DTT UUID directories, chunk
+manifests, partial files and temporary matrices are removed. A permanently
+failed file produces a formally recorded `PARTIAL` result and its sample is
+omitted rather than represented by an all-`NA` column. Existing accepted or
+legacy trees are never overwritten, resumed or migrated automatically.
 
-Exit status `0` means successful atomic publication, `1` means a technical or execution failure, `2` means CLI misuse, and `3` means a review stop. Before downloading, the run displays a metadata-only preflight. `P` proceeds only when the authorized GDC state remains stable; `Q` stops without downloading expression data. Invalid input or EOF is treated according to the CLI contract.
+## Boundaries
 
-Existing formal output is never overwritten. Download attempts use one API bundle with bounded retry and no resume or fallback. Any failure or review stop does not publish a formal result.
-
-Version 0.1.0 does not provide clinical analysis, downstream analysis, other GDC projects, resume, Doctor, installer, upgrade, macOS support, or native Windows support.
-
-## Validation and version identity
-
-SOP-GDC-001 v0.1.0 passed real qualification on GDC Data Release 46. That qualification is historical evidence, not a guarantee of future case counts, gene counts, source objects, or matrix hashes.
-
-The source repository's Git commit or tag identifies the product source tree. The GDC data release and API revision identify the upstream state observed during a run. The `08_manifest/run_manifest.json` file records facts for that individual run, including its output and result identity; it is not a replacement for either source Git identity or GDC API identity.
+This v0.2.0 close point is a WSL main-path qualification. Production install,
+self-contained bundles, automatic dependency updates, macOS Apple Silicon,
+multi-project qualification, Doctor, `--maintain`, release/tagging and
+downstream analysis are deferred to later stages.

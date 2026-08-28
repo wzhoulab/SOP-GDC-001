@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -u
 
-core="${HOME}/.local/share/SOP-GDC-001/SOP_GDC_001_v0.1.0.py"
+core="${HOME}/.local/share/SOP-GDC-001/SOP_GDC_001_v0.2.0.py"
 if [[ ! -r "$core" ]]; then
     printf 'SOP-GDC-001: core is not readable: %s\n' "$core" >&2
     exit 1
