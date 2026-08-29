@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location("sop_gdc_001_v0_4_0", ROOT / "SOP_GDC_001_v0.4.0.py")
+SPEC = importlib.util.spec_from_file_location("sop_gdc_001_v0_5_0", ROOT / "SOP_GDC_001_v0.5.0.py")
 assert SPEC is not None and SPEC.loader is not None
 sop = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = sop
@@ -552,7 +552,7 @@ class ContractTests(unittest.TestCase):
         version = io.StringIO()
         with redirect_stdout(version):
             self.assertEqual(sop.main(["--version"]), 0)
-        self.assertEqual(version.getvalue(), "SOP-GDC-001 0.4.0\n")
+        self.assertEqual(version.getvalue(), "SOP-GDC-001 0.5.0\n")
         help_text = io.StringIO()
         with redirect_stdout(help_text):
             self.assertEqual(sop.main(["--help"]), 0)

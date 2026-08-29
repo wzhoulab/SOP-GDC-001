@@ -1,0 +1,26 @@
+{
+  "schema_version": "sop-gdc-001-legacy-inventory-v1",
+  "product": "SOP-GDC-001",
+  "version": "0.1.0",
+  "owned_files": [
+    {
+      "path": ".local/bin/SOP-GDC-001",
+      "kind": "regular_file",
+      "mode": "0755",
+      "sha256": "930174ab13f12d01d68e35ae769dca7a09d23a9838132f59a5c2dc04dba8fe94"
+    },
+    {
+      "path": ".local/share/SOP-GDC-001/SOP_GDC_001_v0.1.0.py",
+      "kind": "regular_file",
+      "mode": "0644",
+      "sha256": "13b5eebf271f0450f98bc0f7fa7008160a7df5e2921073a89e0d02ddf9a3edbc"
+    }
+  ],
+  "excluded_data_roots": [
+    "Lab_Project/Public_GDC",
+    "formal_qualification",
+    "stage_evidence",
+    "run_records",
+    "user_results"
+  ]
+}

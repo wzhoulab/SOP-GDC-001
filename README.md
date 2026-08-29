@@ -1,22 +1,24 @@
-# SOP-GDC-001 v0.4.0
+# SOP-GDC-001 v0.5.0
 
 ## Purpose and status
 
 SOP-GDC-001 is a single-project TCGA RNA-seq delivery flow. This local
-v0.4.0 implementation provides the WSL/Ubuntu x86_64 main path and Stage 3
-CLI interaction completion. It accepts one
+v0.5.0 implementation provides the WSL2 Ubuntu x86_64 main path, local bundle
+validation, and lifecycle interaction. It accepts one
 exact GDC project ID such as `TCGA-BRCA` and confirms the project belongs to
 the TCGA program from GDC metadata.
 
 ## Runtime and transfer
 
 The metadata plane uses the GDC API for project, case, sample, annotation,
-file, status and manifest records. Expression files are transferred only by a
-qualified absolute path in `SOP_GDC_DTT_PATH` naming GDC Data Transfer Tool
-2.3.0. The runtime uses four connections, serial chunks of at most 100 files,
-and three per-file attempts, with bounded API retry. There is no API `/data`,
-curl, browser or other transfer fallback. Large matrices are serialized in
-bounded sample blocks; block files are staging-only.
+file, status and manifest records. Expression files are transferred only by
+the release-owned bundled GDC Data Transfer Tool 2.3.0. A source-tree
+development run may use a qualified absolute `SOP_GDC_DTT_PATH`; a validated
+bundle never falls back to it. The runtime uses four connections, serial
+chunks of at most 100 files, and three per-file attempts, with bounded API
+retry. There is no API `/data`, curl, browser or other transfer fallback.
+Large matrices are serialized in bounded sample blocks; block files are
+staging-only.
 
 The product-owned `resources/gencode_v36_gene_table.tsv` is the only runtime
 gene reference. Its provenance, upstream checksums and deterministic build
@@ -25,22 +27,44 @@ unique GENCODE v36 genes, the five product columns, and no STAR technical rows.
 
 ## Use
 
-The launcher is deployed with the v0.4.0 core as:
-
-```text
-~/.local/bin/SOP-GDC-001
-~/.local/share/SOP-GDC-001/SOP_GDC_001_v0.4.0.py
-```
-
-From the WSL home directory:
+Build a local bundle from a qualified DTT executable without downloading
+dependencies:
 
 ```bash
-cd ~
+python3 scripts/build_bundle.py \
+  --dtt /absolute/path/to/gdc-client \
+  --output /tmp/SOP-GDC-001-v0.5.0
+```
+
+Use an extracted bundle from its versioned root:
+
+```bash
+cd SOP-GDC-001-v0.5.0
+./SOP-GDC-001 --install
 SOP-GDC-001 --version
 SOP-GDC-001 --help
 SOP-GDC-001 --list
 SOP-GDC-001 TCGA-BRCA
 ```
+
+Upgrade is local-only and accepts only the extracted candidate:
+
+```bash
+./SOP-GDC-001 --upgrade
+SOP-GDC-001 --uninstall
+```
+
+The lifecycle validates the complete bundle manifest and checksums before
+staging. Same-version installation is a verified no-op; same-version upgrade,
+downgrade, modified installations, and unknown files are refused. Upgrade
+from the exact installed v0.1.0 program assets is supported; project results
+are outside lifecycle ownership. Install and upgrade do not edit shell startup
+files, and uninstall removes only manifest-owned program files.
+
+The stable launcher resolves the core, DTT, and references from the installed
+release root, independent of the current directory and PATH. The bundle is
+qualified for `/usr/bin/python3 >= 3.11` on WSL2 Ubuntu x86_64. No formal
+release, deployment, or data transfer is performed by this repository stage.
 
 `SOP-GDC-001 --list` retrieves current GDC status and official TCGA project
 metadata, validates the complete paginated response, and prints exact project
@@ -102,9 +126,9 @@ the same frozen request fingerprint and target identities. An accepted
 
 ## Boundaries
 
-This v0.4.0 development path is a WSL CLI and runtime qualification. The
+This v0.5.0 development path is a WSL CLI and local bundle/lifecycle
+qualification. The
 metadata-wide examination is callable from the core for Stage-owned evidence
-and is not an additional user CLI. Production install, self-contained bundles,
-automatic dependency updates, macOS Apple Silicon, cross-platform
-qualification, Doctor, `--maintain`, release/tagging and downstream analysis
-are deferred to later stages.
+and is not an additional user CLI. Automatic dependency updates, macOS Apple
+Silicon, cross-platform qualification, Doctor, `--maintain`, network-based
+product upgrade, release/tagging and downstream analysis are not available.

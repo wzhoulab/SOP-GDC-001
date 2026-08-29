@@ -1,0 +1,11 @@
+GDC Data Transfer Tool (gdc-client) 2.3
+
+Copyright 2014-2015 University of Chicago, Ontario Institute for Cancer Research
+
+Licensed under the Apache License, Version 2.0. The complete license text is
+provided in LICENSE. The upstream source is the official GDC Data Transfer
+Tool distribution for Ubuntu x64.
+
+Portions of this software were developed with funding from the National Cancer
+Institute, National Institutes of Health, U.S. Department of Health and Human
+Services under Contract No. HHSN261200800001E.

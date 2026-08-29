@@ -1,17 +1,37 @@
 #!/usr/bin/env bash
 set -u
 
-core="${HOME}/.local/share/SOP-GDC-001/SOP_GDC_001_v0.4.0.py"
+script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
+python="/usr/bin/python3"
+if [[ ! -x "$python" ]]; then
+    printf 'SOP-GDC-001: /usr/bin/python3 >= 3.11 is required\n' >&2
+    exit 1
+fi
+if ! "$python" -B -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' >/dev/null 2>&1; then
+    printf 'SOP-GDC-001: /usr/bin/python3 >= 3.11 is required\n' >&2
+    exit 1
+fi
+
+if [[ "${1-}" == "--install" || "${1-}" == "--upgrade" ]]; then
+    if [[ "$#" -ne 1 ]]; then
+        printf 'CLI_MISUSE: lifecycle actions are independent top-level modes\n' >&2
+        exit 2
+    fi
+    lifecycle="$script_dir/lifecycle/sop_gdc_lifecycle.py"
+    if [[ ! -r "$lifecycle" ]]; then
+        printf 'SOP-GDC-001: bundle lifecycle is not readable: %s\n' "$lifecycle" >&2
+        exit 1
+    fi
+    exec "$python" -B "$lifecycle" "$1" --bundle-root "$script_dir"
+fi
+if [[ "${1-}" == "--uninstall" ]]; then
+    printf 'CLI_MISUSE: run --uninstall from the installed SOP-GDC-001 command\n' >&2
+    exit 2
+fi
+
+core="$script_dir/engine/SOP_GDC_001_v0.5.0.py"
 if [[ ! -r "$core" ]]; then
-    printf 'SOP-GDC-001: core is not readable: %s\n' "$core" >&2
+    printf 'SOP-GDC-001: bundle core is not readable: %s\n' "$core" >&2
     exit 1
 fi
-if ! command -v python3 >/dev/null 2>&1; then
-    printf 'SOP-GDC-001: python3 is not available\n' >&2
-    exit 1
-fi
-if ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' >/dev/null 2>&1; then
-    printf 'SOP-GDC-001: Python 3.11 or newer is required\n' >&2
-    exit 1
-fi
-exec python3 "$core" "$@"
+exec "$python" -B "$core" "$@"

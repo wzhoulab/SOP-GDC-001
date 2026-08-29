@@ -1,0 +1,29 @@
+SOP-GDC-001 Stage 4 v0.5.0 compact evidence index
+
+AUTHORITATIVE BASELINE
+- parent/origin dev/v0.4.0: 7a70265de064db1b760e3385f91f16703626c729
+- parent tree: 4788a11c82047e33de812a7f7273fa18a954b82f
+- origin/main repaired from Stage 3 checkpoint: a0858da81ac42178026fce2f8b1df36cea8fe223
+- v0.1.0 tag object: 3fd77f2c8c3c703423dfa38501f1f92430c747dc
+- v0.1.0 dereferenced commit: a0858da81ac42178026fce2f8b1df36cea8fe223
+- local ref operation: RECOVERY_LOCAL_REMOTE_TRACKING_REF_REPAIR
+
+READ-ONLY RECOVERY MATERIAL
+- forensic exact candidate: supplied SHA256 48ed30c155bef2f61910e3ab64e16fa806ba67ec0f88bd54bbd006925dc00f77
+- complete extracted candidate engine: 53a404a9886f894453850f87c9de716e268bd6d117beb7557bc023d6a0a05c01
+- recovery classification: source candidates are reconstruction material, not Git authority
+
+IMPLEMENTATION AND TEST EVIDENCE
+- source/test report: reports/stage4/SOP-GDC-001_Stage_4_v0.5.0_Final_Report.md
+- key checksums: reports/stage4/checksums.sha256
+- syntax: py_compile and bash -n PASS
+- complete suite: 31/31 PASS
+- real DTT metadata-only bundle validation: PASS, 15 manifest payload files
+- no formal data transfer, deployment, push, release, or Stage 5 action
+
+PROTECTED AND RECONSTRUCTION IDENTITIES
+- evidence class: protected installed v0.1.0 launcher; SHA256: 930174ab13f12d01d68e35ae769dca7a09d23a9838132f59a5c2dc04dba8fe94; meaning: installed stable v0.1.0 launcher; verification source: `/home/yangeforever/.local/bin/SOP-GDC-001` compared with `git show origin/main:SOP-GDC-001`; entered repo: no; conclusion: hash matched and bytes are identical.
+- evidence class: protected installed v0.1.0 core; SHA256: 13b5eebf271f0450f98bc0f7fa7008160a7df5e2921073a89e0d02ddf9a3edbc; meaning: installed v0.1.0 core; verification source: `/home/yangeforever/.local/share/SOP-GDC-001/SOP_GDC_001_v0.1.0.py` compared with `git show origin/main:SOP_GDC_001_v0.1.0.py`; entered repo: no; conclusion: hash matched and bytes are identical.
+- evidence class: protected formal result sentinel; SHA256: 5c3d275f360740e1d6e86fc27d7151bdcc4a7c2d705e082edbe7171ca2e1948b; meaning: formal `TCGA_LAML/SUCCESS`; verification source: `/home/yangeforever/Lab_Project/Public_GDC/TCGA_LAML/SUCCESS`; entered repo: no; conclusion: hash matched the protected formal result.
+- evidence class: protected formal run manifest; SHA256: 57ea6f9e63ba81e85c78561e07a5cebe7bd1d2429030f7695e3083af001f84e8; meaning: formal `TCGA_LAML/08_manifest/run_manifest.json`; verification source: `/home/yangeforever/Lab_Project/Public_GDC/TCGA_LAML/08_manifest/run_manifest.json`; entered repo: no; conclusion: hash matched the protected formal run manifest.
+- evidence class: reconstruction input; SHA256: 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96; meaning: pinned external DTT 2.3.0 executable; verification source: `/mnt/c/SOP_GDC_Recovery_20260828/temp_artifacts/extracted-candidate/engine/dtt/gdc-client`; entered repo: no; conclusion: hash rechecked against the Stage 4 qualification input, metadata-only `--version` reported `2.3`, and the binary was not copied into the repository.

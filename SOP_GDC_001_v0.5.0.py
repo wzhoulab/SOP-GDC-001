@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""SOP-GDC-001 v0.4.0: WSL CLI interaction and runtime path.
+"""SOP-GDC-001 v0.5.0: WSL CLI interaction and bundled runtime path.
 
-The module intentionally keeps one execution core.  GDC API calls are the
-metadata plane; the only expression transfer backend is a qualified absolute
-path to GDC Data Transfer Tool 2.3.0.
+The module intentionally keeps one execution core. GDC API calls are the
+metadata plane; the only expression transfer backend is the release-owned
+GDC Data Transfer Tool 2.3.0 in a validated bundle.
 """
 
 from __future__ import annotations
@@ -34,11 +34,12 @@ from urllib.request import Request, urlopen
 
 
 PRODUCT_NAME = "SOP-GDC-001"
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 API_BASE = "https://api.gdc.cancer.gov"
 USER_AGENT = f"{PRODUCT_NAME}/{VERSION} (WSL)"
-GENCODE_RESOURCE = Path(__file__).resolve().parent / "resources" / "gencode_v36_gene_table.tsv"
-GENCODE_PROVENANCE = Path(__file__).resolve().parent / "resources" / "gencode_v36_provenance.json"
+RELEASE_ROOT = Path(__file__).resolve().parent
+GENCODE_RESOURCE = RELEASE_ROOT / "resources" / "gencode_v36_gene_table.tsv"
+GENCODE_PROVENANCE = RELEASE_ROOT / "resources" / "gencode_v36_provenance.json"
 DTT_ENV = "SOP_GDC_DTT_PATH"
 TRANSFER_VERSION = "2.3.0"
 TRANSFER_CONNECTIONS = 4
@@ -826,10 +827,19 @@ def locate_download(path: Path, file_id: str, expected: Mapping[str, str]) -> Pa
 
 
 def resolve_dtt() -> tuple[Path, str, str]:
-    raw = os.environ.get(DTT_ENV, "")
-    if not raw or not Path(raw).is_absolute():
-        raise ReviewError(f"{DTT_ENV} must name an absolute DTT 2.3.0 path", error_code="dtt_missing")
-    path = Path(raw).resolve()
+    bundled = RELEASE_ROOT / "dtt" / "gdc-client"
+    release_manifest = RELEASE_ROOT / "RELEASE_MANIFEST.json"
+    if not release_manifest.is_file():
+        release_manifest = RELEASE_ROOT.parent / "RELEASE_MANIFEST.json"
+    if release_manifest.is_file():
+        if not bundled.is_file():
+            raise ReviewError("bundled DTT 2.3.0 is missing from the active release", error_code="dtt_missing")
+        path = bundled.resolve()
+    else:
+        raw = os.environ.get(DTT_ENV, "")
+        if not raw or not Path(raw).is_absolute():
+            raise ReviewError(f"{DTT_ENV} must name an absolute DTT 2.3.0 path", error_code="dtt_missing")
+        path = Path(raw).resolve()
     if not path.is_file() or not os.access(path, os.X_OK):
         raise ReviewError(f"qualified DTT path is not executable: {path}", error_code="dtt_missing")
     try:
@@ -2492,14 +2502,19 @@ def execute_run(project_id: str, input_fn: Callable[[], str] | None = None, clie
     return execute_initial(project_id, dispatch, input_fn, api_client, root, started, run_id)
 
 
-HELP_TEXT = """SOP-GDC-001 0.4.0
+HELP_TEXT = """SOP-GDC-001 0.5.0
 Usage: SOP-GDC-001 --list
        SOP-GDC-001 --help
        SOP-GDC-001 --version
        SOP-GDC-001 <PROJECT_ID>
 
+Bundle lifecycle:
+  ./SOP-GDC-001 --install    Install this extracted bundle.
+  ./SOP-GDC-001 --upgrade    Upgrade from this extracted bundle.
+  SOP-GDC-001 --uninstall    Remove the verified active installation.
+
 List current official TCGA project IDs and names from GDC metadata.
-Run one exact project with: SOP-GDC-001 TCGA-<PROJECT_CODE>
+Run one exact project with: SOP-GDC-001 <PROJECT_ID>
 """
 
 
