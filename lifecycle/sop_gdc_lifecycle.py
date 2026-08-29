@@ -60,10 +60,35 @@ def safe_relative(value: Any) -> str:
 def under(root: Path, relative: str) -> Path:
     safe = safe_relative(relative)
     root = root.resolve()
-    candidate = (root / Path(*PurePosixPath(safe).parts)).resolve()
-    if candidate != root and root not in candidate.parents:
+    candidate = root / Path(*PurePosixPath(safe).parts)
+    try:
+        candidate.relative_to(root)
+    except ValueError:
         raise LifecycleError(f"path escapes its root: {relative}")
     return candidate
+
+
+def owned_path(home: Path, relative: str) -> Path:
+    """Return an installed path without resolving or following its leaf."""
+    safe = safe_relative(relative)
+    root = Path(home)
+    try:
+        root_stat = root.lstat()
+    except FileNotFoundError:
+        return root.joinpath(*PurePosixPath(safe).parts)
+    if stat.S_ISLNK(root_stat.st_mode) or not stat.S_ISDIR(root_stat.st_mode):
+        raise LifecycleError(f"installed home is not a real directory: {home}")
+    parts = PurePosixPath(safe).parts
+    current = root
+    for part in parts[:-1]:
+        current = current / part
+        try:
+            component_stat = current.lstat()
+        except FileNotFoundError:
+            return root.joinpath(*parts)
+        if stat.S_ISLNK(component_stat.st_mode) or not stat.S_ISDIR(component_stat.st_mode):
+            raise LifecycleError(f"installed path component is unsafe: {current}")
+    return root.joinpath(*parts)
 
 
 def regular_file(path: Path) -> bool:
@@ -74,7 +99,11 @@ def regular_file(path: Path) -> bool:
 
 
 def mode_string(path: Path) -> str:
-    return format(stat.S_IMODE(path.stat().st_mode), "04o")
+    return format(stat.S_IMODE(path.lstat().st_mode), "04o")
+
+
+def lexical_exists(path: Path) -> bool:
+    return path.exists() or path.is_symlink()
 
 
 def all_regular_files(root: Path) -> list[str]:
@@ -267,7 +296,10 @@ def manifest_file_entry(path: Path, relative: str, role: str, *, null_hash: bool
 
 
 def validate_installed_manifest(home: Path, manifest_path: Path | None = None) -> dict[str, Any]:
-    manifest = read_json(manifest_path or (home / INSTALL_MANIFEST))
+    manifest_file = manifest_path or owned_path(home, INSTALL_MANIFEST)
+    if not regular_file(manifest_file):
+        raise LifecycleError("installed manifest is not a regular file")
+    manifest = read_json(manifest_file)
     if manifest.get("manifest_format_version") != 1 or manifest.get("product_id") != PRODUCT:
         raise LifecycleError("installed manifest identity is invalid")
     files = manifest.get("files")
@@ -281,7 +313,7 @@ def validate_installed_manifest(home: Path, manifest_path: Path | None = None) -
         if relative in seen:
             raise LifecycleError(f"installed manifest has a duplicate path: {relative}")
         seen.add(relative)
-        target = under(home, relative)
+        target = owned_path(home, relative)
         if not regular_file(target):
             raise LifecycleError(f"installed owned file is missing: {relative}")
         if entry.get("mode") not in {"0644", "0755"} or mode_string(target) != entry["mode"]:
@@ -300,12 +332,12 @@ def validate_installed_manifest(home: Path, manifest_path: Path | None = None) -
 
 
 def installed_status(home: Path) -> tuple[str, dict[str, Any] | None]:
-    manifest_path = home / INSTALL_MANIFEST
-    product = home / PRODUCT_ROOT
-    command = home / STABLE_COMMAND
-    if manifest_path.exists() or manifest_path.is_symlink():
+    manifest_path = owned_path(home, INSTALL_MANIFEST)
+    product = owned_path(home, PRODUCT_ROOT)
+    command = owned_path(home, STABLE_COMMAND)
+    if lexical_exists(manifest_path):
         return "MANIFEST", validate_installed_manifest(home)
-    if not product.exists() and not command.exists():
+    if not lexical_exists(product) and not lexical_exists(command):
         return "NONE", None
     return "UNKNOWN", None
 
@@ -327,12 +359,12 @@ def validate_legacy(home: Path, bundle_root: Path) -> dict[str, Any]:
             raise LifecycleError("legacy inventory has an invalid entry")
         relative = safe_relative(entry.get("path"))
         expected.add(relative)
-        path = under(home, relative)
+        path = owned_path(home, relative)
         if not regular_file(path) or mode_string(path) != entry.get("mode") or sha256_file(path) != entry.get("sha256"):
             raise LifecycleError(f"known v0.1.0 program asset is missing or modified: {relative}")
     actual = set()
-    legacy_root = home / PRODUCT_ROOT
-    if legacy_root.exists():
+    legacy_root = owned_path(home, PRODUCT_ROOT)
+    if lexical_exists(legacy_root):
         actual = {(Path(PRODUCT_ROOT) / relative).as_posix() for relative in all_regular_files(legacy_root)}
     if actual != expected - {STABLE_COMMAND}:
         raise LifecycleError("v0.1.0 installation contains unknown or missing program assets")
@@ -390,23 +422,30 @@ def stage_candidate(home: Path, bundle_root: Path, bundle_manifest: Mapping[str,
         raise
 
 
-def record_backup(path: Path, backup_dir: Path, label: str) -> Path | None:
-    if not path.exists() and not path.is_symlink():
+def record_backup(home: Path, relative: str, backup_dir: Path, label: str) -> Path | None:
+    path = owned_path(home, relative)
+    if not lexical_exists(path):
         return None
     if not regular_file(path):
-        raise LifecycleError(f"existing lifecycle path is not a regular file: {path}")
+        raise LifecycleError(f"existing lifecycle path is not a regular file: {relative}")
     backup = backup_dir / label
     backup.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(path, backup)
-    os.chmod(backup, stat.S_IMODE(path.stat().st_mode))
+    os.chmod(backup, stat.S_IMODE(path.lstat().st_mode))
     return backup
 
 
-def restore_backup(path: Path, backup: Path | None) -> None:
+def restore_backup(home: Path, relative: str, backup: Path | None) -> None:
+    path = owned_path(home, relative)
     if backup is None:
-        path.unlink(missing_ok=True)
+        if lexical_exists(path):
+            if not regular_file(path):
+                raise LifecycleError(f"rollback path is not a regular file: {relative}")
+            path.unlink()
     else:
-        copy_atomic(backup, path, mode=stat.S_IMODE(backup.stat().st_mode))
+        if lexical_exists(path) and not regular_file(path):
+            raise LifecycleError(f"rollback path is not a regular file: {relative}")
+        copy_atomic(backup, path, mode=stat.S_IMODE(backup.lstat().st_mode))
 
 
 def test_failure(phase: str) -> None:
@@ -415,41 +454,125 @@ def test_failure(phase: str) -> None:
         raise LifecycleError(f"injected qualification failure at {phase}")
 
 
-def remove_owned_files(home: Path, entries: Iterable[Mapping[str, Any]], *, keep: set[str] = set()) -> None:
-    paths = sorted({safe_relative(entry.get("path")) for entry in entries if isinstance(entry, Mapping)}, key=lambda value: (value.count("/"), value), reverse=True)
-    for relative in paths:
-        if relative in keep:
+def normalize_owned_entries(entries: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    normalized: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for entry in entries:
+        if not isinstance(entry, Mapping):
+            raise LifecycleError("owned manifest has an invalid file entry")
+        relative = safe_relative(entry.get("path"))
+        if relative in seen:
+            raise LifecycleError(f"owned manifest has a duplicate path: {relative}")
+        seen.add(relative)
+        normalized.append(dict(entry))
+    return normalized
+
+
+def check_owned_entry(home: Path, entry: Mapping[str, Any], *, manifest_identity: Mapping[str, Any] | None = None) -> None:
+    relative = safe_relative(entry.get("path"))
+    target = owned_path(home, relative)
+    if not regular_file(target):
+        raise LifecycleError(f"owned path is not a regular file: {relative}")
+    expected_mode = entry.get("mode")
+    if expected_mode not in {"0644", "0755"} or mode_string(target) != expected_mode:
+        raise LifecycleError(f"owned mode changed: {relative}")
+    expected_hash = entry.get("sha256")
+    if expected_hash is None:
+        if relative != INSTALL_MANIFEST:
+            raise LifecycleError(f"owned hash is missing: {relative}")
+        if manifest_identity is not None and read_json(target) != dict(manifest_identity):
+            raise LifecycleError("installed manifest identity changed")
+    elif not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
+        raise LifecycleError(f"owned hash is invalid: {relative}")
+    elif sha256_file(target) != expected_hash:
+        raise LifecycleError(f"owned file changed: {relative}")
+
+
+def preflight_owned_entries(
+    home: Path,
+    entries: Iterable[Mapping[str, Any]],
+    *,
+    keep: set[str] | None = None,
+    manifest_identity: Mapping[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    normalized = normalize_owned_entries(entries)
+    kept = keep or set()
+    if manifest_identity is not None:
+        current = validate_installed_manifest(home)
+        if current != dict(manifest_identity):
+            raise LifecycleError("installed manifest identity changed")
+    selected = [entry for entry in normalized if safe_relative(entry["path"]) not in kept]
+    for entry in selected:
+        check_owned_entry(home, entry, manifest_identity=manifest_identity)
+    return selected
+
+
+def unlink_owned_file(home: Path, relative: str) -> None:
+    target = owned_path(home, relative)
+    if not regular_file(target):
+        raise LifecycleError(f"owned path is not a regular file: {relative}")
+    target.unlink()
+
+
+def remove_owned_files(
+    home: Path,
+    entries: Iterable[Mapping[str, Any]],
+    *,
+    keep: set[str] | None = None,
+    manifest_identity: Mapping[str, Any] | None = None,
+) -> None:
+    selected = preflight_owned_entries(home, entries, keep=keep, manifest_identity=manifest_identity)
+    selected.sort(key=lambda entry: (safe_relative(entry["path"]).count("/"), safe_relative(entry["path"])), reverse=True)
+    for entry in selected:
+        relative = safe_relative(entry["path"])
+        check_owned_entry(home, entry, manifest_identity=manifest_identity)
+        unlink_owned_file(home, relative)
+
+
+def remove_empty_product_dirs(home: Path, entries: Iterable[Mapping[str, Any]]) -> None:
+    product = PurePosixPath(PRODUCT_ROOT)
+    allowed: set[str] = set()
+    seen: set[str] = set()
+    for entry in entries:
+        if not isinstance(entry, Mapping):
+            raise LifecycleError("owned manifest has an invalid file entry")
+        relative = safe_relative(entry.get("path"))
+        if relative in seen:
             continue
-        target = under(home, relative)
-        if target.exists() or target.is_symlink():
-            if not regular_file(target):
-                raise LifecycleError(f"owned path is not a regular file: {relative}")
-            target.unlink()
-
-
-def remove_empty_product_dirs(home: Path) -> None:
-    product = home / PRODUCT_ROOT
-    if not product.is_dir() or product.is_symlink():
-        return
-    for current, directories, _ in os.walk(product, topdown=False, followlinks=False):
-        for name in directories:
-            try:
-                (Path(current) / name).rmdir()
-            except OSError:
-                pass
-    try:
-        product.rmdir()
-    except OSError:
-        pass
+        seen.add(relative)
+        path = PurePosixPath(relative)
+        for parent in path.parents:
+            if parent == product or product in parent.parents:
+                allowed.add(parent.as_posix())
+    for relative in sorted(allowed, key=lambda value: (value.count("/"), value), reverse=True):
+        path = owned_path(home, relative)
+        try:
+            path_stat = path.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(path_stat.st_mode) or not stat.S_ISDIR(path_stat.st_mode):
+            raise LifecycleError(f"owned parent is not a real directory: {relative}")
+        try:
+            path.rmdir()
+        except OSError:
+            pass
 
 
 def validate_active_release(home: Path, manifest: Mapping[str, Any]) -> None:
-    validate_installed_manifest(home)
-    release = home / PRODUCT_ROOT / "releases" / VERSION
-    core = release / "SOP_GDC_001_v0.5.0.py"
-    dtt = release / "dtt" / "gdc-client"
-    table = release / "resources" / "gencode_v36_gene_table.tsv"
-    provenance = release / "resources" / "gencode_v36_provenance.json"
+    installed = validate_installed_manifest(home)
+    if installed != dict(manifest):
+        raise LifecycleError("installed manifest identity is not active")
+    release = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}")
+    try:
+        release_stat = release.lstat()
+    except FileNotFoundError as exc:
+        raise LifecycleError("active release directory is missing") from exc
+    if stat.S_ISLNK(release_stat.st_mode) or not stat.S_ISDIR(release_stat.st_mode):
+        raise LifecycleError("active release directory is not a real directory")
+    core = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/SOP_GDC_001_v0.5.0.py")
+    dtt = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/dtt/gdc-client")
+    table = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/resources/gencode_v36_gene_table.tsv")
+    provenance = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/resources/gencode_v36_provenance.json")
     if not all(regular_file(path) for path in (core, dtt, table, provenance)):
         raise LifecycleError("active release payload is incomplete")
     if sha256_file(dtt) != DTT_SHA256 or run_version(dtt, cwd=release) != "2.3":
@@ -468,47 +591,56 @@ def validate_active_release(home: Path, manifest: Mapping[str, Any]) -> None:
 
 
 def publish_candidate(home: Path, stage: Path, new_manifest: Mapping[str, Any], old_manifest: Mapping[str, Any] | None, *, legacy_inventory: Mapping[str, Any] | None = None) -> None:
-    product = home / PRODUCT_ROOT
-    stable = home / STABLE_COMMAND
     backup_dir = stage / ".controls-backup"
-    controls = [stable, product / "lifecycle" / "sop_gdc_lifecycle.py", home / INSTALL_MANIFEST]
-    backups = {str(path): record_backup(path, backup_dir, str(index)) for index, path in enumerate(controls)}
+    controls = [STABLE_COMMAND, f"{PRODUCT_ROOT}/lifecycle/sop_gdc_lifecycle.py", INSTALL_MANIFEST]
+    if old_manifest is not None:
+        preflight_owned_entries(home, old_manifest["files"], manifest_identity=old_manifest)
+    elif legacy_inventory is not None:
+        preflight_owned_entries(home, legacy_inventory["owned_files"])
+    backups = {relative: record_backup(home, relative, backup_dir, str(index)) for index, relative in enumerate(controls)}
     candidate_paths = {safe_relative(entry["path"]) for entry in new_manifest["files"] if isinstance(entry, Mapping)}
-    created: list[Path] = []
+    cleanup_entries: list[Mapping[str, Any]] = list(new_manifest["files"])
+    if old_manifest is not None:
+        cleanup_entries.extend(old_manifest["files"])
+    if legacy_inventory is not None:
+        cleanup_entries.extend(legacy_inventory["owned_files"])
+    created: list[str] = []
     controls_changed = False
     try:
         for entry in new_manifest["files"]:
             relative = safe_relative(entry["path"])
             if relative == INSTALL_MANIFEST or relative == STABLE_COMMAND or relative == f"{PRODUCT_ROOT}/lifecycle/sop_gdc_lifecycle.py":
                 continue
-            destination = home / relative
-            if destination.exists() or destination.is_symlink():
+            destination = owned_path(home, relative)
+            if lexical_exists(destination):
                 raise LifecycleError(f"candidate path collides with existing content: {relative}")
-            copy_atomic(stage / relative, destination, mode=stat.S_IMODE((stage / relative).stat().st_mode))
-            created.append(destination)
+            source = under(stage, relative)
+            copy_atomic(source, destination, mode=stat.S_IMODE(source.lstat().st_mode))
+            created.append(relative)
         test_failure("candidate")
         controls_changed = True
         for relative in (f"{PRODUCT_ROOT}/lifecycle/sop_gdc_lifecycle.py", STABLE_COMMAND):
-            source = stage / relative
-            destination = home / relative
-            copy_atomic(source, destination, mode=stat.S_IMODE(source.stat().st_mode))
+            source = under(stage, relative)
+            destination = owned_path(home, relative)
+            if lexical_exists(destination) and not regular_file(destination):
+                raise LifecycleError(f"owned path is not a regular file: {relative}")
+            copy_atomic(source, destination, mode=stat.S_IMODE(source.lstat().st_mode))
         test_failure("switch")
-        write_atomic(home / INSTALL_MANIFEST, json_bytes(new_manifest))
+        write_atomic(owned_path(home, INSTALL_MANIFEST), json_bytes(new_manifest))
         validate_active_release(home, new_manifest)
         test_failure("post-switch")
         if old_manifest is not None:
             remove_owned_files(home, old_manifest["files"], keep=candidate_paths)
         elif legacy_inventory is not None:
             remove_owned_files(home, legacy_inventory["owned_files"], keep=candidate_paths)
-        remove_empty_product_dirs(home)
+        remove_empty_product_dirs(home, cleanup_entries)
     except Exception:
         if controls_changed:
-            restore_backup(stable, backups[str(stable)])
-            restore_backup(product / "lifecycle" / "sop_gdc_lifecycle.py", backups[str(product / "lifecycle" / "sop_gdc_lifecycle.py")])
-            restore_backup(home / INSTALL_MANIFEST, backups[str(home / INSTALL_MANIFEST)])
-        for path in reversed(created):
-            path.unlink(missing_ok=True)
-        remove_empty_product_dirs(home)
+            for relative in controls:
+                restore_backup(home, relative, backups[relative])
+        for relative in reversed(created):
+            unlink_owned_file(home, relative)
+        remove_empty_product_dirs(home, cleanup_entries)
         raise
     finally:
         shutil.rmtree(backup_dir, ignore_errors=True)
@@ -597,8 +729,8 @@ def uninstall(home: Path, input_fn: Any = input) -> int:
     if answer not in {"y", "yes"}:
         print("Uninstall cancelled; no files were changed.")
         return 0
-    remove_owned_files(home, manifest["files"])
-    remove_empty_product_dirs(home)
+    remove_owned_files(home, manifest["files"], manifest_identity=manifest)
+    remove_empty_product_dirs(home, manifest["files"])
     print(f"Uninstalled: {PRODUCT}")
     return 0
 
@@ -618,7 +750,7 @@ def main(argv: list[str] | None = None) -> int:
             if len(args) != 3 or args[1] != "--product-root":
                 raise LifecycleError("lifecycle invocation is invalid")
             home = Path.home().resolve()
-            if (home / args[2]).resolve() != (home / PRODUCT_ROOT).resolve():
+            if safe_relative(args[2]) != PRODUCT_ROOT:
                 raise LifecycleError("installed product root is invalid")
             return uninstall(home)
         raise LifecycleError("lifecycle invocation is invalid")

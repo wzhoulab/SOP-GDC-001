@@ -4,9 +4,11 @@ AUTHORITATIVE BASELINE
 - parent/origin dev/v0.4.0: 7a70265de064db1b760e3385f91f16703626c729
 - parent tree: 4788a11c82047e33de812a7f7273fa18a954b82f
 - origin/main repaired from Stage 3 checkpoint: a0858da81ac42178026fce2f8b1df36cea8fe223
+- original Stage 4 remote close: 2e0097f244d7aa137173cb86ccfaa4c9edff2bdd
 - v0.1.0 tag object: 3fd77f2c8c3c703423dfa38501f1f92430c747dc
 - v0.1.0 dereferenced commit: a0858da81ac42178026fce2f8b1df36cea8fe223
 - local ref operation: RECOVERY_LOCAL_REMOTE_TRACKING_REF_REPAIR
+- local dev/v0.6.0 ref: absent; no v0.6.0 ref was created by this repair
 
 READ-ONLY RECOVERY MATERIAL
 - forensic exact candidate: supplied SHA256 48ed30c155bef2f61910e3ab64e16fa806ba67ec0f88bd54bbd006925dc00f77
@@ -17,9 +19,17 @@ IMPLEMENTATION AND TEST EVIDENCE
 - source/test report: reports/stage4/SOP-GDC-001_Stage_4_v0.5.0_Final_Report.md
 - key checksums: reports/stage4/checksums.sha256
 - syntax: py_compile and bash -n PASS
-- complete suite: 31/31 PASS
+- focused lifecycle safety suite: 12/12 PASS
+- complete suite: 38/38 PASS
 - real DTT metadata-only bundle validation: PASS, 15 manifest payload files
 - no formal data transfer, deployment, push, release, or Stage 5 action
+
+LIFECYCLE SAFETY REPAIR EVIDENCE
+- audit timeline: original close `2e0097f244d7aa137173cb86ccfaa4c9edff2bdd` was reopened on 2026-08-29 after a read-only GitHub private-repository audit identified installed-path ownership/TOCTOU, unregistered-directory cleanup, and pre-resolve relative-DTT defects
+- owned-path repair: installed parents and leaves use lexical lstat checks; confirmation-time manifest and owned-entry preflight occurs before deletion; rollback and upgrade cleanup use the same checks
+- cleanup repair: only deepest-first parents derived from owned manifest paths are candidates; unknown regular files, non-empty directories, and empty directories remain untouched
+- builder repair: relative `--dtt` is refused before resolution; absolute regular executable, exact binary SHA256, and exact `2.3` output remain required
+- real qualification: DTT binary SHA256 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96; upstream archive SHA256 5805635e5551962280589f5a59d047bde93b380c653de2b9b62460e7336c8189; bundle checksum/manifest validation PASS; 15 payload files; no repository copy of the DTT binary
 
 PROTECTED AND RECONSTRUCTION IDENTITIES
 - evidence class: protected installed v0.1.0 launcher; SHA256: 930174ab13f12d01d68e35ae769dca7a09d23a9838132f59a5c2dc04dba8fe94; meaning: installed stable v0.1.0 launcher; verification source: `/home/yangeforever/.local/bin/SOP-GDC-001` compared with `git show origin/main:SOP-GDC-001`; entered repo: no; conclusion: hash matched and bytes are identical.

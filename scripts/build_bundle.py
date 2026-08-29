@@ -139,12 +139,17 @@ def build_manifest(root: Path, paths: list[str]) -> dict[str, object]:
 def build_bundle(repo: Path, output: Path, dtt: Path) -> Path:
     repo = repo.resolve()
     output = output.resolve()
-    dtt = dtt.resolve()
     if output.name != ARCHIVE_ROOT:
         raise BundleError(f"output directory must be named {ARCHIVE_ROOT}")
     if output.exists():
         raise BundleError(f"refusing to replace existing output: {output}")
-    if not dtt.is_absolute() or not dtt.is_file() or not dtt.stat().st_mode & stat.S_IXUSR:
+    if not dtt.is_absolute():
+        raise BundleError("--dtt must name an absolute executable file")
+    try:
+        dtt_mode = dtt.lstat().st_mode
+    except OSError:
+        dtt_mode = 0
+    if not stat.S_ISREG(dtt_mode) or not dtt_mode & stat.S_IXUSR:
         raise BundleError("--dtt must name an absolute executable file")
     if sha256_file(dtt) != DTT_SHA256 or dtt_version(dtt) != "2.3":
         raise BundleError("qualified DTT identity does not match 2.3.0")

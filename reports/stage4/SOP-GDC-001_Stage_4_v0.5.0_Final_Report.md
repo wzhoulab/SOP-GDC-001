@@ -9,6 +9,27 @@ preserving the accepted scientific and output contract. The recovered
 v0.5.0 files were used only as reconstruction material; no recovered Python
 candidate was copied over or executed as the implementation.
 
+## Lifecycle safety repair record
+
+The original Stage 4 remote close checkpoint was commit
+`2e0097f244d7aa137173cb86ccfaa4c9edff2bdd`. On 2026-08-29, a read-only audit
+of the GitHub private repository identified a lifecycle ownership blocker in
+that closed implementation: installed-path resolution could follow symlinks,
+uninstall did not re-preflight ownership after confirmation, product-root
+cleanup traversed unregistered empty directories, and the builder resolved
+`--dtt` before enforcing its absolute-path contract. The original Stage 4
+PASS was therefore reopened for this bounded v0.5.0 lifecycle safety repair;
+the original close commit remains preserved history.
+
+The repair uses lexical installed-owned paths with lstat checks for every
+parent component and regular-file leaves, revalidates the installed manifest
+and all deletions after confirmation, unlinks only declared paths, and derives
+deepest-first cleanup candidates only from owned manifest paths. Rollback and
+upgrade cleanup use the same ownership checks. The builder rejects relative
+`--dtt` before any resolution and then requires a regular executable with the
+pinned hash and exact `2.3` version. No scientific, identity, output, API,
+download, or Stage 5 behavior was changed.
+
 ## Reconstruction audit
 
 The bounded `forensic_recovery` search found one file named
@@ -74,12 +95,25 @@ selection, and output-path implementation were not changed.
   builder, and both test modules — PASS.
 - Shell syntax: `bash -n SOP-GDC-001 bin/SOP-GDC-001` — PASS.
 - Direct related and complete suite:
-  `python3 -m unittest discover -s tests -p 'test_*.py'` — **31/31 PASS**.
+  `python3 -m unittest discover -s tests -p 'test_*.py'` — **38/38 PASS**.
+- Focused lifecycle safety suite — **12/12 PASS**, covering relative-DTT
+  refusal, absolute qualified-DTT acceptance, leaf and parent symlink refusal,
+  confirmation-time replacement, owned-parent cleanup, unknown file/directory
+  preservation, exact v0.1.0 upgrade, bundle protections, and switch rollback.
 - `git diff --check` — PASS.
-- Real recovered DTT metadata-only bundle build and lifecycle validation —
-  PASS; 15 declared payload files, DTT `2.3`, core `SOP-GDC-001 0.5.0`, and
-  the pinned GENCODE checksums validated. The generated bundle was kept out of
-  the repository under `/tmp`.
+- Real pinned DTT metadata-only bundle build and lifecycle validation — PASS;
+  binary SHA256
+  `1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96`, version
+  `2.3`, upstream archive SHA256
+  `5805635e5551962280589f5a59d047bde93b380c653de2b9b62460e7336c8189`, 15
+  declared payload files, core `SOP-GDC-001 0.5.0`, and the pinned GENCODE
+  checksums validated. The generated bundle was kept out of the repository
+  under `/tmp`.
+- The scientific core remained SHA256
+  `cbb999aeb694037de594c2a9e07babd9bed2bf6c1dd46155d0307abddb6a0c15`; the
+  GENCODE table and provenance remained SHA256
+  `ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355` and
+  `0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d`.
 - No GDC `/data` request, expression download, formal result write, or
   deployment was performed.
 
@@ -95,6 +129,11 @@ v0.1.0 annotated tag        = 3fd77f2c8c3c703423dfa38501f1f92430c747dc
 v0.1.0^{}                   = a0858da81ac42178026fce2f8b1df36cea8fe223
 main tree                   = 5ad3d2a6f54f724c11271d68dd4dc3a00395dc63
 ```
+
+At repair entry, `origin/dev/v0.5.0` matched the original close commit above,
+`origin/dev/v0.4.0` remained the protected parent, and no local v0.6.0 ref
+existed. The repair is a normal local child of the v0.5.0 close commit; its
+final `HEAD` and `HEAD^{tree}` are recorded by the close commit at handoff.
 
 `origin/main` was initially absent only because the recovery bundle was
 single-branch. After verifying the Stage 3 checkpoint, the one authorized
@@ -115,15 +154,18 @@ The installed v0.1.0 launcher and core remain byte-identical to their
 `origin/main` counterparts. No push, PR, merge, tag, release, deployment, or
 formal main/result modification occurred. Stage 5 was not entered.
 
-The exact close commit and final tree are the `HEAD` and `HEAD^{tree}` of the
+The original close commit remains `2e0097f244d7aa137173cb86ccfaa4c9edff2bdd`.
+The repair close commit and final tree are the `HEAD` and `HEAD^{tree}` of the
 local `dev/v0.5.0` branch at handoff; this report is included in that close
-commit. Its parent remains the protected v0.4.0 commit above.
+commit. Its parent is the original close commit, whose parent remains the
+protected v0.4.0 commit above.
 
 The evidence-format correction makes `reports/stage4/checksums.sha256` a
 machine-verifiable manifest containing only tracked repository-relative paths;
 the manifest excludes itself. Protected and reconstruction identities are
 instead retained with their classes and verification sources in
-`reports/stage4/evidence-index.txt`. The command
-`sha256sum --check --strict reports/stage4/checksums.sha256` passed. This amend
-changes evidence formatting only; source, tests, scientific contract, and the
-31/31 qualification result are unchanged.
+`reports/stage4/evidence-index.txt`. The final command
+`sha256sum --check --strict reports/stage4/checksums.sha256` passed. The repair
+close changes only the lifecycle safety implementation, its direct tests, and
+the corresponding evidence; source scientific logic, tests outside the direct
+repair scope, scientific contract, and formal results are unchanged.

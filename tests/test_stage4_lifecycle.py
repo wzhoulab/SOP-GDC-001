@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import stat
@@ -35,6 +36,31 @@ class Stage4LifecycleTests(unittest.TestCase):
             builder.build_bundle(ROOT, output, dtt)
             manifest = life.validate_bundle(output)
         return output, manifest
+
+    def install_bundle(self, root):
+        bundle, manifest = self.make_bundle(root)
+        home = root / "home"
+        dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
+        with patch.object(life, "DTT_SHA256", dtt_hash):
+            self.assertEqual(life.fresh_install(home, bundle, manifest), 0)
+        return home, bundle, manifest
+
+    def test_builder_rejects_relative_dtt_even_if_qualified(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dtt = root / "qualified-gdc-client"
+            dtt.write_text("#!/bin/sh\nprintf '2.3\\n'\n", encoding="utf-8")
+            dtt.chmod(0o755)
+            relative = Path(os.path.relpath(dtt, Path.cwd()))
+            with patch.object(builder, "DTT_SHA256", hashlib.sha256(dtt.read_bytes()).hexdigest()), patch.object(builder, "dtt_version", return_value="2.3"):
+                with self.assertRaises(builder.BundleError):
+                    builder.build_bundle(ROOT, root / builder.ARCHIVE_ROOT, relative)
+
+    def test_absolute_qualified_dtt_is_accepted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bundle, manifest = self.make_bundle(Path(directory))
+            self.assertEqual(manifest["dtt"]["version_output"], "2.3")
+            self.assertTrue((bundle / "engine" / "dtt" / "gdc-client").is_file())
 
     def test_builder_manifest_and_bundle_identity(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -73,6 +99,93 @@ class Stage4LifecycleTests(unittest.TestCase):
                 self.assertEqual(life.uninstall(home, lambda: "yes"), 0)
                 self.assertTrue(marker.exists())
                 self.assertFalse(installed.exists())
+
+    def test_owned_leaf_symlink_fails_closed_for_validation_and_uninstall(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home, _, _ = self.install_bundle(root)
+            user_target = home / "user-target.txt"
+            user_target.write_bytes(b"user data\n")
+            owned = home / life.STABLE_COMMAND
+            owned.unlink()
+            owned.symlink_to(user_target)
+            with self.assertRaises(life.LifecycleError):
+                life.validate_installed_manifest(home)
+            with self.assertRaises(life.LifecycleError):
+                life.uninstall(home, lambda: "yes")
+            self.assertEqual(user_target.read_bytes(), b"user data\n")
+
+    def test_owned_parent_symlink_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home, _, _ = self.install_bundle(root)
+            real_bin = home / ".local" / "bin"
+            moved_bin = home / ".local" / "bin-real"
+            user_bin = home / "user-bin"
+            user_bin.mkdir()
+            shutil.copyfile(real_bin / "SOP-GDC-001", user_bin / "SOP-GDC-001")
+            real_bin.rename(moved_bin)
+            real_bin.symlink_to(user_bin, target_is_directory=True)
+            with self.assertRaises(life.LifecycleError):
+                life.validate_installed_manifest(home)
+            self.assertEqual((user_bin / "SOP-GDC-001").read_bytes(), (moved_bin / "SOP-GDC-001").read_bytes())
+
+    def test_uninstall_rechecks_after_confirmation_before_deletion(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home, _, _ = self.install_bundle(root)
+            manifest = life.validate_installed_manifest(home)
+            owned_relative = next(entry["path"] for entry in manifest["files"] if entry["path"].endswith("SOP_GDC_001_v0.5.0.py"))
+            owned = home / owned_relative
+            other = home / life.STABLE_COMMAND
+            user_target = home / "user-data.txt"
+            user_target.write_bytes(b"keep this data\n")
+            other_before = other.read_bytes()
+
+            def replace_before_confirmation():
+                owned.unlink()
+                owned.symlink_to(user_target)
+                return "yes"
+
+            dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
+            with patch.object(life, "DTT_SHA256", dtt_hash):
+                with self.assertRaises(life.LifecycleError):
+                    life.uninstall(home, replace_before_confirmation)
+            self.assertEqual(user_target.read_bytes(), b"keep this data\n")
+            self.assertEqual(other.read_bytes(), other_before)
+            self.assertTrue((home / life.INSTALL_MANIFEST).is_file())
+
+    def test_uninstall_preserves_unknown_directories_and_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home, _, _ = self.install_bundle(root)
+            product = home / life.PRODUCT_ROOT
+            unknown_file = product / "unknown.txt"
+            unknown_file.write_text("keep\n", encoding="utf-8")
+            unknown_nonempty = product / "unknown-nonempty"
+            unknown_nonempty.mkdir()
+            (unknown_nonempty / "nested.txt").write_text("keep\n", encoding="utf-8")
+            unknown_empty = product / "unknown-empty"
+            unknown_empty.mkdir()
+            dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
+            with patch.object(life, "DTT_SHA256", dtt_hash):
+                self.assertEqual(life.uninstall(home, lambda: "yes"), 0)
+            self.assertTrue(unknown_file.is_file())
+            self.assertTrue((unknown_nonempty / "nested.txt").is_file())
+            self.assertTrue(unknown_empty.is_dir())
+
+    def test_uninstall_cleans_only_owned_empty_parent_directories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home, _, _ = self.install_bundle(root)
+            product = home / life.PRODUCT_ROOT
+            release = product / "releases" / life.VERSION
+            self.assertTrue(release.is_dir())
+            dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
+            with patch.object(life, "DTT_SHA256", dtt_hash):
+                self.assertEqual(life.uninstall(home, lambda: "yes"), 0)
+            self.assertFalse(release.exists())
+            self.assertFalse(product.exists())
 
     def test_exact_v01_upgrade_removes_only_program_assets(self):
         with tempfile.TemporaryDirectory() as directory:
