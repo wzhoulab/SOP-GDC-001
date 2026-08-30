@@ -1,0 +1,63 @@
+SOP-GDC-001 Stage 5 v0.6.0 evidence index
+
+Scope
+- Qualification type: isolated temporary-HOME qualification on the current WSL host.
+- Qualified platform: WSL2 / Ubuntu 26.04 LTS / x86_64 only.
+- No disposable clean WSL was created. macOS, native Windows, release, deployment, and Stage 6 are outside this evidence.
+- Temporary qualification root and HOME directories are intentionally not retained in the repository.
+
+Archive and provenance
+- Final archive: SOP-GDC-001-v0.6.0.tar.gz
+- Final archive SHA-256: 174904d8064c4e6880effabc351140ffe22d6a649dbc145cc90f1e9eea54b745
+- Archive members: 23; manifest payload files: 15; bundle manifest and internal strict checksum validation: PASS.
+- DTT version: 2.3; binary SHA-256: 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96
+- DTT upstream archive SHA-256: 5805635e5551962280589f5a59d047bde93b380c653de2b9b62460e7336c8189
+- GENCODE table SHA-256: ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355
+- GENCODE provenance SHA-256: 0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d
+
+Metadata preflight
+- Frozen query: project TCGA-CHOL; sample type Primary; gene type protein_coding.
+- GDC identity: data release 46.0; API tag 8.5.0; API commit 8f7c2a51ab0084b216ad1b62a3fae8b945439c53.
+- Counts: 51 cases; 154 samples; 44 selected files; 44 accepted expression samples; 274 annotations.
+- Scope: 35 primary tumor samples; 9 normal samples; 0 relapse/metastasis samples.
+- Disposition: 44 ACCEPTED; 110 EXCLUDED. Exclusion reasons: 44 broad_gdac_rna_precedence and 110 no_eligible_expression_file.
+
+Scenario A
+- Fresh v0.6.0 install, active-release uniqueness, manifest, version/help/list, moved-source independence, external-DTT-path pollution resistance, same-version protection, production-like run, no-clobber repeat, cancel uninstall, confirmed uninstall, and second uninstall: PASS.
+- Production-like result: COMPLETE; 44 files selected/delivered; 44 canonical sample columns; canonical and derived outputs, manifest, inventory, validation, and result hashes complete.
+- Production SUCCESS SHA-256: 0a7de6676b40b44a7cd40c764413713053c73993416ff4a0181101b39da67566
+- Production run_manifest.json SHA-256: 8e953afdfeb299b179f52bbed88d85ac36652ac73d64a96629e33cc7535839bb
+- Production artifact_inventory.tsv SHA-256: a2e06bd27c73280f24ec5913f5c11bfd89f164f16bbc830ebe3d03386835d62a
+- Production log SHA-256: 3670368704bd2f901a1f335218b104937adc080bd6860565fc49565de7d3dbed
+- Repeated identical request: COMPLETE_REFUSE; result listing SHA-256 ac7d77812a42a3732ad9cd224e98f187935d8ecfa97fd6c585d807e83438aa1f before and after.
+- Uninstall: cancel no-op; confirmed owned-only removal; second uninstall safe no-op; user and unknown content preserved.
+
+Scenario B
+- Predecessor source: exact Stage 4 commit 30cb9ca983683dc7004a5ae90d90ed80cf7cb8ab exported without switching the active development worktree.
+- v0.5.0 predecessor manifest/checksum qualification: PASS.
+- v0.5.0 core SHA-256: cbb999aeb694037de594c2a9e07babd9bed2bf6c1dd46155d0307abddb6a0c15
+- Upgrade: v0.5.0 to v0.6.0; one active release; owned predecessor removed; user sentinels, unknown file/directory, and project result hashes unchanged.
+- Upgrade log SHA-256: 72777bef48b3e86db9f60758a33ba3e319f54a7e4eb3696827f1eac5736c2ebe
+- Same-version, downgrade, and unknown predecessor operations: safely refused without mutation.
+- v0.6.0 installed manifest SHA-256: d54e05981538e16c0d34b19d087d1e96a957e0f2e7bdbe0bb04af7524da7c241
+
+Scenario C
+- Legacy bytes: launcher and core reconstructed from formal v0.1.0 main/tag objects; legacy inventory recognized version 0.1.0 with two owned files.
+- Formal launcher SHA-256: 930174ab13f12d01d68e35ae769dca7a09d23a9838132f59a5c2dc04dba8fe94
+- Formal core SHA-256: 13b5eebf271f0450f98bc0f7fa7008160a7df5e2921073a89e0d02ddf9a3edbc
+- Exact v0.1.0 to v0.6.0 upgrade: PASS; one active release; legacy owned core removed; user sentinel hashes unchanged.
+- Upgrade log SHA-256: 15b00c27f24b4da0f06e343ea681acf06b344b8375f284a685e211c68fb700ea
+- Modified legacy core: fail closed with no overwrite or deletion.
+
+Safety and regression evidence
+- Candidate collision, active switch failure, and post-switch validation failure rollback tests: PASS.
+- Lexical/lstat, symlink leaf/parent, non-directory parent, mutation revalidation, ownership, TOCTOU, unknown-content preservation, and uninstall tests: PASS.
+- Python compile: PASS; shell syntax: PASS; lifecycle focused suite: 15/15; core focused suite: 26/26; full suite: 41/41.
+- git diff --check: PASS; git fsck --full --strict: PASS; final repository checksum verification: PASS.
+
+Protected objects and governance
+- Formal TCGA_LAML/SUCCESS SHA-256: 5c3d275f360740e1d6e86fc27d7151bdcc4a7c2d705e082edbe7171ca2e1948b
+- Formal TCGA_LAML/08_manifest/run_manifest.json SHA-256: 57ea6f9e63ba81e85c78561e07a5cebe7bd1d2429030f7695e3083af001f84e8
+- Protected v0.1.0 and TCGA_LAML hashes were unchanged.
+- Live remote ref verification had a DNS failure resolving github.com; local exact refs and tracking metadata were complete. This remains a metadata gap.
+- No push, merge, tag, release, deployment, main change, formal v0.1.0 change, or Stage 6 action was taken.

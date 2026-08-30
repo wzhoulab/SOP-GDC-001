@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location("sop_gdc_001_v0_5_0", ROOT / "SOP_GDC_001_v0.5.0.py")
+SPEC = importlib.util.spec_from_file_location("sop_gdc_001_v0_6_0", ROOT / "SOP_GDC_001_v0.6.0.py")
 assert SPEC is not None and SPEC.loader is not None
 sop = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = sop
@@ -267,7 +267,7 @@ class ContractTests(unittest.TestCase):
                 self.assertEqual(sop.inspect_existing(tree, "TCGA-BRCA"), expected)
 
     def test_controlled_partial_candidate_and_automatic_repair(self):
-        c = case("c1", "CASE-1", [sample("c1", "01A"), sample("c1", "11A", tissue="Normal", descriptor="Not Applicable")])
+        c = case("c1", "CASE-1", [sample("c1", "01A"), sample("c1", "11A", tissue="Normal", descriptor="Not Applicable"), sample("c1", "12A", tissue="Normal", descriptor="Not Applicable")])
         reference_rows = sop.load_gene_table()[:2]
         content = star_text(rows=[(row["gdc_gene_id"], row["official_gene_symbol"], row["gene_type"], str(index + 1), str(index + 1)) for index, row in enumerate(reference_rows)]).encode("utf-8")
         source_dir_name = "fake-source"
@@ -552,7 +552,7 @@ class ContractTests(unittest.TestCase):
         version = io.StringIO()
         with redirect_stdout(version):
             self.assertEqual(sop.main(["--version"]), 0)
-        self.assertEqual(version.getvalue(), "SOP-GDC-001 0.5.0\n")
+        self.assertEqual(version.getvalue(), "SOP-GDC-001 0.6.0\n")
         help_text = io.StringIO()
         with redirect_stdout(help_text):
             self.assertEqual(sop.main(["--help"]), 0)

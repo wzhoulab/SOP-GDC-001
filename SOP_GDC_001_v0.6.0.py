@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SOP-GDC-001 v0.5.0: WSL CLI interaction and bundled runtime path.
+"""SOP-GDC-001 v0.6.0: WSL CLI interaction and bundled runtime path.
 
 The module intentionally keeps one execution core. GDC API calls are the
 metadata plane; the only expression transfer backend is the release-owned
@@ -34,7 +34,7 @@ from urllib.request import Request, urlopen
 
 
 PRODUCT_NAME = "SOP-GDC-001"
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 API_BASE = "https://api.gdc.cancer.gov"
 USER_AGENT = f"{PRODUCT_NAME}/{VERSION} (WSL)"
 RELEASE_ROOT = Path(__file__).resolve().parent
@@ -1675,8 +1675,12 @@ def load_accepted_plan(root: Path, project_id: str) -> dict[str, Any]:
             raise ReviewError("accepted plan does not prove one target per planned sample", error_code="accepted_identity")
         selected_by_sample[sample_id] = row
         selected_by_file[file_id] = row
+    # The frozen plan contains only accepted samples.  Excluded samples remain
+    # in the published disposition evidence, but are not transfer targets.
     dispositions: dict[str, dict[str, str]] = {}
     for row in sample_rows:
+        if row.get("disposition") != "ACCEPTED":
+            continue
         sample_id = row.get("sample_id", "")
         if not sample_id or sample_id in dispositions:
             raise ReviewError("accepted sample identity is not unique", error_code="accepted_identity")
@@ -2502,7 +2506,7 @@ def execute_run(project_id: str, input_fn: Callable[[], str] | None = None, clie
     return execute_initial(project_id, dispatch, input_fn, api_client, root, started, run_id)
 
 
-HELP_TEXT = """SOP-GDC-001 0.5.0
+HELP_TEXT = """SOP-GDC-001 0.6.0
 Usage: SOP-GDC-001 --list
        SOP-GDC-001 --help
        SOP-GDC-001 --version

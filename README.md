@@ -1,9 +1,9 @@
-# SOP-GDC-001 v0.5.0
+# SOP-GDC-001 v0.6.0
 
 ## Purpose and status
 
 SOP-GDC-001 is a single-project TCGA RNA-seq delivery flow. This local
-v0.5.0 implementation provides the WSL2 Ubuntu x86_64 main path, local bundle
+v0.6.0 implementation provides the WSL2 Ubuntu x86_64 main path, local bundle
 validation, and lifecycle interaction. It accepts one
 exact GDC project ID such as `TCGA-BRCA` and confirms the project belongs to
 the TCGA program from GDC metadata.
@@ -33,13 +33,13 @@ dependencies:
 ```bash
 python3 scripts/build_bundle.py \
   --dtt /absolute/path/to/gdc-client \
-  --output /tmp/SOP-GDC-001-v0.5.0
+  --output /tmp/SOP-GDC-001-v0.6.0
 ```
 
 Use an extracted bundle from its versioned root:
 
 ```bash
-cd SOP-GDC-001-v0.5.0
+cd SOP-GDC-001-v0.6.0
 ./SOP-GDC-001 --install
 SOP-GDC-001 --version
 SOP-GDC-001 --help
@@ -126,7 +126,7 @@ the same frozen request fingerprint and target identities. An accepted
 
 ## Boundaries
 
-This v0.5.0 development path is a WSL CLI and local bundle/lifecycle
+This v0.6.0 development path is a WSL CLI and local bundle/lifecycle
 qualification. The
 metadata-wide examination is callable from the core for Stage-owned evidence
 and is not an additional user CLI. Automatic dependency updates, macOS Apple

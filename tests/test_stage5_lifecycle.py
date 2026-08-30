@@ -25,7 +25,7 @@ life = load_module("sop_gdc_lifecycle", ROOT / "lifecycle" / "sop_gdc_lifecycle.
 builder = load_module("build_bundle", ROOT / "scripts" / "build_bundle.py")
 
 
-class Stage4LifecycleTests(unittest.TestCase):
+class Stage5LifecycleTests(unittest.TestCase):
     def make_bundle(self, directory):
         dtt = directory / "qualified-gdc-client"
         dtt.write_text("#!/bin/sh\nprintf '2.3\\n'\n", encoding="utf-8")
@@ -44,6 +44,34 @@ class Stage4LifecycleTests(unittest.TestCase):
         with patch.object(life, "DTT_SHA256", dtt_hash):
             self.assertEqual(life.fresh_install(home, bundle, manifest), 0)
         return home, bundle, manifest
+
+    def synthetic_v05_install(self, root, bundle, bundle_manifest):
+        """Create a manifest-valid old active release for transaction tests."""
+        home = root / "upgrade-home"
+        entries = []
+        for source, target in life.candidate_files(bundle, bundle_manifest):
+            old_target = target.replace("/0.6.0/", "/0.5.0/").replace("SOP_GDC_001_v0.6.0.py", "SOP_GDC_001_v0.5.0.py")
+            destination = home / old_target
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(bundle / source, destination)
+            destination.chmod(stat.S_IMODE((bundle / source).stat().st_mode))
+            entries.append(life.manifest_file_entry(destination, old_target, "release_payload" if old_target != life.STABLE_COMMAND else "stable_launcher"))
+        entries.append({"path": life.INSTALL_MANIFEST, "sha256": None, "mode": "0644", "role": "install_manifest"})
+        entries.sort(key=lambda entry: entry["path"].encode("utf-8"))
+        old_manifest = {
+            "manifest_format_version": 1,
+            "product_id": life.PRODUCT,
+            "sop_version": "0.5.0",
+            "active_release": "0.5.0",
+            "product_root": life.PRODUCT_ROOT,
+            "stable_command": life.STABLE_COMMAND,
+            "files": entries,
+        }
+        manifest_path = home / life.INSTALL_MANIFEST
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        manifest_path.write_bytes(life.json_bytes(old_manifest))
+        life.validate_installed_manifest(home)
+        return home, old_manifest
 
     def test_builder_rejects_relative_dtt_even_if_qualified(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -66,8 +94,8 @@ class Stage4LifecycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             bundle, manifest = self.make_bundle(Path(directory))
             self.assertEqual(manifest["product_id"], "SOP-GDC-001")
-            self.assertEqual(manifest["sop_version"], "0.5.0")
-            self.assertEqual((bundle / "VERSION").read_text(encoding="utf-8"), "0.5.0\n")
+            self.assertEqual(manifest["sop_version"], "0.6.0")
+            self.assertEqual((bundle / "VERSION").read_text(encoding="utf-8"), "0.6.0\n")
             self.assertEqual(set(life.all_regular_files(bundle)), {entry["path"] for entry in manifest["files"]})
             self.assertTrue((bundle / "SHA256SUMS").is_file())
 
@@ -135,7 +163,7 @@ class Stage4LifecycleTests(unittest.TestCase):
             root = Path(directory)
             home, _, _ = self.install_bundle(root)
             manifest = life.validate_installed_manifest(home)
-            owned_relative = next(entry["path"] for entry in manifest["files"] if entry["path"].endswith("SOP_GDC_001_v0.5.0.py"))
+            owned_relative = next(entry["path"] for entry in manifest["files"] if entry["path"].endswith("SOP_GDC_001_v0.6.0.py"))
             owned = home / owned_relative
             other = home / life.STABLE_COMMAND
             user_target = home / "user-data.txt"
@@ -205,7 +233,7 @@ class Stage4LifecycleTests(unittest.TestCase):
                 self.assertEqual(life.upgrade(home, bundle, manifest), 0)
             self.assertFalse(target_core.exists())
             installed = json.loads((home / life.INSTALL_MANIFEST).read_text(encoding="utf-8"))
-            self.assertEqual(installed["sop_version"], "0.5.0")
+            self.assertEqual(installed["sop_version"], "0.6.0")
             self.assertTrue((home / life.STABLE_COMMAND).is_file())
 
     def test_switch_failure_restores_existing_v01_installation(self):
@@ -222,12 +250,79 @@ class Stage4LifecycleTests(unittest.TestCase):
             shutil.copyfile(Path.home() / ".local/share/SOP-GDC-001/SOP_GDC_001_v0.1.0.py", target_core)
             old_launcher_hash = hashlib.sha256(target_launcher.read_bytes()).hexdigest()
             dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
-            with patch.object(life, "DTT_SHA256", dtt_hash), patch.dict("os.environ", {"SOP_GDC_STAGE4_TEST_FAIL": "switch"}):
+            original_copy_atomic = life.copy_atomic
+            failure_injected = False
+
+            def fail_when_switching(source, destination, *, mode=None):
+                nonlocal failure_injected
+                if destination == target_launcher and not failure_injected:
+                    failure_injected = True
+                    raise life.LifecycleError("injected switch failure for focused test")
+                return original_copy_atomic(source, destination, mode=mode)
+
+            with patch.object(life, "DTT_SHA256", dtt_hash), patch.object(life, "copy_atomic", side_effect=fail_when_switching):
                 with self.assertRaises(life.LifecycleError):
                     life.upgrade(home, bundle, manifest)
             self.assertEqual(hashlib.sha256(target_launcher.read_bytes()).hexdigest(), old_launcher_hash)
             self.assertTrue(target_core.exists())
             self.assertFalse((home / life.INSTALL_MANIFEST).exists())
+            self.assertFalse((home / life.PRODUCT_ROOT / "releases" / life.VERSION).exists())
+
+    def test_candidate_collision_preserves_old_active_release_and_unknown_content(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle, manifest = self.make_bundle(root)
+            home, old_manifest = self.synthetic_v05_install(root, bundle, manifest)
+            collision = home / life.PRODUCT_ROOT / "releases" / life.VERSION / "SOP_GDC_001_v0.6.0.py"
+            collision.parent.mkdir(parents=True, exist_ok=True)
+            collision.write_bytes(b"user-owned collision\n")
+            old_core = home / life.PRODUCT_ROOT / "releases" / "0.5.0" / "SOP_GDC_001_v0.5.0.py"
+            old_core_hash = hashlib.sha256(old_core.read_bytes()).hexdigest()
+            dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
+            with patch.object(life, "DTT_SHA256", dtt_hash):
+                with self.assertRaises(life.LifecycleError):
+                    life.upgrade(home, bundle, manifest)
+            self.assertEqual(life.validate_installed_manifest(home), old_manifest)
+            self.assertEqual(hashlib.sha256(old_core.read_bytes()).hexdigest(), old_core_hash)
+            self.assertEqual(collision.read_bytes(), b"user-owned collision\n")
+            self.assertFalse((home / life.PRODUCT_ROOT / "releases" / life.VERSION / "dtt").exists())
+
+    def test_post_switch_validation_failure_restores_old_active_release(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle, manifest = self.make_bundle(root)
+            home, old_manifest = self.synthetic_v05_install(root, bundle, manifest)
+            sentinel = home / "user-project-data" / "result.tsv"
+            sentinel.parent.mkdir(parents=True)
+            sentinel.write_bytes(b"do not change\n")
+            def fail_after_switch(*args, **kwargs):
+                raise life.LifecycleError("injected post-switch validation failure for focused test")
+
+            dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
+            with patch.object(life, "DTT_SHA256", dtt_hash), patch.object(life, "validate_active_release", side_effect=fail_after_switch):
+                with self.assertRaises(life.LifecycleError):
+                    life.upgrade(home, bundle, manifest)
+            self.assertEqual(life.validate_installed_manifest(home), old_manifest)
+            self.assertEqual(sentinel.read_bytes(), b"do not change\n")
+            self.assertFalse((home / life.PRODUCT_ROOT / "releases" / life.VERSION).exists())
+            self.assertTrue((home / life.PRODUCT_ROOT / "releases" / "0.5.0").is_dir())
+
+    def test_unknown_manifest_predecessor_refuses_without_mutation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle, manifest = self.make_bundle(root)
+            home, old_manifest = self.synthetic_v05_install(root, bundle, manifest)
+            old_manifest["sop_version"] = "0.4.0"
+            old_manifest["active_release"] = "0.4.0"
+            (home / life.INSTALL_MANIFEST).write_bytes(life.json_bytes(old_manifest))
+            old_core = home / life.PRODUCT_ROOT / "releases" / "0.5.0" / "SOP_GDC_001_v0.5.0.py"
+            old_core_hash = hashlib.sha256(old_core.read_bytes()).hexdigest()
+            dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
+            with patch.object(life, "DTT_SHA256", dtt_hash):
+                with self.assertRaises(life.LifecycleError):
+                    life.upgrade(home, bundle, manifest)
+            self.assertEqual(life.validate_installed_manifest(home), old_manifest)
+            self.assertEqual(hashlib.sha256(old_core.read_bytes()).hexdigest(), old_core_hash)
             self.assertFalse((home / life.PRODUCT_ROOT / "releases" / life.VERSION).exists())
 
 

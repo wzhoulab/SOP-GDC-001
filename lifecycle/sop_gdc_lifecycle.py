@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manifest-owned install, upgrade, and uninstall for the v0.5.0 bundle.
+"""Manifest-owned install, upgrade, and uninstall for the v0.6.0 bundle.
 
 The lifecycle owns only the installed release files listed in its manifest.
 It validates a local bundle before staging it and switches the stable command
@@ -23,11 +23,12 @@ from typing import Any, Iterable, Mapping
 
 
 PRODUCT = "SOP-GDC-001"
-VERSION = "0.5.0"
-ARCHIVE_ROOT = "SOP-GDC-001-v0.5.0"
+VERSION = "0.6.0"
+ARCHIVE_ROOT = "SOP-GDC-001-v0.6.0"
 TARGET_PLATFORM = "WSL2 Ubuntu 26.04 LTS"
 TARGET_ARCHITECTURE = "x86_64"
 MIN_PYTHON = (3, 11)
+SUPPORTED_MANIFEST_PREDECESSORS = {"0.5.0"}
 DTT_SHA256 = "1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96"
 GENCODE_TABLE_SHA256 = "ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355"
 GENCODE_PROVENANCE_SHA256 = "0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d"
@@ -234,7 +235,7 @@ def validate_bundle(bundle_root: Path) -> dict[str, Any]:
         raise LifecycleError("candidate runtime identity is wrong")
     paths = validate_manifest_entries(bundle_root, manifest)
     required = {
-        "VERSION", "SOP-GDC-001", "bin/SOP-GDC-001", "engine/SOP_GDC_001_v0.5.0.py",
+        "VERSION", "SOP-GDC-001", "bin/SOP-GDC-001", "engine/SOP_GDC_001_v0.6.0.py",
         "engine/dtt/gdc-client", "engine/resources/gencode_v36_gene_table.tsv",
         "engine/resources/gencode_v36_provenance.json", "lifecycle/sop_gdc_lifecycle.py",
     }
@@ -448,12 +449,6 @@ def restore_backup(home: Path, relative: str, backup: Path | None) -> None:
         copy_atomic(backup, path, mode=stat.S_IMODE(backup.lstat().st_mode))
 
 
-def test_failure(phase: str) -> None:
-    """Provide a deterministic fault point for lifecycle rollback tests."""
-    if os.environ.get("SOP_GDC_STAGE4_TEST_FAIL") == phase:
-        raise LifecycleError(f"injected qualification failure at {phase}")
-
-
 def normalize_owned_entries(entries: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     normalized: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -569,7 +564,7 @@ def validate_active_release(home: Path, manifest: Mapping[str, Any]) -> None:
         raise LifecycleError("active release directory is missing") from exc
     if stat.S_ISLNK(release_stat.st_mode) or not stat.S_ISDIR(release_stat.st_mode):
         raise LifecycleError("active release directory is not a real directory")
-    core = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/SOP_GDC_001_v0.5.0.py")
+    core = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/SOP_GDC_001_v0.6.0.py")
     dtt = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/dtt/gdc-client")
     table = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/resources/gencode_v36_gene_table.tsv")
     provenance = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/resources/gencode_v36_provenance.json")
@@ -617,7 +612,6 @@ def publish_candidate(home: Path, stage: Path, new_manifest: Mapping[str, Any], 
             source = under(stage, relative)
             copy_atomic(source, destination, mode=stat.S_IMODE(source.lstat().st_mode))
             created.append(relative)
-        test_failure("candidate")
         controls_changed = True
         for relative in (f"{PRODUCT_ROOT}/lifecycle/sop_gdc_lifecycle.py", STABLE_COMMAND):
             source = under(stage, relative)
@@ -625,10 +619,8 @@ def publish_candidate(home: Path, stage: Path, new_manifest: Mapping[str, Any], 
             if lexical_exists(destination) and not regular_file(destination):
                 raise LifecycleError(f"owned path is not a regular file: {relative}")
             copy_atomic(source, destination, mode=stat.S_IMODE(source.lstat().st_mode))
-        test_failure("switch")
         write_atomic(owned_path(home, INSTALL_MANIFEST), json_bytes(new_manifest))
         validate_active_release(home, new_manifest)
-        test_failure("post-switch")
         if old_manifest is not None:
             remove_owned_files(home, old_manifest["files"], keep=candidate_paths)
         elif legacy_inventory is not None:
@@ -688,8 +680,8 @@ def upgrade(home: Path, bundle_root: Path, bundle_manifest: Mapping[str, Any]) -
         assert current is not None
         installed_version = current.get("sop_version")
         if installed_version == VERSION:
-            raise LifecycleError("same-version upgrade is refused; v0.5.0 is already active")
-        if parse_version(installed_version) >= parse_version(VERSION):
+            raise LifecycleError("same-version upgrade is refused; v0.6.0 is already active")
+        if installed_version not in SUPPORTED_MANIFEST_PREDECESSORS:
             raise LifecycleError("downgrade or unsupported installed version is refused")
         stage, new_manifest = stage_candidate(home, bundle_root, bundle_manifest)
         try:
