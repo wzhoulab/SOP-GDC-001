@@ -1,0 +1,47 @@
+SOP-GDC-001 Post-Stage 5 v0.7.0 evidence index
+
+Scope and platform
+- Qualification type: current WSL host with isolated temporary HOME directories.
+- Platform: Linux Zealot-Laptop, WSL2 kernel 6.18.33.2-microsoft-standard-WSL2, Ubuntu 26.04 LTS, x86_64.
+- Python: 3.14.4. Bash: 5.3.9.
+- No disposable WSL was created; WSL is the only qualified platform in this closure.
+
+Entry and protected identities
+- Entry branch/HEAD/tree: dev/v0.6.0 / 4b97038bc5b4e72a4c44b83cf08a2579ee6881d1 / 26112e5bba586299e22666560d4a7d0bc7c877c5.
+- Entry parent: 4e5187b7ab06ed35a130d8da5fd7de7c79127361.
+- origin/main: a0858da81ac42178026fce2f8b1df36cea8fe223.
+- origin/dev/v0.5.0: 30cb9ca983683dc7004a5ae90d90ed80cf7cb8ab.
+- v0.1.0 annotated tag object: 3fd77f2c8c3c703423dfa38501f1f92430c747dc; peeled commit a0858da81ac42178026fce2f8b1df36cea8fe223.
+- Formal launcher SHA-256: 930174ab13f12d01d68e35ae769dca7a09d23a9838132f59a5c2dc04dba8fe94.
+- Formal core SHA-256: 13b5eebf271f0450f98bc0f7fa7008160a7df5e2921073a89e0d02ddf9a3edbc.
+- TCGA_LAML/SUCCESS SHA-256: 5c3d275f360740e1d6e86fc27d7151bdcc4a7c2d705e082edbe7171ca2e1948b.
+- TCGA_LAML/08_manifest/run_manifest.json SHA-256: 57ea6f9e63ba81e85c78561e07a5cebe7bd1d2429030f7695e3083af001f84e8.
+
+Bundle and pinned resources
+- Sole bundle: SOP-GDC-001-v0.7.0.tar.gz.
+- Final archive SHA-256: 451f8b990b9e6ee4d4bb86ef77f4e908b0e920a132a81e1f64fff496eb98f969.
+- Archive members: 25. Release manifest files: 17. Bundle validation: PASS.
+- DTT 2.3 binary SHA-256: 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96.
+- DTT upstream archive SHA-256: 5805635e5551962280589f5a59d047bde93b380c653de2b9b62460e7336c8189.
+- GENCODE table SHA-256: ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355.
+- GENCODE provenance SHA-256: 0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d.
+
+Representative generated reports
+- Doctor report conclusion: DOCTOR: INCOMPLETE_DELIVERY_FOUND; source was a real temporary-HOME metadata DNS failure at metadata_preflight.
+- Doctor qualification output SHA-256: 4c30795792497edc3dccc4259ce43e4a7c16324ba4059b53e0a062eb4d5c9a63.
+- Repository copy: reports/post-stage5/representative-doctor-report.md.
+- Maintain report conclusion: MAINTENANCE_INCOMPLETE; local baseline PASS, remote GDC/DTT information unavailable by DNS.
+- Maintain qualification output SHA-256: c29d30c5f8d4754a3c92a5ffdbe6bedf99e5f9a5a338b910320f65054dac1491.
+- Repository copy: reports/post-stage5/representative-maintenance-report.md.
+
+Verification
+- Home-only, Doctor, Maintain, lifecycle, rollback, ownership, source relocation and report-preservation qualification: PASS as detailed in qualification-matrix.tsv.
+- Python compile, shell syntax, full unittest discovery: PASS; 55 tests.
+- git diff --check and git fsck --full --strict: PASS.
+- Remote ls-remote: METADATA GAP because WSL could not resolve github.com; no fetch, pull or push was performed.
+- No archive, DTT binary, production data, temporary HOME or large log was added to Git.
+
+Close governance
+- No push, merge, tag, release, deployment, main/tag modification or Stage 6 action.
+- Close commit message: SOP-GDC-001 v0.7.0 Post-Stage 5 product maturity closure.
+- Exact close HEAD/parent/tree are handed off after commit creation to avoid a self-referential record.

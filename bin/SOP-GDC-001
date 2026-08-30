@@ -12,8 +12,8 @@ if ! "$python" -B -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 
 fi
 
 product_root="${HOME}/.local/share/SOP-GDC-001"
-release_root="$product_root/releases/0.6.0"
-core="$release_root/SOP_GDC_001_v0.6.0.py"
+release_root="$product_root/releases/0.7.0"
+core="$release_root/SOP_GDC_001_v0.7.0.py"
 lifecycle="$product_root/lifecycle/sop_gdc_lifecycle.py"
 
 if [[ "${1-}" == "--uninstall" ]]; then
@@ -24,7 +24,7 @@ if [[ "${1-}" == "--uninstall" ]]; then
     exec "$python" -B "$lifecycle" uninstall --product-root ".local/share/SOP-GDC-001"
 fi
 if [[ "${1-}" == "--install" || "${1-}" == "--upgrade" ]]; then
-    printf 'CLI_MISUSE: extract the v0.6.0 bundle and run ./SOP-GDC-001 %s\n' "$1" >&2
+    printf 'CLI_MISUSE: extract the v0.7.0 bundle and run ./SOP-GDC-001 %s\n' "$1" >&2
     exit 2
 fi
 if [[ ! -r "$core" ]]; then

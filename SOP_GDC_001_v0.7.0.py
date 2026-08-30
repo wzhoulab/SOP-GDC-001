@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SOP-GDC-001 v0.6.0: WSL CLI interaction and bundled runtime path.
+"""SOP-GDC-001 v0.7.0: WSL CLI interaction and bundled runtime path.
 
 The module intentionally keeps one execution core. GDC API calls are the
 metadata plane; the only expression transfer backend is the release-owned
@@ -14,6 +14,7 @@ import csv
 import ctypes
 import errno
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -34,7 +35,7 @@ from urllib.request import Request, urlopen
 
 
 PRODUCT_NAME = "SOP-GDC-001"
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 API_BASE = "https://api.gdc.cancer.gov"
 USER_AGENT = f"{PRODUCT_NAME}/{VERSION} (WSL)"
 RELEASE_ROOT = Path(__file__).resolve().parent
@@ -42,10 +43,16 @@ GENCODE_RESOURCE = RELEASE_ROOT / "resources" / "gencode_v36_gene_table.tsv"
 GENCODE_PROVENANCE = RELEASE_ROOT / "resources" / "gencode_v36_provenance.json"
 DTT_ENV = "SOP_GDC_DTT_PATH"
 TRANSFER_VERSION = "2.3.0"
+DTT_SHA256 = "1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96"
+DTT_UPSTREAM_ARCHIVE_SHA256 = "5805635e5551962280589f5a59d047bde93b380c653de2b9b62460e7336c8189"
+DTT_UPSTREAM_URL = "https://gdc.cancer.gov/system/files/public/file/gdc-client_2.3_Ubuntu_x64-py3.8-ubuntu-20.04.zip"
+GENCODE_TABLE_SHA256 = "ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355"
+GENCODE_PROVENANCE_SHA256 = "0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d"
 TRANSFER_CONNECTIONS = 4
 CHUNK_SIZE = 100
 MAX_FILE_ATTEMPTS = 3
 MATRIX_SAMPLE_BLOCK_SIZE = 16
+MANAGEMENT_COMMANDS = frozenset({"--version", "--help", "--list", "--doctor", "--maintain"})
 TECHNICAL_ROWS = ("N_unmapped", "N_multimapping", "N_noFeature", "N_ambiguous")
 STAR_HEADER = (
     "gene_id", "gene_name", "gene_type", "unstranded", "stranded_first",
@@ -209,6 +216,24 @@ def json_dump(path: Path, value: Any) -> None:
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
 
 
+def publish_text_no_replace(path: Path, value: str) -> None:
+    """Publish one text record atomically without replacing an existing path."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+            descriptor = -1
+            handle.write(value)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.link(temporary, path)
+    finally:
+        if descriptor != -1:
+            os.close(descriptor)
+        temporary.unlink(missing_ok=True)
+
+
 def write_tsv(path: Path, fields: Sequence[str], rows: Iterable[Mapping[str, Any] | Sequence[Any]]) -> None:
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
@@ -311,6 +336,9 @@ class GDCClient:
 
     def status(self) -> tuple[dict[str, Any], dict[str, Any]]:
         return self.json_request("status")
+
+    def notifications(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        return self.json_request("notifications")
 
     def project(self, project_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
         return self.json_request(f"projects/{project_id}", params={"expand": "program,summary"})
@@ -842,6 +870,8 @@ def resolve_dtt() -> tuple[Path, str, str]:
         path = Path(raw).resolve()
     if not path.is_file() or not os.access(path, os.X_OK):
         raise ReviewError(f"qualified DTT path is not executable: {path}", error_code="dtt_missing")
+    if sha256_file(path) != DTT_SHA256:
+        raise ReviewError("qualified DTT binary does not match the frozen 2.3.0 identity", error_code="dtt_identity")
     try:
         result = subprocess.run([str(path), "--version"], check=False, capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -1586,6 +1616,17 @@ def fingerprint(metadata: MetadataRun, scope: str, gene_type: str, dtt_version: 
     return fingerprint_from_payload(fingerprint_payload(metadata, scope, gene_type, dtt_version, dtt_arch))
 
 
+def request_fingerprint(project_id: str, scope: str = "", gene_type: str = "") -> str:
+    """Identify a user request without embedding volatile upstream observations."""
+    return stable_sha256({
+        "sop_name": PRODUCT_NAME,
+        "project_id": project_id,
+        "sample_scope": scope,
+        "gene_type": gene_type,
+        "selection_contract": "TCGA expression file selection and GENCODE v36 output contract",
+    })
+
+
 def find_resume_staging(parent: Path, name: str, wanted: str) -> Path | None:
     for candidate in sorted(parent.glob(f".SOP-GDC-001_{name}_*.staging"), key=lambda path: ascii_sort_key(path.name)):
         record = candidate / "resume_fingerprint.json"
@@ -1761,9 +1802,10 @@ def load_accepted_plan(root: Path, project_id: str) -> dict[str, Any]:
             "experimental_strategy": source.get("experimental_strategy", "RNA-Seq"), "data_format": source.get("data_format", "TSV"),
             "analysis": {"analysis_id": source.get("analysis_id", ""), "workflow_type": source.get("workflow_type", "STAR - Counts"), "workflow_version": source.get("workflow_version", "")},
         }
+    stable_request_fingerprint = text(manifest.get("request_fingerprint")) or request_fingerprint(project_id, scope, gene_type)
     return {
         "root": root, "manifest": manifest, "status": status, "project_id": project_id, "run_id": text(manifest["run_id"]),
-        "fingerprint": fingerprint_value, "planning_release": planning_release, "scope": scope, "gene_type": gene_type,
+        "fingerprint": fingerprint_value, "request_fingerprint": stable_request_fingerprint, "planning_release": planning_release, "scope": scope, "gene_type": gene_type,
         "sample_rows": sample_rows, "mapping_rows": mapping_rows, "source_rows": source_rows, "selected_files": selected_files,
         "planned_sample_ids": sorted(selected_by_sample, key=ascii_sort_key),
         "successful_sample_ids": sorted(successful, key=ascii_sort_key), "failed_sample_ids": sorted(failed, key=ascii_sort_key),
@@ -2053,11 +2095,46 @@ def update_transfer_records(metadata: MetadataRun, source_paths: Mapping[str, Pa
     return delivered
 
 
-def write_failure_record(home: Path, project_id: str, run_id: str, error: SOPError, started: str, metadata: MetadataRun | None) -> None:
+def write_failure_record(
+    home: Path,
+    project_id: str,
+    run_id: str,
+    error: SOPError,
+    started: str,
+    metadata: MetadataRun | None,
+    context: Mapping[str, Any] | None = None,
+) -> None:
     record_dir = home / "Lab_Project" / "Public_GDC" / "_run_records" / f"{project_id}_{run_id}_{error.state}"
+    context = context or {}
+    staging_ref = text(context.get("candidate_or_staging_ref"))
+    evidence_refs = context.get("evidence_refs", [])
+    if not isinstance(evidence_refs, list):
+        evidence_refs = []
+    record = {
+        "sop_name": PRODUCT_NAME,
+        "sop_version": VERSION,
+        "project_id": project_id,
+        "run_id": run_id,
+        "state": error.state,
+        "error_code": error.error_code,
+        "message": str(error),
+        "started_at_utc": started,
+        "ended_at_utc": utc_now(),
+        "gdc_status": metadata.state if metadata else {},
+        "failure_stage": text(context.get("failure_stage")) or "unknown",
+        "failure_observed_at_utc": utc_now(),
+        "request_scope": text(context.get("request_scope")),
+        "request_gene_type": text(context.get("request_gene_type")),
+        "request_fingerprint": text(context.get("request_fingerprint")) or request_fingerprint(project_id),
+        "evidence_refs": sorted(set(str(item) for item in evidence_refs)),
+        "candidate_or_staging_ref": staging_ref,
+        "resume_eligibility": text(context.get("resume_eligibility")) or "UNKNOWN",
+    }
+    if staging_ref:
+        record["evidence_refs"] = sorted(set(record["evidence_refs"]) | {staging_ref})
     try:
         record_dir.mkdir(parents=True, exist_ok=False)
-        json_dump(record_dir / "run_record.json", {"sop_name": PRODUCT_NAME, "sop_version": VERSION, "project_id": project_id, "run_id": run_id, "state": error.state, "error_code": error.error_code, "message": str(error), "started_at_utc": started, "ended_at_utc": utc_now(), "gdc_status": metadata.state if metadata else {}})
+        publish_text_no_replace(record_dir / "run_record.json", json.dumps(record, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
     except OSError:
         pass
 
@@ -2218,6 +2295,16 @@ def frozen_target_files(client: GDCClient, plan: Mapping[str, Any], target_file_
 def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[], str], api_client: GDCClient, root: Path, started: str, run_id: str) -> int:
     metadata: MetadataRun | None = None
     staging: Path | None = dispatch.staging
+    failure_context: dict[str, Any] = {
+        "failure_stage": "metadata_preflight" if dispatch.outcome == "NEW" else "resume_preflight",
+        "failure_observed_at_utc": "",
+        "request_scope": "",
+        "request_gene_type": "",
+        "request_fingerprint": request_fingerprint(project_id),
+        "evidence_refs": [],
+        "candidate_or_staging_ref": "",
+        "resume_eligibility": "NOT_APPLICABLE",
+    }
     try:
         if dispatch.outcome == "NEW":
             metadata = discover_metadata(api_client, project_id)
@@ -2227,6 +2314,12 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
             if selection is None:
                 return 3
             scope, gene_type = selection
+            failure_context.update({
+                "request_scope": scope,
+                "request_gene_type": gene_type,
+                "request_fingerprint": request_fingerprint(project_id, scope, gene_type),
+                "failure_stage": "pre_transfer",
+            })
             print("Proceed [P] / Quit [Q]")
             if read_choice(input_fn).upper() != "P":
                 print("STOPPED_FOR_REVIEW: user_quit; no expression data were downloaded.")
@@ -2242,12 +2335,33 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
             staging = root.parent / f".SOP-GDC-001_TCGA_{project_code(project_id)}_{run_id}.staging"
             staging.mkdir(parents=True, exist_ok=False)
             write_resume_plan(staging, metadata, scope, gene_type, fingerprint_value, fingerprint_value_payload, dtt_version, dtt_arch)
+            failure_context.update({
+                "candidate_or_staging_ref": staging.relative_to(root.parent).as_posix(),
+                "resume_eligibility": "YES",
+                "evidence_refs": [
+                    f"{staging.relative_to(root.parent).as_posix()}/resume_fingerprint.json",
+                    f"{staging.relative_to(root.parent).as_posix()}/resume_plan.json",
+                ],
+                "failure_stage": "transfer",
+            })
         else:
             resume = load_resume_staging(dispatch.staging, project_id) if dispatch.staging else None
             if resume is None:
                 raise ReviewError("unfinished staging is missing", error_code="staging_identity")
             metadata, scope, gene_type = resume["metadata"], resume["scope"], resume["gene_type"]
             fingerprint_value, dtt_version, dtt_arch = resume["fingerprint"], resume["dtt_version"], resume["dtt_architecture"]
+            failure_context.update({
+                "request_scope": scope,
+                "request_gene_type": gene_type,
+                "request_fingerprint": request_fingerprint(project_id, scope, gene_type),
+                "candidate_or_staging_ref": dispatch.staging.relative_to(root.parent).as_posix() if dispatch.staging else "",
+                "resume_eligibility": "YES",
+                "evidence_refs": [
+                    f"{dispatch.staging.relative_to(root.parent).as_posix()}/{name}"
+                    for name in ("resume_fingerprint.json", "resume_plan.json", "transfer_attempts.json")
+                ] if dispatch.staging else [],
+                "failure_stage": "transfer",
+            })
             print(f"Resuming exact staging for {project_id}: {scope} + {gene_type}")
             print("Proceed [P] / Quit [Q]")
             if read_choice(input_fn).upper() != "P":
@@ -2262,10 +2376,12 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
             if state != metadata.state:
                 raise ReviewError("GDC status changed before exact staging resume", error_code="gdc_state_changed")
         log_lines = [f"[STAGE] project={project_id}", f"[STAGE] selected scope={scope} gene_type={gene_type}"]
+        failure_context["failure_stage"] = "transfer"
         source_paths, attempts, dtt_path, dtt_version, dtt_arch = transfer_files(staging, metadata.selected_files, log_lines)
         delivered = update_transfer_records(metadata, source_paths, attempts)
         if not delivered:
             raise TechnicalError("no sample survived transfer validation; accepted tree will not be published", error_code="no_publishable_sample")
+        failure_context["failure_stage"] = "validation"
         genes = load_gene_table()
         verify_sources(source_paths, {file_id: metadata.selected_files[file_id] for file_id in source_paths}, genes)
         make_tree(staging)
@@ -2312,6 +2428,7 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
         write_tsv(paths["validation"], VALIDATION_FIELDS, validation_rows(metadata, delivered, genes, scope, gene_type, dtt_path, source_cleanup))
         json_dump(paths["run_manifest"], {
             "schema_version": VERSION, "sop_name": PRODUCT_NAME, "sop_version": VERSION, "run_id": run_id, "candidate_id": run_id, "repair": None,
+            "request_fingerprint": failure_context["request_fingerprint"],
             "status": status_value, "project_id": project_id, "output_root": str(root), "started_at_utc": started, "completed_at_utc": utc_now(),
             "gdc_status": metadata.state, "gdc_data_release": metadata.state["data_release_version"], "planning_release": metadata.state["data_release_version"], "expression_contract": EXPRESSION_FILTER,
             "sample_unit": "one unique GDC sample per column", "sample_scope": scope, "gene_type": gene_type,
@@ -2334,6 +2451,7 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
         write_tsv(paths["inventory"], ("relative_path", "artifact_role", "size_bytes", "sha256"), expected_inventory)
         verify_inventory(staging, expected_inventory)
         paths["success"].write_text(f"status={status_value}\nrun_id={run_id}\nartifact_inventory_sha256={sha256_file(paths['inventory'])}\n", encoding="utf-8", newline="\n")
+        failure_context["failure_stage"] = "publication"
         if root.exists():
             raise ReviewError(f"output appeared before publication: {root}", error_code="existing_output")
         rename_noreplace(staging, root)
@@ -2343,12 +2461,17 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
         return 0
     except CLIError:
         raise
+    except KeyboardInterrupt:
+        error = ReviewError("run interrupted before delivery publication", error_code="keyboard_interrupt")
+        write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
+        print(f"STOPPED_FOR_REVIEW: {error.error_code}; {error}", file=sys.stderr)
+        return 3
     except ReviewError as error:
-        write_failure_record(Path.home(), project_id, run_id, error, started, metadata)
+        write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
         print(f"STOPPED_FOR_REVIEW: {error.error_code}; {error}", file=sys.stderr)
         return 3
     except SOPError as error:
-        write_failure_record(Path.home(), project_id, run_id, error, started, metadata)
+        write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
         print(f"FAILED: {error.error_code}; {error}", file=sys.stderr)
         return 1
 
@@ -2360,6 +2483,16 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         return 3
     staging: Path | None = dispatch.staging
     metadata: MetadataRun | None = None
+    failure_context: dict[str, Any] = {
+        "failure_stage": "repair_preflight",
+        "failure_observed_at_utc": "",
+        "request_scope": text(plan.get("scope")),
+        "request_gene_type": text(plan.get("gene_type")),
+        "request_fingerprint": text(plan.get("request_fingerprint")) or request_fingerprint(project_id, text(plan.get("scope")), text(plan.get("gene_type"))),
+        "evidence_refs": ["08_manifest/run_manifest.json", "08_manifest/artifact_inventory.tsv"],
+        "candidate_or_staging_ref": "",
+        "resume_eligibility": "NOT_APPLICABLE",
+    }
     try:
         print("Accepted PARTIAL result found.")
         print(f"Completed samples: {len(plan['successful_sample_ids'])}")
@@ -2380,6 +2513,15 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
             json_dump(staging / "repair_state.json", {"mode": "repair", "project_id": project_id, "fingerprint": plan["fingerprint"], "accepted_baseline": plan["baseline"], "planning_release": plan["planning_release"], "scope": plan["scope"], "gene_type": plan["gene_type"], "target_sample_ids": plan["failed_sample_ids"], "target_file_ids": target_file_ids, "created_at_utc": utc_now()})
         else:
             repair_state_for(staging, plan, project_id)
+        failure_context.update({
+            "candidate_or_staging_ref": staging.relative_to(root.parent).as_posix(),
+            "resume_eligibility": "YES",
+            "evidence_refs": [
+                f"{staging.relative_to(root.parent).as_posix()}/{name}"
+                for name in ("resume_fingerprint.json", "repair_state.json", "transfer_attempts.json")
+            ],
+            "failure_stage": "repair_transfer",
+        })
         local_targets: dict[str, dict[str, str]] = {}
         for file_id in target_file_ids:
             local = staging / "verified_sources" / file_id
@@ -2398,6 +2540,7 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         if not new_source_ids:
             print("FAILED: no additional sample succeeded; accepted PARTIAL remains unchanged.", file=sys.stderr)
             return 1
+        failure_context["failure_stage"] = "repair_validation"
         genes = load_gene_table()
         verify_sources(source_paths, {file_id: plan["selected_files"][file_id] for file_id in new_source_ids}, genes)
         new_rows = [plan["selected_by_sample"][sample_id] for sample_id in plan["failed_sample_ids"] if plan["selected_by_sample"][sample_id]["file_id"] in new_source_ids]
@@ -2446,6 +2589,7 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         write_tsv(paths["validation"], VALIDATION_FIELDS, validation_rows(metadata, delivered, genes, plan["scope"], plan["gene_type"], dtt_path or Path("repair-local-source"), status_cleanup))
         new_run_manifest = {
             "schema_version": VERSION, "sop_name": PRODUCT_NAME, "sop_version": VERSION, "run_id": run_id, "candidate_id": run_id,
+            "request_fingerprint": failure_context["request_fingerprint"],
             "status": status_value, "project_id": project_id, "output_root": str(root), "started_at_utc": started, "completed_at_utc": utc_now(),
             "gdc_status": current_state, "gdc_data_release": current_state["data_release_version"], "planning_release": plan["planning_release"], "current_repair_execution_release": current_state["data_release_version"], "expression_contract": EXPRESSION_FILTER,
             "sample_unit": "one unique GDC sample per column", "sample_scope": plan["scope"], "gene_type": plan["gene_type"], "canonical_raw": paths["canonical_raw"].relative_to(staging).as_posix(), "canonical_display": paths["canonical_display"].relative_to(staging).as_posix(),
@@ -2465,16 +2609,22 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         write_tsv(paths["inventory"], ("relative_path", "artifact_role", "size_bytes", "sha256"), expected_inventory)
         verify_inventory(staging, expected_inventory)
         paths["success"].write_text(f"status={status_value}\nrun_id={run_id}\nartifact_inventory_sha256={sha256_file(paths['inventory'])}\n", encoding="utf-8", newline="\n")
+        failure_context["failure_stage"] = "repair_publication"
         promote_repair(root, staging, plan, run_id)
         staging = None
         print(f"PASS: {PRODUCT_NAME} {VERSION} repaired {root} ({status_value})")
         return 0
+    except KeyboardInterrupt:
+        error = ReviewError("repair interrupted before delivery publication", error_code="keyboard_interrupt")
+        write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
+        print(f"STOPPED_FOR_REVIEW: {error.error_code}; {error}", file=sys.stderr)
+        return 3
     except ReviewError as error:
-        write_failure_record(Path.home(), project_id, run_id, error, started, metadata)
+        write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
         print(f"STOPPED_FOR_REVIEW: {error.error_code}; {error}", file=sys.stderr)
         return 3
     except SOPError as error:
-        write_failure_record(Path.home(), project_id, run_id, error, started, metadata)
+        write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
         print(f"FAILED: {error.error_code}; {error}", file=sys.stderr)
         return 1
 
@@ -2506,24 +2656,122 @@ def execute_run(project_id: str, input_fn: Callable[[], str] | None = None, clie
     return execute_initial(project_id, dispatch, input_fn, api_client, root, started, run_id)
 
 
-HELP_TEXT = """SOP-GDC-001 0.6.0
-Usage: SOP-GDC-001 --list
-       SOP-GDC-001 --help
-       SOP-GDC-001 --version
-       SOP-GDC-001 <PROJECT_ID>
+HELP_TEXT = """SOP-GDC-001 0.7.0
 
-Bundle lifecycle:
+Purpose and supported scope:
+  Retrieve and organize released TCGA RNA-seq STAR - Counts expression data
+  for one exact GDC project. This WSL x86_64 product does not perform
+  normalization, batch correction, downstream statistics or analysis.
+  The WSL '~' is the WSL HOME directory, not a Windows path.
+
+Usage and command roles:
+  SOP-GDC-001 <PROJECT_ID>
+  SOP-GDC-001 --version
+  SOP-GDC-001 --help
+  SOP-GDC-001 --list
+  SOP-GDC-001 --doctor
+  SOP-GDC-001 --maintain
+  SOP-GDC-001 --uninstall
+
+Home-only management commands:
+  --version, --help, --list, --doctor and --maintain must be run from HOME.
+  Run: cd ~ && SOP-GDC-001 --doctor
+
+Routine TCGA project run:
+  Use one exact ID such as SOP-GDC-001 TCGA-BRCA.
+  The run performs metadata preflight, asks for scope and gene type, then
+  asks Proceed [P] / Quit [Q] before expression data are downloaded.
+  Canonical all-samples/all-genes raw and display matrices are always made;
+  a non-default selection adds its corresponding derived raw/display pair.
+
+Run outcomes and next actions:
+  COMPLETE  A complete project tree was published.
+  PARTIAL   Permanently failed files are recorded and their samples are omitted;
+            the accepted tree remains repairable under its frozen plan.
+  COMPLETE_REFUSE / no-clobber refusal protects an existing accepted result.
+  FAILED or STOPPED_FOR_REVIEW leaves the existing accepted result unchanged;
+            run SOP-GDC-001 --doctor from HOME to inspect preserved evidence.
+
+Default result location:
+  ~/Lab_Project/Public_GDC/TCGA_<CODE>/
+  Read README.md and 08_manifest/ after a published result. Machine authority
+  is in 08_manifest; reports and logs explain the execution.
+
+Lifecycle:
   ./SOP-GDC-001 --install    Install this extracted bundle.
   ./SOP-GDC-001 --upgrade    Upgrade from this extracted bundle.
-  SOP-GDC-001 --uninstall    Remove the verified active installation.
+  SOP-GDC-001 --uninstall    Remove only the verified active installation.
+  Install and upgrade are bundle-root commands. Management commands use the
+  installed launcher from HOME. User project data and reports are preserved.
 
-List current official TCGA project IDs and names from GDC metadata.
-Run one exact project with: SOP-GDC-001 <PROJECT_ID>
+Doctor and Maintain:
+  --doctor   Read the latest uncompleted or failed delivery evidence only.
+             It does not network, download, resume, repair or clean results.
+  --maintain Check the installed baseline, GDC metadata contract and a possible
+             DTT candidate without changing the active release. It writes one
+             timestamped maintenance report in HOME.
+
+Examples:
+  cd ~
+  SOP-GDC-001 --version
+  SOP-GDC-001 --list
+  SOP-GDC-001 TCGA-BRCA
+
+Boundaries:
+  The only qualified platform in this stage is WSL2 Ubuntu x86_64.
+  Mac, release publication, automatic product updates and deployment are not
+  provided by this development product.
 """
+
+
+def management_home_error(args: Sequence[str]) -> str:
+    if len(args) != 1 or args[0] not in MANAGEMENT_COMMANDS:
+        return ""
+    raw_home = os.environ.get("HOME", "")
+    if not raw_home:
+        return f"HOME_ONLY_REFUSE: {args[0]} requires a non-empty HOME; run 'cd ~' and retry"
+    try:
+        home = Path(raw_home).expanduser()
+        if not home.is_absolute() or not home.is_dir():
+            return f"HOME_ONLY_REFUSE: HOME is not a usable directory: {raw_home}; run 'cd ~' and retry"
+        home = home.resolve()
+        current = Path.cwd().resolve()
+    except OSError as exc:
+        return f"HOME_ONLY_REFUSE: cannot resolve HOME/current directory: {exc}; run 'cd ~' and retry"
+    if current != home:
+        return f"HOME_ONLY_REFUSE: {args[0]} must run from HOME; current={current}; required={home}; run 'cd ~' and retry"
+    return ""
+
+
+def load_management_module(filename: str) -> Any:
+    module_path = RELEASE_ROOT / filename
+    if not module_path.is_file():
+        raise TechnicalError(f"management module is missing: {filename}", error_code="management_module")
+    module_name = f"_sop_gdc_{filename.replace('.', '_')}"
+    spec = importlib.util.spec_from_file_location(module_name, module_path)
+    if spec is None or spec.loader is None:
+        raise TechnicalError(f"management module cannot be loaded: {filename}", error_code="management_module")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def run_doctor_command() -> int:
+    module = load_management_module("doctor.py")
+    return int(module.run(Path.home().resolve(), sys.modules[__name__]))
+
+
+def run_maintenance_command() -> int:
+    module = load_management_module("maintenance.py")
+    return int(module.run(Path.home().resolve(), sys.modules[__name__]))
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    home_error = management_home_error(args)
+    if home_error:
+        print(home_error, file=sys.stderr)
+        return 2
     if args == ["--help"]:
         print(HELP_TEXT, end="")
         return 0
@@ -2542,8 +2790,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         except SOPError as error:
             print(f"FAILED: {error.error_code}; {error}", file=sys.stderr)
             return 1
+    if args == ["--doctor"]:
+        try:
+            return run_doctor_command()
+        except SOPError as error:
+            print(f"FAILED: {error.error_code}; {error}", file=sys.stderr)
+            return 1
+    if args == ["--maintain"]:
+        try:
+            return run_maintenance_command()
+        except SOPError as error:
+            print(f"FAILED: {error.error_code}; {error}", file=sys.stderr)
+            return 1
     if len(args) != 1 or args[0].startswith("-"):
-        print("CLI_MISUSE: expected SOP-GDC-001 --list | --help | --version | <PROJECT_ID>", file=sys.stderr)
+        print("CLI_MISUSE: expected SOP-GDC-001 --list | --help | --version | --doctor | --maintain | <PROJECT_ID>", file=sys.stderr)
         return 2
     try:
         return execute_run(args[0])

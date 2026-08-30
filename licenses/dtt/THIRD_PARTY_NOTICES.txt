@@ -1,4 +1,4 @@
-SOP-GDC-001 v0.6.0 — embedded GDC Data Transfer Tool 2.3 third-party inventory
+SOP-GDC-001 v0.7.0 — embedded GDC Data Transfer Tool 2.3 third-party inventory
 
 This inventory is scoped to the pinned official Ubuntu x64 gdc-client 2.3
 binary embedded in a built release. It is not a general SBOM or vulnerability

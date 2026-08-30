@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the one supported SOP-GDC-001 v0.6.0 local bundle.
+"""Build the one supported SOP-GDC-001 v0.7.0 local bundle.
 
 The builder accepts an already qualified DTT executable. It never downloads
 dependencies and refuses to replace an existing output directory.
@@ -18,8 +18,8 @@ import sys
 
 
 PRODUCT = "SOP-GDC-001"
-VERSION = "0.6.0"
-ARCHIVE_ROOT = "SOP-GDC-001-v0.6.0"
+VERSION = "0.7.0"
+ARCHIVE_ROOT = "SOP-GDC-001-v0.7.0"
 DTT_SHA256 = "1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96"
 GENCODE_TABLE_SHA256 = "ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355"
 GENCODE_PROVENANCE_SHA256 = "0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d"
@@ -75,7 +75,9 @@ def output_files(repo: Path, dtt: Path) -> list[tuple[str, Path]]:
         ("SOP-GDC-001", repo / "SOP-GDC-001"),
         ("VERSION", None),
         ("bin/SOP-GDC-001", repo / "bin" / "SOP-GDC-001"),
-        ("engine/SOP_GDC_001_v0.6.0.py", repo / "SOP_GDC_001_v0.6.0.py"),
+        ("engine/SOP_GDC_001_v0.7.0.py", repo / "SOP_GDC_001_v0.7.0.py"),
+        ("engine/doctor.py", repo / "doctor.py"),
+        ("engine/maintenance.py", repo / "maintenance.py"),
         ("engine/dtt/gdc-client", dtt),
         ("engine/resources/gencode_v36_gene_table.tsv", repo / "resources" / "gencode_v36_gene_table.tsv"),
         ("engine/resources/gencode_v36_provenance.json", repo / "resources" / "gencode_v36_provenance.json"),

@@ -1,134 +1,149 @@
-# SOP-GDC-001 v0.6.0
+# SOP-GDC-001 v0.7.0
 
-## Purpose and status
+## Purpose and supported scope
 
-SOP-GDC-001 is a single-project TCGA RNA-seq delivery flow. This local
-v0.6.0 implementation provides the WSL2 Ubuntu x86_64 main path, local bundle
-validation, and lifecycle interaction. It accepts one
-exact GDC project ID such as `TCGA-BRCA` and confirms the project belongs to
-the TCGA program from GDC metadata.
+SOP-GDC-001 delivers one exact TCGA GDC project as a controlled RNA-seq
+expression data package. The product confirms the TCGA project from GDC
+metadata, selects released open harmonized STAR - Counts expression files,
+applies the approved DNU, Center QC failed and Redaction exclusions, and
+uses Broad GDAC RNA precedence for duplicate sample files.
 
-## Runtime and transfer
+This version declares the WSL2 Ubuntu x86_64 product path only. It does not
+provide macOS, native Windows, automatic product updates, downstream
+analysis, or release/deployment behavior.
 
-The metadata plane uses the GDC API for project, case, sample, annotation,
-file, status and manifest records. Expression files are transferred only by
-the release-owned bundled GDC Data Transfer Tool 2.3.0. A source-tree
-development run may use a qualified absolute `SOP_GDC_DTT_PATH`; a validated
-bundle never falls back to it. The runtime uses four connections, serial
-chunks of at most 100 files, and three per-file attempts, with bounded API
-retry. There is no API `/data`, curl, browser or other transfer fallback.
-Large matrices are serialized in bounded sample blocks; block files are
-staging-only.
+In WSL, `~` means the WSL user's actual home directory. The installed
+launcher and the extracted bundle-root launcher are different entry points:
+the bundle-root launcher performs `--install` or `--upgrade` and invokes the
+bundle payload; the installed launcher resolves the active release and is
+used for routine commands and `--uninstall`.
 
-The product-owned `resources/gencode_v36_gene_table.tsv` is the only runtime
-gene reference. Its provenance, upstream checksums and deterministic build
-rules are in `resources/gencode_v36_provenance.json`. The table has 60,660
-unique GENCODE v36 genes, the five product columns, and no STAR technical rows.
+## Usage and command roles
 
-## Use
-
-Build a local bundle from a qualified DTT executable without downloading
-dependencies:
+Build a local bundle from an already qualified DTT executable. The path must
+be absolute; the builder never downloads dependencies:
 
 ```bash
 python3 scripts/build_bundle.py \
   --dtt /absolute/path/to/gdc-client \
-  --output /tmp/SOP-GDC-001-v0.6.0
+  --output /tmp/SOP-GDC-001-v0.7.0
 ```
 
-Use an extracted bundle from its versioned root:
+From the extracted `SOP-GDC-001-v0.7.0` directory:
 
 ```bash
-cd SOP-GDC-001-v0.6.0
 ./SOP-GDC-001 --install
+./SOP-GDC-001 --upgrade
+```
+
+After installation, run management commands from HOME:
+
+```bash
+cd ~
 SOP-GDC-001 --version
 SOP-GDC-001 --help
 SOP-GDC-001 --list
+SOP-GDC-001 --doctor
+SOP-GDC-001 --maintain
+```
+
+The five management commands are Home-only. A non-HOME call is rejected
+before network access, evidence reading, report generation or state change;
+the command does not change the caller's working directory. Install,
+upgrade and uninstall retain their lifecycle-specific entry points and are
+not expanded by this Home-only rule.
+
+## Routine TCGA project run
+
+The routine command accepts one exact project ID in the form
+`TCGA-<PROJECT>`:
+
+```bash
+cd ~
 SOP-GDC-001 TCGA-BRCA
 ```
 
-Upgrade is local-only and accepts only the extracted candidate:
+The command performs metadata preflight, asks for a sample scope and gene
+type, then asks `Proceed [P] / Quit [Q]` before expression transfer. The
+canonical delivery always contains all accepted samples and all product
+genes, with raw counts and `log2(FPKM-UQ + 1)` display values. A requested
+non-default scope or gene type additionally receives its corresponding
+derived raw/display output. Sample UUID is the machine identity and the
+exact `sample.submitter_id` is the column label.
 
-```bash
-./SOP-GDC-001 --upgrade
-SOP-GDC-001 --uninstall
-```
-
-The lifecycle validates the complete bundle manifest and checksums before
-staging. Same-version installation is a verified no-op; same-version upgrade,
-downgrade, modified installations, and unknown files are refused. Upgrade
-from the exact installed v0.1.0 program assets is supported; project results
-are outside lifecycle ownership. Install and upgrade do not edit shell startup
-files, and uninstall removes only manifest-owned program files.
-
-The stable launcher resolves the core, DTT, and references from the installed
-release root, independent of the current directory and PATH. The bundle is
-qualified for `/usr/bin/python3 >= 3.11` on WSL2 Ubuntu x86_64. No formal
-release, deployment, or data transfer is performed by this repository stage.
-
-`SOP-GDC-001 --list` retrieves current GDC status and official TCGA project
-metadata, validates the complete paginated response, and prints exact project
-IDs and official names. It does not inspect files, samples or transfer data
-and creates no files.
-
-The ordinary project command performs the existing-output/local-tree gate,
-metadata-only preflight, sample-scope and exact gene-type selection, then asks
-`Proceed [P] / Quit [Q]`. Trusted staging resumes automatically. An accepted
-`PARTIAL` result automatically enters repair and targets only its unresolved
-samples under the original frozen plan.
-Canonical all-samples × ALL-genes raw and display matrices are always made;
-non-ALL choices add one derived raw/display pair.
-
-## Scientific behavior
-
-Each expression column is one unique GDC sample named by exact
-`sample.submitter_id`; sample UUID is the machine authority. The five scopes
-are `All samples`, `All tumors`, `Primary`, `Relapse and metastasis`, and
-`Normal`. Scope classification uses `tissue_type` and `tumor_descriptor`.
-Preservation, specimen and FFPE fields are recorded only.
-
-Only approved DNU, Center QC failed and Redaction annotations exclude an
-entity lineage. Notification, Observation, Low Quality and ordinary or
-malformed records are retained as evidence. Multiple aliquot/file candidates
-for one sample use Broad GDAC RNA precedence H > R > T, then later plate and
-full aliquot barcode; unresolved ties remain local unresolved records.
-
-Canonical raw values are unstranded STAR counts. Display values are
-`log2(FPKM-UQ + 1)` from the source file. Missing genes, invalid source values
-and missing annotations are `NA`; a legal zero remains `0`. No filtering,
-normalization, batch correction or downstream analysis is performed.
-
-## Outputs
-
-An accepted project is one no-clobber tree at
-`~/Lab_Project/Public_GDC/TCGA_<CODE>`:
+Results are written below:
 
 ```text
-README.md  SUCCESS
-00_source/  01_metadata/  02_annotation/  03_expression/
-04_results/ 05_figures/ 06_reports/ 07_logs/ 08_manifest/
+~/Lab_Project/Public_GDC/TCGA_<CODE>/
 ```
 
-`04_results/` and `05_figures/` remain empty, and `04_scripts/` is not
-created. All tables are UTF-8, LF, uncompressed TSV files. `08_manifest/` is
-machine authority for run, status, source, validation, fingerprint, artifact
-and checksum evidence. README is the sole complete Methods location; reports
-explain the run; logs preserve event history.
+`08_manifest/` is the machine evidence authority. `COMPLETE` is a fully
+validated delivery; `PARTIAL` records permanently failed transfers and the
+accepted delivered subset; `COMPLETE_REFUSE` protects an existing complete
+result from clobbering. A failed or incomplete delivery retains its run
+record and available staging evidence; run `SOP-GDC-001 --doctor` from HOME
+for the latest diagnosis. Do not treat a zero exit status or a final log
+line alone as scientific acceptance.
 
-After all artifacts validate, large source files, DTT UUID directories, chunk
-manifests, partial files and temporary matrices are removed. A permanently
-failed file produces a formally recorded `PARTIAL` result and its sample is
-omitted rather than represented by an all-`NA` column. Existing accepted or
-legacy trees are never overwritten or migrated automatically. A repair can
-replace an accepted `PARTIAL` only with a validated monotonic candidate having
-the same frozen request fingerprint and target identities. An accepted
-`COMPLETE` result is never reopened.
+## Output and dependency records
 
-## Boundaries
+Project trees contain README, status, metadata, annotation, expression,
+report, log and manifest records. The reserved `04_results/` and
+`05_figures/` directories remain empty. README is the complete Methods
+location; reports explain execution and logs preserve event history.
 
-This v0.6.0 development path is a WSL CLI and local bundle/lifecycle
-qualification. The
-metadata-wide examination is callable from the core for Stage-owned evidence
-and is not an additional user CLI. Automatic dependency updates, macOS Apple
-Silicon, cross-platform qualification, Doctor, `--maintain`, network-based
-product upgrade, release/tagging and downstream analysis are not available.
+The bundle owns the core, DTT 2.3 and GENCODE v36 resources. Python and
+Bash are platform-owned runtime capabilities, and the GDC API is a remote
+dynamic compatibility surface. Routine execution does not use a DTT from
+PATH, a development repository, or a recovery directory. The installed DTT
+and GENCODE provenance are checked against the release manifest.
+
+## Lifecycle
+
+The complete bundle manifest and checksums are validated before staging.
+Install and upgrade keep one active release, preserve user-owned and
+unknown content, and use rollback on a failed switch or post-switch
+validation. Same-version operations, downgrades, modified predecessors and
+unknown ownership fail closed. Uninstall is available from the installed
+launcher and removes only manifest-owned program files; it preserves user
+data, unknown content, and Doctor/Maintain reports.
+
+## Doctor and Maintain
+
+`--doctor` is a read-only diagnosis of the latest failed or incomplete
+scientific delivery that has not been superseded by a later, same-request,
+fully validated `COMPLETE` result. With no diagnosis object it prints
+`DOCTOR: PASS`, exits zero and creates no report. With a diagnosis object it
+publishes one timestamped Markdown report in HOME without replacing an
+existing report. It does not access the network, resume, repair, download,
+clean up or alter results.
+
+`--maintain` is a read-only maintainer check. It records the installed
+baseline, GDC status/notifications and metadata-only compatibility facts for
+`TCGA-CHOL / Primary / protein_coding`, and checks official DTT information
+and any temporary candidate supplied by the maintenance implementation. It
+does not activate candidates or modify releases, references, results or
+Python/Bash. It publishes a single timestamped report in HOME. Conclusions
+are `NO_REVISION_NEEDED`, `REVISION_RECOMMENDED`, `REVISION_REQUIRED` or
+`MAINTENANCE_INCOMPLETE`.
+
+## Examples and next actions
+
+```bash
+cd ~
+SOP-GDC-001 --doctor
+SOP-GDC-001 --maintain
+SOP-GDC-001 TCGA-CHOL
+```
+
+If a delivery is incomplete, review the Doctor report and preserved machine
+evidence before deciding whether to repair. If Maintain reports a possible
+change, pass the self-contained report to the maintainer/product decision
+route; it is not an updater and does not change the installed product.
+
+## Platform boundary
+
+The supported qualification claim for this product path is current WSL2 /
+Ubuntu x86_64 with platform Python capability meeting the bundle minimum.
+This documentation does not claim macOS, native Windows, a clean-distro
+qualification, a release, deployment, or automatic updates.

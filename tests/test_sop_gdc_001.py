@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location("sop_gdc_001_v0_6_0", ROOT / "SOP_GDC_001_v0.6.0.py")
+SPEC = importlib.util.spec_from_file_location("sop_gdc_001_v0_7_0", ROOT / "SOP_GDC_001_v0.7.0.py")
 assert SPEC is not None and SPEC.loader is not None
 sop = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = sop
@@ -206,7 +206,7 @@ class ContractTests(unittest.TestCase):
             path = Path(directory) / "gdc-client"
             path.write_text("#!/bin/sh\nprintf '2.3\\n'\n", encoding="utf-8")
             path.chmod(0o755)
-            with patch.dict(os.environ, {sop.DTT_ENV: str(path)}):
+            with patch.object(sop, "DTT_SHA256", hashlib.sha256(path.read_bytes()).hexdigest()), patch.dict(os.environ, {sop.DTT_ENV: str(path)}):
                 resolved, version, arch = sop.resolve_dtt()
             self.assertEqual(resolved, path)
             self.assertEqual((version, arch), ("2.3.0", sop.platform.machine()))
@@ -231,7 +231,7 @@ class ContractTests(unittest.TestCase):
             log = root / "calls.log"
             staging = root / "staging"
             staging.mkdir()
-            with patch.dict(os.environ, {sop.DTT_ENV: str(fake), "TRANSFER_LOG": str(log), "TRANSFER_TEMPLATES": str(source_dir)}):
+            with patch.object(sop, "DTT_SHA256", hashlib.sha256(fake.read_bytes()).hexdigest()), patch.dict(os.environ, {sop.DTT_ENV: str(fake), "TRANSFER_LOG": str(log), "TRANSFER_TEMPLATES": str(source_dir)}):
                 paths, attempts, _, _, _ = sop.transfer_files(staging, selected, [])
             self.assertEqual(len(paths), 101)
             self.assertEqual(len(attempts), 101)
@@ -247,7 +247,7 @@ class ContractTests(unittest.TestCase):
             selected = {"id-1": {"file_name": "file.tsv", "md5sum": hashlib.md5(content).hexdigest(), "file_size": str(len(content))}}
             staging = root / "staging"
             staging.mkdir()
-            with patch.dict(os.environ, {sop.DTT_ENV: str(fake)}):
+            with patch.object(sop, "DTT_SHA256", hashlib.sha256(fake.read_bytes()).hexdigest()), patch.dict(os.environ, {sop.DTT_ENV: str(fake)}):
                 paths, attempts, _, _, _ = sop.transfer_files(staging, selected, [])
             self.assertEqual(paths, {})
             self.assertEqual([row["attempt"] for row in attempts], [1, 2, 3])
@@ -331,7 +331,7 @@ class ContractTests(unittest.TestCase):
             fake.chmod(0o755)
             home = root / "home"
             client = FakeClient()
-            with patch.object(Path, "home", return_value=home), patch.dict(os.environ, {sop.DTT_ENV: str(fake), "FAKE_TEMPLATES": str(templates), "FAKE_FAIL_ID": "file-2"}):
+            with patch.object(Path, "home", return_value=home), patch.object(sop, "DTT_SHA256", hashlib.sha256(fake.read_bytes()).hexdigest()), patch.dict(os.environ, {sop.DTT_ENV: str(fake), "FAKE_TEMPLATES": str(templates), "FAKE_FAIL_ID": "file-2"}):
                 self.assertEqual(sop.execute_run("TCGA-BRCA", input_fn=iter(["All samples", "ALL", "P"]).__next__, client=client), 0)
                 accepted = sop.output_root(home, "TCGA-BRCA")
                 partial_manifest = json.loads((accepted / "08_manifest/run_manifest.json").read_text(encoding="utf-8"))
@@ -450,7 +450,7 @@ class ContractTests(unittest.TestCase):
             home = root / "home"
             client = FakeClient()
             env = {sop.DTT_ENV: str(fake), "FAKE_TEMPLATES": str(templates), "TRANSFER_LOG": str(log), "FAKE_FAIL_ID": "file-3,file-4"}
-            with patch.object(Path, "home", return_value=home), patch.dict(os.environ, env):
+            with patch.object(Path, "home", return_value=home), patch.object(sop, "DTT_SHA256", hashlib.sha256(fake.read_bytes()).hexdigest()), patch.dict(os.environ, env):
                 with patch.object(sop, "GDCClient", return_value=client), patch.object(sop, "input", side_effect=["All samples", "ALL", "P"]):
                     self.assertEqual(sop.main(["TCGA-BRCA"]), 0)
                 accepted = sop.output_root(home, "TCGA-BRCA")
@@ -550,12 +550,13 @@ class ContractTests(unittest.TestCase):
 
     def test_cli_contract(self):
         version = io.StringIO()
-        with redirect_stdout(version):
-            self.assertEqual(sop.main(["--version"]), 0)
-        self.assertEqual(version.getvalue(), "SOP-GDC-001 0.6.0\n")
         help_text = io.StringIO()
-        with redirect_stdout(help_text):
-            self.assertEqual(sop.main(["--help"]), 0)
+        with patch.object(Path, "cwd", return_value=Path.home()):
+            with redirect_stdout(version):
+                self.assertEqual(sop.main(["--version"]), 0)
+            with redirect_stdout(help_text):
+                self.assertEqual(sop.main(["--help"]), 0)
+        self.assertEqual(version.getvalue(), "SOP-GDC-001 0.7.0\n")
         self.assertIn("SOP-GDC-001 --list", help_text.getvalue())
         self.assertIn("SOP-GDC-001 <PROJECT_ID>", help_text.getvalue())
         self.assertNotIn("supersede-partial", help_text.getvalue())

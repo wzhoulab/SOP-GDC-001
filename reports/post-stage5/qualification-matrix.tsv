@@ -1,0 +1,27 @@
+scenario	starting_state	action	expected_result	observed_result	status	relevant_hashes_or_evidence
+entry	dev/v0.6.0 at 4b97038bc5b4e72a4c44b83cf08a2579ee6881d1	create local dev/v0.7.0	parent is exact baseline	branch created locally; no remote mutation	PASS	parent 4b97038bc5b4e72a4c44b83cf08a2579ee6881d1
+bundle	v0.7.0 source and exact DTT	build one bundle	one exact cross-platform bundle identity	17 manifest files; 25 tar members; manifest/checksums pass	PASS	archive SHA-256 451f8b990b9e6ee4d4bb86ef77f4e908b0e920a132a81e1f64fff496eb98f969
+home-in	fresh isolated HOME A4	version help doctor	all Home-only management commands usable from HOME	version 0.7.0; help includes five commands; Doctor PASS before failure	PASS	A4 installed release manifest
+home-out	installed A4; cwd /tmp	all five management commands	uniform nonzero refusal before side effects	all five exit 2 with cd ~ guidance; no network/report/state change	PASS	unified management_home_error gate
+fresh	empty isolated HOME A4	install v0.7.0	one active release and complete manifest	install PASS; one 0.7.0 release; bundle source later relocated	PASS	DTT 1df9281c...; GENCODE frozen hashes
+doctor-none	fresh A4	Doctor before failure	PASS exit 0 and no report	DOCTOR: PASS; no report created	PASS	Doctor focused test and A4 smoke
+doctor-failure	A4 installed; no result	metadata request with DNS failure then Doctor	immutable handoff and latest diagnosis report	FAILED metadata_preflight record; Doctor report published exit 0	PASS	qualification report SHA 4c30795792497edc3dccc4259ce43e4a7c16324ba4059b53e0a062eb4d5c9a63
+doctor-partial	controlled PARTIAL manifest	Doctor	PARTIAL is diagnostic object	INCOMPLETE_DELIVERY_FOUND with PARTIAL_REPAIR	PASS	Doctor focused regression
+doctor-supersede	failure plus later same-request COMPLETE	Doctor	old failure dynamically superseded	PASS with no report; different fingerprint remains diagnostic	PASS	request_fingerprint focused regression
+doctor-corrupt	malformed failure evidence	Doctor	fail closed with nonzero status	DIAGNOSIS_INCOMPLETE; no repair or mutation	PASS	Doctor focused regression
+keyboard	new scientific request	KeyboardInterrupt during metadata	one failure handoff after request establishment	handoff state keyboard_interrupt; no result publication	PASS	failure handoff focused regression
+maintain-baseline	installed A4	Maintain	local baseline fully verified	release manifest/core/DTT/GENCODE/Bash PASS	PASS	maintenance report baseline section
+maintain-metadata	fake compatible GDC client	metadata-only CHOL probe	status/notifications/pagination/selection checks without DTT	controlled success path PASS; no production data	PASS	maintenance focused regression
+maintain-drift	fake incompatible project identity	Maintain	complete report with REVISION_REQUIRED exit 0	REVISION_REQUIRED; active release unchanged	PASS	maintenance focused regression
+maintain-candidate	temporary candidate fixtures	validate current/newer/rejected candidate	bounded classification; no activation	VALID_NEWER and rejected/traversal paths pass	PASS	maintenance candidate tests
+maintain-network	A4 installed	real metadata-only Maintain	incomplete report and nonzero when source unavailable	DNS gap; MAINTENANCE_INCOMPLETE; report published	METADATA GAP	qualification report SHA c29d30c5f8d4754a3c92a5ffdbe6bedf99e5f9a5a338b910320f65054dac1491
+B-upgrade	isolated HOME B with exact v0.6.0 predecessor	upgrade final v0.7.0	one active v0.7.0; owned predecessor removed	PASS; user/project/unknown hashes unchanged	PASS	B-before hashes and installed manifest
+B-refuse	active v0.7.0	 same-version, downgrade and unknown predecessor attempts	fail closed without mutation	all refused	PASS	lifecycle focused regression plus B logs
+C-legacy	isolated HOME C with formal v0.1.0 bytes	upgrade final v0.7.0	exact legacy accepted; only owned legacy paths removed	PASS; user project hash unchanged; legacy core removed	PASS	formal launcher 930174ab...; core 13b5eebf...
+C-modified	modified formal legacy copy	upgrade final v0.7.0	identity mismatch refused	refused; no new release or deletion	PASS	legacy ownership validation
+rollback	controlled lifecycle fault points	candidate collision/switch/post-switch failures	old release usable; unknown content preserved	all rollback focused tests pass	PASS	lifecycle regression suite
+uninstall	installed isolated HOME	cancel/confirm/second uninstall	cancel no-op; owned-only removal; second no-op	A2 cancel preserved hashes; confirm removed active manifest; A3 second no-install returned 0	PASS	A2/A3 temporary HOME evidence
+report-preservation	A2 reports and unknown content	uninstall	Doctor/Maintain reports and unknown content survive	reports, unknown file and user project hash survived	PASS	A2-before-uninstall hashes
+science-regression	frozen test fixtures	core/lifecycle/full tests	scientific path and output semantics unchanged	55/55 full repository tests passed	PASS	unittest discovery
+protected	formal install and TCGA_LAML	read-only post-check	protected hashes unchanged	exact entry hashes matched	PASS	protected hashes in final report
+remote	known local tracking metadata	read-only ls-remote	no refs changed; live status if available	github.com DNS failure; metadata gap; no push	METADATA GAP	local origin refs unchanged
