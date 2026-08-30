@@ -20,11 +20,12 @@ Metadata preflight
 - GDC identity: data release 46.0; API tag 8.5.0; API commit 8f7c2a51ab0084b216ad1b62a3fae8b945439c53.
 - Counts: 51 cases; 154 samples; 44 selected files; 44 accepted expression samples; 274 annotations.
 - Scope: 35 primary tumor samples; 9 normal samples; 0 relapse/metastasis samples.
-- Disposition: 44 ACCEPTED; 110 EXCLUDED. Exclusion reasons: 44 broad_gdac_rna_precedence and 110 no_eligible_expression_file.
+- Disposition: 44 ACCEPTED samples, selection reason broad_gdac_rna_precedence; 110 EXCLUDED samples, reason no_eligible_expression_file.
+- Canonical pool: 44 samples, including 35 primary tumor and 9 normal. Primary derived output: Primary scope only, containing 35 primary tumor samples.
 
 Scenario A
 - Fresh v0.6.0 install, active-release uniqueness, manifest, version/help/list, moved-source independence, external-DTT-path pollution resistance, same-version protection, production-like run, no-clobber repeat, cancel uninstall, confirmed uninstall, and second uninstall: PASS.
-- Production-like result: COMPLETE; 44 files selected/delivered; 44 canonical sample columns; canonical and derived outputs, manifest, inventory, validation, and result hashes complete.
+- Production-like result: COMPLETE; 44 files selected/delivered; 44 canonical sample columns in the canonical pool; Primary derived output contains only 35 primary tumor samples; canonical and derived outputs, manifest, inventory, validation, and result hashes complete.
 - Production SUCCESS SHA-256: 0a7de6676b40b44a7cd40c764413713053c73993416ff4a0181101b39da67566
 - Production run_manifest.json SHA-256: 8e953afdfeb299b179f52bbed88d85ac36652ac73d64a96629e33cc7535839bb
 - Production artifact_inventory.tsv SHA-256: a2e06bd27c73280f24ec5913f5c11bfd89f164f16bbc830ebe3d03386835d62a
