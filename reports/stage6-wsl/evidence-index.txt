@@ -1,0 +1,32 @@
+SOP-GDC-001 Stage 6 WSL evidence index
+
+source-checkpoint: b11f8eee683bf8afb42e84232acb42a129c32c29
+test-only-commit-1: 90378c89d70418abbcc5d97b16f2872cf64dc39d
+test-only-commit-2: 8cd870457143f11aba822b211af46a98001c54d3
+imported-branch-head-before-close: 8cd870457143f11aba822b211af46a98001c54d3
+candidate-archive-size: 33172971
+candidate-archive-sha256: a0dfa2eef03408748b96bb9b51e52fafa933214fb4366f5338be97187a834491
+selected-linux-dtt-sha256: 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96
+foreign-mac-dtt-sha256: c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b
+gdc-release: 46.0
+tcga-laml-cases: 200
+tcga-laml-samples-observed: 697
+tcga-laml-selected-files: 151
+tcga-laml-source-bytes: 639823772
+canonical-raw-sha256: 663b54927eb66b1422d621a79ec86ed908b321c2527473d0d6393de9bba62e85
+gencode-axis-sha256: e232d9faba2a4378e45f925fd1f3309cde20972cc1953d30bf0149f1971a6cf1
+formal-v0.1.0-protected-raw-sha256: 05b3afac273fae2a4ffe157276460adb314cc3ac421977977c6975ff2a4945cd
+
+results:
+- source-tests: PASS (61/61)
+- archive/runtime/dispatch: PASS
+- lifecycle/Doctor: PASS
+- metadata/scientific parity: PASS
+- COMPLETE_REFUSE exit 3 with no mutation: PASS
+- Maintain: NO_REVISION_NEEDED
+- formal preservation: MATCH
+- remote ls-remote: EXPECTED METADATA GAP (WSL DNS)
+
+Qualification HOME, downloaded GDC data, credentials and temporary logs remain
+outside the repository. Candidate archive and old/new handoff bundles are not
+submitted.

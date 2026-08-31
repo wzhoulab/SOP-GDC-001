@@ -1,0 +1,19 @@
+platform	area	check	status	observation
+Mac	runtime	Mac native arm64 and Python contract	PASS	Mac qualification record reports native arm64; Python >=3.11 contract retained
+Mac	archive	candidate identity and namespace	PASS	candidate SHA a0dfa2eef...; 29 members; manifest v2; safe extraction
+Mac	lifecycle	install/upgrade/rollback/uninstall	PASS	isolated lifecycle and preservation matrix
+Mac	metadata	TCGA_LAML preflight	PASS	release 46.0; 151 selected files; 639823772 bytes
+Mac	scientific	TCGA_LAML readback	PASS	common scientific fingerprints and raw SHA 663b54927... recorded
+Mac	management	Maintain/repeated/no-clobber	PASS	COMPLETE_REFUSE exit 3; NO_REVISION_NEEDED; inventory revalidated
+WSL	source	S6-TESTPORT-02 and source tests	PASS	only tests/test_stage6_platform.py changed; 61/61 PASS
+WSL	runtime	WSL2 x86_64 and Python	PASS	/usr/bin/python3 -> /usr/bin/python3.14; Python 3.14.4
+WSL	archive	candidate identity and namespace	PASS	33172971 bytes; a0dfa2eef...; 29 members; manifest v2; internal checksums
+WSL	dtt	dispatch and foreign payload	PASS	wsl2-x86_64 selected; Linux DTT 2.3; Mac DTT hash only/not executed
+WSL	lifecycle	install/upgrade/rollback/uninstall	PASS	fresh isolated homes; v0.7/formal v0.1 upgrades; protections and preservation
+WSL	doctor	bundle/installed diagnostics	PASS	platform, Python, manifest, DTT, license/provenance and healthy state
+WSL	metadata	public GDC preflight	PASS	release 46.0; 200 cases; 697 samples; 151 files; 639823772 bytes
+WSL	production	TCGA_LAML production-like run	PASS	COMPLETE; 60660x151; release-owned WSL DTT
+WSL	scientific	cross-platform exact fingerprints	PASS	all Mac scientific fingerprints and raw SHA exact MATCH
+WSL	management	complete/recovery management	PASS	COMPLETE_REFUSE; Maintain NO_REVISION_NEEDED; PARTIAL/resume/supersede PASS
+Both	formal	formal v0.1.0 and formal TCGA_LAML preservation	PASS	formal hashes, SUCCESS, 15/15 inventory, 16/16 validation MATCH
+Both	governance	remote checkpoint	EXPECTED METADATA GAP	WSL DNS prevented git ls-remote; no fetch; remote checkpoint remains pending

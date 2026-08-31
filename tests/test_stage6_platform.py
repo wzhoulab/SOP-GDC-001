@@ -3,8 +3,11 @@ import importlib.util
 import io
 import json
 import os
+import platform
 from pathlib import Path
+import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -62,21 +65,46 @@ class Stage6PlatformTests(unittest.TestCase):
             fake_bin = root / "fake-bin"
             fake_bin.mkdir()
             fake_python = fake_bin / "python3"
+            sentinel = root / "fake-python-executed"
             # The launcher invokes the first PATH python3 with `-B -c` for
-            # its compatibility probe.  A command-local double makes the
-            # incompatible-runtime case deterministic on both Mac and WSL.
-            fake_python.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            # its compatibility probe on macOS.  Linux/WSL intentionally
+            # selects the fixed /usr/bin/python3 instead, so the sentinel
+            # distinguishes the two frozen launcher contracts.
+            fake_python.write_text(f"#!/bin/sh\ntouch '{sentinel}'\nexit 1\n", encoding="utf-8")
             fake_python.chmod(0o755)
+            candidate_root = root / "SOP-GDC-001-v0.8.0"
+            candidate_root.mkdir()
+            shutil.copy2(ROOT / "SOP-GDC-001", candidate_root / "SOP-GDC-001")
+            lifecycle_dir = candidate_root / "lifecycle"
+            lifecycle_dir.mkdir()
+            shutil.copy2(ROOT / "lifecycle" / "sop_gdc_lifecycle.py", lifecycle_dir / "sop_gdc_lifecycle.py")
             home = root / "home"
             home.mkdir()
             before = list(home.rglob("*"))
             environment = os.environ.copy()
             environment.update({"HOME": str(home), "PATH": f"{fake_bin}:/usr/bin:/bin:/usr/sbin:/sbin"})
-            result = subprocess.run([str(ROOT / "SOP-GDC-001"), "--install"], cwd=home, env=environment, text=True, capture_output=True, timeout=30)
+            result = subprocess.run([str(candidate_root / "SOP-GDC-001"), "--install"], cwd=home, env=environment, text=True, capture_output=True, timeout=30)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("python3 >= 3.11", result.stderr)
-            self.assertNotIn("RELEASE_MANIFEST", result.stderr)
             self.assertEqual(before, list(home.rglob("*")))
+
+            host_system = platform.system()
+            host_sys_platform = sys.platform
+            host_machine = platform.machine()
+            try:
+                wsl_kernel = Path("/proc/sys/kernel/osrelease").read_text(encoding="utf-8", errors="replace").lower()
+            except OSError:
+                wsl_kernel = ""
+
+            if host_system == "Darwin" and host_sys_platform == "darwin" and host_machine == "arm64":
+                self.assertTrue(sentinel.is_file())
+                self.assertIn("python3 >= 3.11", result.stderr)
+                self.assertNotIn("RELEASE_MANIFEST", result.stderr)
+            elif host_system == "Linux" and host_sys_platform == "linux" and host_machine == "x86_64" and ("microsoft-standard" in wsl_kernel or "wsl2" in wsl_kernel):
+                self.assertFalse(sentinel.exists())
+                self.assertNotIn("python3 >= 3.11", result.stderr)
+                self.assertIn("LIFECYCLE_ERROR: cannot read JSON metadata", result.stderr)
+            else:
+                self.skipTest("host is outside the two frozen platform profiles")
 
     def test_builder_hashes_foreign_payload_without_execution(self):
         with tempfile.TemporaryDirectory() as directory:

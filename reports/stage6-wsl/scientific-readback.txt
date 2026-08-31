@@ -1,0 +1,62 @@
+SOP-GDC-001 Stage 6 WSL scientific parity readback (S6-SCI-WSL-01)
+
+Result: PASS for the unchanged v0.8.0 candidate on WSL2 x86_64.
+
+Source and selection facts
+- GDC data release: 46.0
+- Cases: 200
+- Samples observed: 697
+- Selected files: 151
+- Selected source bytes: 639823772
+- Sample columns: 151; sample.submitter_id is the column authority
+- Canonical ordering: C-locale/bytewise ascending sample.submitter_id
+- Gene rows: 60660 unique GENCODE v36 rows
+
+Exact fingerprint serialization: UTF-8 values separated by LF with one
+terminal LF for ordered/set list values; sets are de-duplicated and sorted
+bytewise. The complete-header hash is the exact first raw-matrix line with its
+terminal LF. The gene-axis hash has no terminal LF, matching gene_axis_sha.
+The counts-only hash contains the 151 numeric fields per gene, tab-joined and
+LF-terminated in canonical gene order.
+
+- Selected file UUID ordered-list SHA-256:
+  98149c468bddfd761acd091eb948e7eb9b66b85c00df47abc3d03d0a2a877ec4
+- Selected file UUID set SHA-256:
+  61de026451d8a42c478e54e8f6c1d7f6c7611fa40e480e5a10bcbb7ad3ee17df
+- Sample UUID ordered-list SHA-256:
+  9c395c35ac6b20f2f61144338a7d63ae2e87b4f3385423b6fe0f1f8747ba9f23
+- Sample UUID set SHA-256:
+  39645ce5c2c5ba2cf35568c8d7412d87b49ae1e4729f468b11514c086a5b5f9d
+- sample.submitter_id ordered-list SHA-256:
+  cdbb5deeaaa9ea5339c96ecf06e4af0a3e78fbe513588828aa75759f26544908
+- sample.submitter_id set SHA-256:
+  cdbb5deeaaa9ea5339c96ecf06e4af0a3e78fbe513588828aa75759f26544908
+- Complete raw-matrix header SHA-256:
+  19c4a6b3f5ee364a76951b6d32e62ffff243c80a5359daa57bb53db1b31c7c54
+- GENCODE v36 gene-axis SHA-256:
+  e232d9faba2a4378e45f925fd1f3309cde20972cc1953d30bf0149f1971a6cf1
+- Counts-only numeric payload SHA-256:
+  ae180ffb30de04537864de9cb2abacdb609a04efb3f2fada2496886916039933
+- Canonical raw matrix SHA-256:
+  663b54927eb66b1422d621a79ec86ed908b321c2527473d0d6393de9bba62e85
+- WSL gdc_source_manifest.tsv SHA-256:
+  92f033ffb9eda07bebe21cf52871dc0517a46f8ce1594fb123f73736a0fbf20d
+
+Matrix and artifact checks
+- Raw/display dimensions: 60660 rows x 151 sample columns; 156 TSV fields
+  (five gene fields plus 151 samples).
+- Raw values: all 151 fields per row are non-negative decimal integers; no NA.
+- Raw and display gene axes and headers are identical.
+- `SUCCESS` is COMPLETE and its artifact_inventory hash matches the inventory.
+- All 16 listed WSL inventory entries match path, size and SHA-256; control
+  files are excluded by the product inventory contract.
+- Validation checks: all 10 WSL checks PASS.
+
+Cross-platform result: every fingerprint above exactly MATCHES the Mac
+scientific readback. Runtime paths, timestamps, WSL platform diagnostics and
+full run-manifest bytes are environment-specific and are not compared as
+whole-file identity.
+
+Historical boundary: formal v0.1.0 raw SHA-256
+05b3afac273fae2a4ffe157276460adb314cc3ac421977977c6975ff2a4945cd remains a
+protected historical anchor only, not the v0.8.0 expected hash.

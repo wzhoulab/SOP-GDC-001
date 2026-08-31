@@ -1,0 +1,20 @@
+area	check	status	observation
+source	handoff bundle identity	PASS	new bundle size 1074221; SHA-256 1fd339ef...; advertised branch and annotated v0.1.0 tag exact
+source	source checkpoint	PASS	b11f8eee... source; exact tree f97ca158...; parent 8ae706413...
+source	S6-TESTPORT-02 scope	PASS	only tests/test_stage6_platform.py changed relative to b11f8eee...; product allowlist intersection empty
+tests	complete source suite	PASS	61/61 tests passed; git diff --check passed
+runtime	WSL platform	PASS	WSL2; x86_64; Bash 5.3.9; /usr/bin/python3 -> /usr/bin/python3.14; Python 3.14.4
+runtime	Python contract	PASS	Python >=3.11 hard requirement retained; no compatibility downgrade or system modification
+archive	candidate external identity	PASS	33172971 bytes; a0dfa2eef03408748b96bb9b51e52fafa933214fb4366f5338be97187a834491
+archive	member and manifest safety	PASS	29 members; manifest v2; 19 files; safe extraction; internal checksums exact
+dtt	platform dispatch	PASS	wsl2-x86_64 selected; generic Linux, Mac, Windows and other wrong combinations fail closed
+dtt	foreign payload	PASS	Mac arm64 payload hash/file type checked; not executed
+lifecycle	isolated lifecycle matrix	PASS	install, no-clobber, status, upgrades, rollback, uninstall and protections
+doctor	bundle and installed modes	PASS	WSL2/Python/manifest/DTT/license/provenance and healthy state reported
+metadata	public GDC preflight	PASS	release 46.0; 200 cases; 697 samples; 151 files; 639823772 bytes
+production	TCGA_LAML run	PASS	COMPLETE; 151 files delivered; release-owned WSL DTT 2.3
+scientific	cross-platform fingerprints	PASS	all Mac scientific fingerprints and canonical raw SHA exact MATCH
+management	complete refusal	PASS	COMPLETE_REFUSE; exit 3; no network or mutation
+management	Maintain	PASS	NO_REVISION_NEEDED; inventory revalidation and PARTIAL/resume evidence PASS
+formal	protected v0.1.0 and TCGA_LAML	PASS	formal hashes, SUCCESS, 15/15 inventory, 16/16 validation and 60660x151 MATCH
+remote	remote dev/v0.8.0 absence check	EXPECTED METADATA GAP	git ls-remote unavailable because WSL DNS could not resolve remote host; no fetch
