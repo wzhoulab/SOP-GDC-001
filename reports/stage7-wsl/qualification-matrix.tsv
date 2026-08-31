@@ -1,0 +1,34 @@
+area	check	status	observation
+instructions	applicable chain	PASS	root AGENTS.md SHA-256 2a7a41ffdba1931e5185438aa64fe1f5c8a196f176cf061724d9a437e752babc; no deeper instruction files
+entry	frozen source checkpoint	PASS	dev/v0.8.0; HEAD 6341f71992a512e783d883f8da261616bfcfae5c; tree 51317652df84859e7b1f921d1f4396c163902f68; parent b11f8eee683bf8afb42e84232acb42a129c32c29; clean
+entry	tracking/live v0.8.0 refs	PASS	local branch, local origin/dev/v0.8.0, and live refs/heads/dev/v0.8.0 exact 6341f71992a512e783d883f8da261616bfcfae5c
+entry	protected Git refs	PASS	formal main a0858da81ac42178026fce2f8b1df36cea8fe223; tag object 3fd77f2c8c3c703423dfa38501f1f92430c747dc; peeled main exact
+branch	Stage 7 branch	PASS	dev/v0.9.0 created directly at 6341f71992a512e783d883f8da261616bfcfae5c
+source	RC source identity	PASS	69d200ce1426ca0fcc2cad49f314af182a1d5845; tree ee19e4263e6ec3e11e5356f10d185b9667447fc7; parent 1b0b8470398affffe082263efae1a63de688ae6e
+source	changed-path allowlist	PASS	11 direct source/docs/test paths; no reports or unrelated paths
+source	version/engine收束	PASS	current identity 0.9.0; only engine/SOP_GDC_001_v0.9.0.py; no current v0.8 engine/archive reference
+source	sidecar correction	PASS	builder writes existing .sha256 format with archive basename only; direct strict check OK
+source	lifecycle reactivation	PASS	rollback retained release is byte- and manifest-identity checked before reactivation
+tests	focused source checks	PASS	version identity, sidecar generation/direct verification, manifest and lifecycle regression checks
+tests	complete non-live source suite	PASS	63/63 unittest cases; no live GDC /data or production-like run
+tests	syntax/compile/shell/diff	PASS	py_compile, bash -n, and git diff --check
+archive	candidate identity	PASS	SOP-GDC-001-v0.9.0.tar.gz; 33173401 bytes; SHA-256 aafc0dcc3bef0a753ac78a29b272745ae84c27873c92358395da49c96e5560e3
+archive	sidecar direct check	PASS	924836ad1cfe95f023546942ce8c307760f2b160bad5ca5c1ae75b35e599c534; basename-only line; archive-directory sha256sum --check --strict OK
+archive	manifest and namespace	PASS	manifest v2; 19 file members; 29 total members; 10 directories; safe regular/directory-only namespace; no duplicates/case-fold collisions
+archive	internal checksums	PASS	18 total SHA256SUMS lines: 17 payload entries plus RELEASE_MANIFEST.json self-checksum; all exact
+archive	platform payload	PASS	WSL2 x86_64 DTT 2.3 hash 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96; Mac arm64 hash c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b and not executed
+archive	GENCODE/license/provenance	PASS	GENCODE table ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355; provenance 0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d; license/provenance bytes retained
+lifecycle	fresh install and no-clobber	PASS	isolated fresh install active 0.9.0; repeated install refused with no-clobber; user sentinel preserved
+lifecycle	version/help/status/list	PASS	installed 0.9.0; HEALTHY; help current; --list metadata-only returned 33 TCGA projects and release 46.0
+lifecycle	Doctor	PASS	bundle and installed Doctor both PASS; WSL2 x86_64/Python 3.14.4/DTT 2.3 and foreign payload non-execution reported
+lifecycle	Maintain	PASS	NO_REVISION_NEEDED; official page metadata 200; no newer candidate; no active release/DTT/reference mutation
+lifecycle	upgrade ownership	PASS	isolated v0.8.0 install then v0.9.0 upgrade; active 0.9.0; previous 0.8.0; 31 manifest files; both release dirs retained
+lifecycle	rollback/reactivation	PASS	rollback active 0.8.0 then manifest-only exact reactivation to active 0.9.0; preservation maintained
+lifecycle	uninstall	PASS	owned product removed; repeated uninstall reported not installed; user sentinel remained
+lifecycle	protections	PASS	unknown content refused unchanged; direct non-HOME Doctor call returned HOME_ONLY_REFUSE
+science	Stage 6 scientific readback	MATCH	TCGA-only and frozen processing unchanged; canonical raw SHA 663b54927eb66b1422d621a79ec86ed908b321c2527473d0d6393de9bba62e85; GENCODE axis e232d9faba2a4378e45f925fd1f3309cde20972cc1953d30bf0149f1971a6cf1; 60660 x 151
+science	rerun decision	PASS	allowlist-only version/sidecar/lifecycle changes; NO PRODUCTION-LIKE SCIENTIFIC RERUN REQUIRED
+protection	formal installation	MATCH	launcher 930174ab13f12d01d68e35ae769dca7a09d23a9838132f59a5c2dc04dba8fe94; core 13b5eebf271f0450f98bc0f7fa7008160a7df5e2921073a89e0d02ddf9a3edbc; unchanged
+protection	formal TCGA_LAML	MATCH	SUCCESS 5c3d275f360740e1d6e86fc27d7151bdcc4a7c2d705e082edbe7171ca2e1948b; run_manifest 57ea6f9e63ba81e85c78561e07a5cebe7bd1d2429030f7695e3083af001f84e8; artifact inventory 15/15; raw 05b3afac273fae2a4ffe157276460adb314cc3ac421977977c6975ff2a4945cd
+protection	formal Git objects	MATCH	formal main commit and annotated v0.1.0 tag object/peeled commit exact; no tag movement
+refs	v0.9.0 absence contract	EXPECTED GAP	local/live origin dev/v0.9.0 and local/live v0.9.0 tag absent before implementation; no v0.9 tag created

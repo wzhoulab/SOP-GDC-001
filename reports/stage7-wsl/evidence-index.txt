@@ -1,0 +1,57 @@
+SOP-GDC-001 Stage 7 WSL evidence index
+
+instruction-root: /home/yangeforever/SOP_GDC_Development/AGENTS.md
+instruction-root-sha256: 2a7a41ffdba1931e5185438aa64fe1f5c8a196f176cf061724d9a437e752babc
+deeper-instructions: none
+
+entry-branch: dev/v0.8.0
+entry-head: 6341f71992a512e783d883f8da261616bfcfae5c
+entry-tree: 51317652df84859e7b1f921d1f4396c163902f68
+entry-parent: b11f8eee683bf8afb42e84232acb42a129c32c29
+rc-branch: dev/v0.9.0
+rc-source-commit: 69d200ce1426ca0fcc2cad49f314af182a1d5845
+rc-source-tree: ee19e4263e6ec3e11e5356f10d185b9667447fc7
+rc-source-parent: 1b0b8470398affffe082263efae1a63de688ae6e
+
+candidate-path: /home/yangeforever/SOP_GDC_Development/SOP-GDC-001-v0.9.0.tar.gz
+candidate-size: 33173401
+candidate-sha256: aafc0dcc3bef0a753ac78a29b272745ae84c27873c92358395da49c96e5560e3
+candidate-sidecar: SOP-GDC-001-v0.9.0.tar.gz.sha256
+candidate-sidecar-sha256: 924836ad1cfe95f023546942ce8c307760f2b160bad5ca5c1ae75b35e599c534
+manifest-format: 2
+manifest-file-members: 19
+tar-total-members: 29
+internal-checksum-lines: 18
+internal-payload-checksum-entries: 17
+
+wsl-dtt-version: 2.3
+wsl-dtt-sha256: 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96
+macos-dtt-version: 2.3
+macos-dtt-sha256: c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b
+gencode-table-sha256: ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355
+gencode-provenance-sha256: 0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d
+gencode-axis-sha256: e232d9faba2a4378e45f925fd1f3309cde20972cc1953d30bf0149f1971a6cf1
+stage6-canonical-raw-sha256: 663b54927eb66b1422d621a79ec86ed908b321c2527473d0d6393de9bba62e85
+stage6-tcga-laml-shape: 60660 unique gene rows x 151 unique sample columns
+
+results:
+- source focused checks: PASS
+- source suite: PASS (63/63)
+- syntax/compile/shell/diff checks: PASS
+- archive sidecar and strict readback: PASS
+- archive safe namespace and payload inventory: PASS
+- fresh install/no-clobber/status/version/help: PASS
+- bundle and installed Doctor: PASS
+- metadata-only --list: PASS (33 TCGA projects; GDC release 46.0)
+- installed Maintain: NO_REVISION_NEEDED; no newer DTT candidate and no DTT download
+- v0.8.0 isolated install to v0.9.0 upgrade: PASS
+- rollback, retained-release reactivation, and preservation: PASS
+- uninstall and repeated uninstall: PASS
+- unknown-content refusal and HOME-only refusal: PASS
+- scientific rerun: NO PRODUCTION-LIKE SCIENTIFIC RERUN REQUIRED
+- protected objects and formal TCGA_LAML preservation: MATCH
+
+Historical Stage 6 reports/evidence and the v0.8.0 candidate/sidecar were not
+modified. The v0.8.0 sidecar observation is carried forward as a release-facing
+portability correction: v0.9.0 sidecars record only the archive basename.
+Candidate and Git handoff artifacts remain outside the repository.
