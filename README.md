@@ -1,4 +1,4 @@
-# SOP-GDC-001 v0.8.0
+# SOP-GDC-001 v0.9.0
 
 ## Purpose and supported scope
 
@@ -6,8 +6,8 @@ SOP-GDC-001 delivers one exact TCGA GDC project as a controlled RNA-seq
 expression package. It confirms the TCGA project from GDC metadata, selects
 released open harmonized STAR - Counts files, applies the approved DNU,
 Center QC failed and Redaction exclusions, and uses Broad GDAC RNA precedence
-for duplicate sample files. Stage 6 does not change these scientific rules,
-GENCODE v36, canonical/derived output meaning, or PARTIAL/resume semantics.
+for duplicate sample files. Stage 7 preserves these scientific rules,
+GENCODE v36, canonical/derived output meaning, and PARTIAL/resume semantics.
 
 The two supported runtime profiles are:
 
@@ -32,10 +32,10 @@ does not download dependencies or execute the foreign-platform binary:
 python3 scripts/build_bundle.py \
   --dtt-wsl2-x86-64 /absolute/path/to/linux/gdc-client \
   --dtt-macos-arm64 /absolute/path/to/macos/gdc-client \
-  --output /absolute/path/SOP-GDC-001-v0.8.0.tar.gz
+  --output /absolute/path/SOP-GDC-001-v0.9.0.tar.gz
 ```
 
-There is one archive identity only: `SOP-GDC-001-v0.8.0.tar.gz`. The same
+There is one archive identity only: `SOP-GDC-001-v0.9.0.tar.gz`. The same
 bytes are used on WSL2 and macOS. Both installations retain both payloads:
 
 ```text
@@ -46,6 +46,12 @@ dtt/macos-arm64/gdc-client
 The centralized dispatcher selects exactly one payload. Bundle and installed
 validation hash both payloads, but a version probe is executed only for the
 selected platform.
+
+From the archive directory, verify the external checksum sidecar directly:
+
+```bash
+sha256sum --check --strict SOP-GDC-001-v0.9.0.tar.gz.sha256
+```
 
 ## Install and lifecycle
 
@@ -144,7 +150,8 @@ source identity documented in the third-party notice.
 
 ## Boundaries
 
-This local v0.8.0 candidate is not a release, deployment, Current Formal
-designation, or expanded support claim. Mac qualification does not close WSL
-parity. No product command modifies conda, persistent `PATH`, shell profiles,
-Gatekeeper, signatures, or system settings.
+This v0.9.0 candidate is a release candidate only, not a Formal product,
+RELEASED product, deployment, Current Formal designation, or expanded support
+claim. Mac qualification remains a separate handoff step. No product command
+modifies conda, persistent `PATH`, shell profiles, Gatekeeper, signatures, or
+system settings.

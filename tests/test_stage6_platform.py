@@ -72,7 +72,7 @@ class Stage6PlatformTests(unittest.TestCase):
             # distinguishes the two frozen launcher contracts.
             fake_python.write_text(f"#!/bin/sh\ntouch '{sentinel}'\nexit 1\n", encoding="utf-8")
             fake_python.chmod(0o755)
-            candidate_root = root / "SOP-GDC-001-v0.8.0"
+            candidate_root = root / "SOP-GDC-001-v0.9.0"
             candidate_root.mkdir()
             shutil.copy2(ROOT / "SOP-GDC-001", candidate_root / "SOP-GDC-001")
             lifecycle_dir = candidate_root / "lifecycle"
@@ -128,6 +128,22 @@ class Stage6PlatformTests(unittest.TestCase):
             self.assertEqual(manifest["manifest_format_version"], 2)
             self.assertEqual(set(manifest["supported_platforms"]), {"wsl2-x86_64", "macos-arm64"})
             self.assertFalse(any(key in manifest for key in ("architecture", "target_platform", "dtt")))
+
+    def test_builder_sidecar_uses_archive_basename_and_verifies_in_place(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dtt = root / "qualified-gdc-client"
+            dtt.write_text("#!/bin/sh\nprintf '2.3\\n'\n", encoding="utf-8")
+            dtt.chmod(0o755)
+            dtt_hash = hashlib.sha256(dtt.read_bytes()).hexdigest()
+            archive = root / "SOP-GDC-001-v0.9.0.tar.gz"
+            with patch.object(builder, "DTT_SHA256_BY_PLATFORM", {"wsl2-x86_64": dtt_hash, "macos-arm64": dtt_hash}):
+                builder.build_bundle(ROOT, archive, dtt, dtt, host_platform="macos-arm64")
+            sidecar = archive.with_name(f"{archive.name}.sha256")
+            self.assertEqual(sidecar.read_text(encoding="ascii"), f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n")
+            self.assertNotIn(str(archive.parent), sidecar.read_text(encoding="ascii"))
+            result = subprocess.run(["sha256sum", "--check", "--strict", sidecar.name], cwd=archive.parent, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_archive_namespace_rejects_casefold_collision(self):
         with tempfile.TemporaryDirectory() as directory:

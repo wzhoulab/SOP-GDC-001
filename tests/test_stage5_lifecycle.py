@@ -55,7 +55,7 @@ class Stage5LifecycleTests(unittest.TestCase):
         home = root / "upgrade-home"
         entries = []
         for source, target in life.candidate_files(bundle, bundle_manifest):
-            old_target = target.replace("/0.8.0/", f"/{version}/").replace("SOP_GDC_001_v0.8.0.py", f"SOP_GDC_001_v{version}.py")
+            old_target = target.replace(f"/{life.VERSION}/", f"/{version}/").replace(f"SOP_GDC_001_v{life.VERSION}.py", f"SOP_GDC_001_v{version}.py")
             destination = home / old_target
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(bundle / source, destination)
@@ -105,8 +105,8 @@ class Stage5LifecycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             bundle, manifest = self.make_bundle(Path(directory))
             self.assertEqual(manifest["product_id"], "SOP-GDC-001")
-            self.assertEqual(manifest["sop_version"], "0.8.0")
-            self.assertEqual((bundle / "VERSION").read_text(encoding="utf-8"), "0.8.0\n")
+            self.assertEqual(manifest["sop_version"], "0.9.0")
+            self.assertEqual((bundle / "VERSION").read_text(encoding="utf-8"), "0.9.0\n")
             self.assertEqual(set(life.all_regular_files(bundle)), {entry["path"] for entry in manifest["files"]})
             self.assertTrue((bundle / "SHA256SUMS").is_file())
 
@@ -175,7 +175,7 @@ class Stage5LifecycleTests(unittest.TestCase):
             root = Path(directory)
             home, _, _ = self.install_bundle(root)
             manifest = life.validate_installed_manifest(home)
-            owned_relative = next(entry["path"] for entry in manifest["files"] if entry["path"].endswith("SOP_GDC_001_v0.8.0.py"))
+            owned_relative = next(entry["path"] for entry in manifest["files"] if entry["path"].endswith(f"SOP_GDC_001_v{life.VERSION}.py"))
             owned = home / owned_relative
             other = home / life.STABLE_COMMAND
             user_target = home / "user-data.txt"
@@ -243,7 +243,7 @@ class Stage5LifecycleTests(unittest.TestCase):
                 self.assertEqual(life.upgrade(home, bundle, manifest), 0)
             self.assertFalse(target_core.exists())
             installed = json.loads((home / life.INSTALL_MANIFEST).read_text(encoding="utf-8"))
-            self.assertEqual(installed["sop_version"], "0.8.0")
+            self.assertEqual(installed["sop_version"], "0.9.0")
             self.assertTrue((home / life.STABLE_COMMAND).is_file())
 
     def test_exact_v06_upgrade_removes_only_owned_predecessor(self):
@@ -258,7 +258,7 @@ class Stage5LifecycleTests(unittest.TestCase):
             with patch.object(life, "DTT_SHA256_BY_PLATFORM", {key: dtt_hash for key in life.DTT_SHA256_BY_PLATFORM}):
                 self.assertEqual(life.upgrade(home, bundle, manifest), 0)
             installed = life.validate_installed_manifest(home)
-            self.assertEqual(installed["sop_version"], "0.8.0")
+            self.assertEqual(installed["sop_version"], "0.9.0")
             self.assertTrue((home / life.PRODUCT_ROOT / "releases" / "0.6.0").is_dir())
             self.assertEqual(installed["previous_releases"], ["0.6.0"])
             self.assertTrue(sentinel.is_file())
@@ -301,7 +301,7 @@ class Stage5LifecycleTests(unittest.TestCase):
             root = Path(directory)
             bundle, manifest = self.make_bundle(root)
             home, old_manifest = self.synthetic_v05_install(root, bundle, manifest)
-            collision = home / life.PRODUCT_ROOT / "releases" / life.VERSION / "SOP_GDC_001_v0.8.0.py"
+            collision = home / life.PRODUCT_ROOT / "releases" / life.VERSION / f"SOP_GDC_001_v{life.VERSION}.py"
             collision.parent.mkdir(parents=True, exist_ok=True)
             collision.write_bytes(b"user-owned collision\n")
             old_core = home / life.PRODUCT_ROOT / "releases" / "0.5.0" / "SOP_GDC_001_v0.5.0.py"

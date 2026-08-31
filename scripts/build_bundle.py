@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the single reproducible SOP-GDC-001 v0.8.0 candidate archive."""
+"""Build the single reproducible SOP-GDC-001 v0.9.0 candidate archive."""
 
 from __future__ import annotations
 
@@ -25,8 +25,8 @@ import platform_runtime
 
 
 PRODUCT = "SOP-GDC-001"
-VERSION = "0.8.0"
-ARCHIVE_ROOT = "SOP-GDC-001-v0.8.0"
+VERSION = "0.9.0"
+ARCHIVE_ROOT = "SOP-GDC-001-v0.9.0"
 ARCHIVE_NAME = f"{ARCHIVE_ROOT}.tar.gz"
 DTT_SHA256_BY_PLATFORM = {
     key: value["dtt_binary_sha256"] for key, value in platform_runtime.PLATFORM_SPECS.items()
@@ -112,7 +112,7 @@ def output_files(repo: Path, dtts: dict[str, Path]) -> list[tuple[str, Path, int
         ("README.md", repo / "README.md", 0o644),
         ("SOP-GDC-001", repo / "SOP-GDC-001", 0o755),
         ("bin/SOP-GDC-001", repo / "bin" / "SOP-GDC-001", 0o755),
-        ("engine/SOP_GDC_001_v0.8.0.py", repo / "SOP_GDC_001_v0.8.0.py", 0o755),
+        ("engine/SOP_GDC_001_v0.9.0.py", repo / "SOP_GDC_001_v0.9.0.py", 0o755),
         ("engine/platform_runtime.py", repo / "platform_runtime.py", 0o644),
         ("engine/doctor.py", repo / "doctor.py", 0o644),
         ("engine/maintenance.py", repo / "maintenance.py", 0o644),
@@ -248,14 +248,47 @@ def create_archive(tree: Path, archive: Path) -> Path:
         raise
 
 
+def create_checksum_sidecar(archive: Path) -> Path:
+    """Write the external checksum using only the archive basename."""
+    sidecar = archive.with_name(f"{archive.name}.sha256")
+    if sidecar.exists():
+        raise BundleError(f"refusing to replace existing checksum sidecar: {sidecar}")
+    temporary = sidecar.parent / f".{sidecar.name}.tmp-{os.getpid()}"
+    if temporary.exists():
+        raise BundleError(f"temporary checksum sidecar path already exists: {temporary}")
+    try:
+        with temporary.open("x", encoding="ascii", newline="\n") as handle:
+            handle.write(f"{sha256_file(archive)}  {archive.name}\n")
+        os.replace(temporary, sidecar)
+        return sidecar
+    except Exception:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+        raise
+
+
 def build_bundle(repo: Path, archive: Path, wsl: Path, mac: Path, *, host_platform: str | None = None) -> Path:
     archive = archive.resolve()
     if archive.name != ARCHIVE_NAME:
         raise BundleError(f"archive must be named {ARCHIVE_NAME}")
     archive.parent.mkdir(parents=True, exist_ok=True)
+    sidecar = archive.with_name(f"{archive.name}.sha256")
+    if sidecar.exists():
+        raise BundleError(f"refusing to replace existing checksum sidecar: {sidecar}")
     with tempfile.TemporaryDirectory(prefix=".SOP-GDC-001-build-", dir=archive.parent) as directory:
         tree = build_tree(repo, Path(directory) / ARCHIVE_ROOT, wsl, mac, host_platform=host_platform)
-        return create_archive(tree, archive)
+        create_archive(tree, archive)
+    try:
+        create_checksum_sidecar(archive)
+    except Exception:
+        try:
+            archive.unlink()
+        except FileNotFoundError:
+            pass
+        raise
+    return archive
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -271,6 +304,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(f"Built: {archive}")
     print(f"SHA-256: {sha256_file(archive)}")
+    print(f"Checksum sidecar: {archive}.sha256")
     return 0
 
 

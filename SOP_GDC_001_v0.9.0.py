@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SOP-GDC-001 v0.8.0: dual-platform CLI and bundled runtime path.
+"""SOP-GDC-001 v0.9.0: dual-platform CLI and bundled runtime path.
 
 The module intentionally keeps one execution core. GDC API calls are the
 metadata plane; the only expression transfer backend is the dispatcher-selected
@@ -38,7 +38,7 @@ import platform_runtime
 
 
 PRODUCT_NAME = "SOP-GDC-001"
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 API_BASE = "https://api.gdc.cancer.gov"
 USER_AGENT = f"{PRODUCT_NAME}/{VERSION}"
 RELEASE_ROOT = Path(__file__).resolve().parent
@@ -2673,7 +2673,7 @@ def execute_run(project_id: str, input_fn: Callable[[], str] | None = None, clie
     return execute_initial(project_id, dispatch, input_fn, api_client, root, started, run_id)
 
 
-HELP_TEXT = """SOP-GDC-001 0.8.0
+HELP_TEXT = """SOP-GDC-001 0.9.0
 
 Purpose and supported scope:
   Retrieve and organize released TCGA RNA-seq STAR - Counts expression data

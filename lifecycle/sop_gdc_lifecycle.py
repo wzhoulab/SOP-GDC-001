@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manifest-owned lifecycle for the dual-platform v0.8.0 bundle.
+"""Manifest-owned lifecycle for the dual-platform v0.9.0 bundle.
 
 The lifecycle owns only the installed release files listed in its manifest.
 It validates a local bundle before staging it and switches the stable command
@@ -26,10 +26,10 @@ from typing import Any, Iterable, Mapping
 
 
 PRODUCT = "SOP-GDC-001"
-VERSION = "0.8.0"
-ARCHIVE_ROOT = "SOP-GDC-001-v0.8.0"
+VERSION = "0.9.0"
+ARCHIVE_ROOT = "SOP-GDC-001-v0.9.0"
 MIN_PYTHON = (3, 11)
-SUPPORTED_MANIFEST_PREDECESSORS = {"0.5.0", "0.6.0", "0.7.0"}
+SUPPORTED_MANIFEST_PREDECESSORS = {"0.5.0", "0.6.0", "0.7.0", "0.8.0"}
 DTT_SHA256_BY_PLATFORM = {
     "wsl2-x86_64": "1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96",
     "macos-arm64": "c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b",
@@ -367,7 +367,7 @@ def validate_bundle(bundle_root: Path) -> dict[str, Any]:
         raise LifecycleError(str(exc)) from exc
     paths = validate_manifest_entries(bundle_root, manifest)
     required = {
-        "VERSION", "SOP-GDC-001", "bin/SOP-GDC-001", "engine/SOP_GDC_001_v0.8.0.py",
+        "VERSION", "SOP-GDC-001", "bin/SOP-GDC-001", "engine/SOP_GDC_001_v0.9.0.py",
         "engine/platform_runtime.py", "engine/doctor.py", "engine/maintenance.py",
         "engine/dtt/wsl2-x86_64/gdc-client", "engine/dtt/macos-arm64/gdc-client",
         "engine/resources/gencode_v36_gene_table.tsv",
@@ -701,7 +701,7 @@ def validate_active_release(home: Path, manifest: Mapping[str, Any]) -> None:
         raise LifecycleError("active release directory is missing") from exc
     if stat.S_ISLNK(release_stat.st_mode) or not stat.S_ISDIR(release_stat.st_mode):
         raise LifecycleError("active release directory is not a real directory")
-    core = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/SOP_GDC_001_v0.8.0.py")
+    core = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/SOP_GDC_001_v{VERSION}.py")
     table = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/resources/gencode_v36_gene_table.tsv")
     provenance = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/resources/gencode_v36_provenance.json")
     runtime_path = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/platform_runtime.py")
@@ -872,7 +872,7 @@ def upgrade(home: Path, bundle_root: Path, bundle_manifest: Mapping[str, Any]) -
         assert current is not None
         installed_version = current.get("sop_version")
         if installed_version == VERSION:
-            raise LifecycleError("same-version upgrade is refused; v0.8.0 is already active")
+            raise LifecycleError(f"same-version upgrade is refused; {PRODUCT} {VERSION} is already active")
         if installed_version not in SUPPORTED_MANIFEST_PREDECESSORS:
             raise LifecycleError("downgrade or unsupported installed version is refused")
         stage, new_manifest = stage_candidate(home, bundle_root, bundle_manifest)
