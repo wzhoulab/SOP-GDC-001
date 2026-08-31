@@ -878,6 +878,40 @@ def upgrade(home: Path, bundle_root: Path, bundle_manifest: Mapping[str, Any]) -
             raise LifecycleError(f"same-version upgrade is refused; {PRODUCT} {VERSION} is already active")
         if installed_version not in SUPPORTED_MANIFEST_PREDECESSORS:
             raise LifecycleError("downgrade or unsupported installed version is refused")
+        if VERSION in current.get("previous_releases", []):
+            stage, new_manifest = stage_candidate(home, bundle_root, bundle_manifest)
+            try:
+                # Rollback retains the exact candidate release for a safe,
+                # no-copy reactivation. Confirm that retained bytes still
+                # match the supplied candidate before changing only the
+                # manifest-owned active-release state.
+                preflight_owned_entries(home, current["files"], manifest_identity=current)
+                current_entries = {safe_relative(entry["path"]): entry for entry in current["files"]}
+                for entry in new_manifest["files"]:
+                    relative = safe_relative(entry["path"])
+                    if relative == INSTALL_MANIFEST:
+                        continue
+                    retained = current_entries.get(relative)
+                    if retained is None or retained.get("mode") != entry.get("mode") or retained.get("sha256") != entry.get("sha256"):
+                        raise LifecycleError("retained candidate release does not match the supplied bundle")
+                    check_owned_entry(home, retained)
+                    staged = under(stage, relative)
+                    if mode_string(staged) != entry.get("mode") or sha256_file(staged) != entry.get("sha256"):
+                        raise LifecycleError("staged candidate identity is inconsistent")
+                old_bytes = owned_path(home, INSTALL_MANIFEST).read_bytes()
+                updated = dict(current)
+                updated["active_release"] = VERSION
+                updated["previous_releases"] = [installed_version]
+                try:
+                    write_atomic(owned_path(home, INSTALL_MANIFEST), json_bytes(updated))
+                    validate_active_release(home, updated)
+                except Exception:
+                    write_atomic(owned_path(home, INSTALL_MANIFEST), old_bytes)
+                    raise
+            finally:
+                shutil.rmtree(stage, ignore_errors=True)
+            print(f"Reactivated: {PRODUCT} {installed_version} -> {VERSION}")
+            return 0
         stage, new_manifest = stage_candidate(home, bundle_root, bundle_manifest)
         try:
             retain_previous_release(home, current, new_manifest)

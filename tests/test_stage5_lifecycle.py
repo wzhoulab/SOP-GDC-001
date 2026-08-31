@@ -268,16 +268,13 @@ class Stage5LifecycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             bundle, manifest = self.make_bundle(root)
-            home, old_manifest = self.synthetic_v06_install(root, bundle, manifest)
-            old_manifest["sop_version"] = life.VERSION
-            old_manifest["active_release"] = life.VERSION
-            old_manifest["previous_releases"] = ["0.6.0"]
-            (home / life.INSTALL_MANIFEST).write_bytes(life.json_bytes(old_manifest))
+            home, _ = self.synthetic_v06_install(root, bundle, manifest)
             sentinel = home / "user-project" / "result.tsv"
             sentinel.parent.mkdir(parents=True)
             sentinel.write_bytes(b"preserve\n")
             dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
             with patch.object(life, "DTT_SHA256_BY_PLATFORM", {key: dtt_hash for key in life.DTT_SHA256_BY_PLATFORM}):
+                self.assertEqual(life.upgrade(home, bundle, manifest), 0)
                 self.assertEqual(life.rollback(home), 0)
                 rolled_back = life.validate_installed_manifest(home)
                 self.assertEqual(rolled_back["active_release"], "0.6.0")
