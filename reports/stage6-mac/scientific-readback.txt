@@ -1,0 +1,83 @@
+SOP-GDC-001 Stage 6 Mac scientific readback (S6-SCI-01)
+
+Result: PASS for the v0.8.0 Mac candidate's internal scientific invariants.
+The formal v0.1.0 raw-matrix hash is retained only as a protected historical
+reference and is not used as the v0.8.0 expected output hash.
+
+Source and selection facts
+- GDC data release: 46.0
+- Cases: 200
+- Samples observed: 697
+- Selected files: 151
+- Selected source bytes (sum of source-manifest file_size): 639823772
+- Selected file UUIDs: 151 unique; set matches the 151 IDs in the retained
+  metadata preflight (selection_identity_sha256=
+  6b20472011bd0b7bee6ab2bd2ee2391ed36b79d3d199c17aef4c90f1a37fee9d)
+- Selected sample UUIDs: 151 unique
+- Selected sample.submitter_id values: 151 unique
+- Mapping order and matrix column order: C-locale/bytewise ascending
+  sample.submitter_id; sample.submitter_id is the column authority.
+- Mapping rows, source manifest metadata (file name, md5sum, file_size and
+  selection fields), and retained preflight selected-file set agree.
+
+Fingerprint serialization contract
+All list fingerprints below are SHA-256 of UTF-8 bytes consisting of one value
+per line, LF line endings, one terminal LF, with no JSON quoting. Ordered lists
+use the canonical matrix sample order (C-locale/bytewise sample.submitter_id).
+Set fingerprints de-duplicate then sort values C-locale/bytewise before the
+same serialization. The complete-header fingerprint is the exact first line
+of the raw matrix, including its terminal LF. The gene-axis fingerprint uses
+the ordered gdc_gene_id values with LF separators and no terminal LF, matching
+the product gene_axis_sha function. The counts-only fingerprint uses each raw
+matrix row's 151 numeric fields (fields after the five gene fields), joined by
+tabs and terminated by LF, in canonical gene order.
+
+- Selected file UUID ordered-list SHA-256:
+  98149c468bddfd761acd091eb948e7eb9b66b85c00df47abc3d03d0a2a877ec4
+- Selected file UUID set SHA-256:
+  61de026451d8a42c478e54e8f6c1d7f6c7611fa40e480e5a10bcbb7ad3ee17df
+- Sample UUID ordered-list SHA-256:
+  9c395c35ac6b20f2f61144338a7d63ae2e87b4f3385423b6fe0f1f8747ba9f23
+- Sample UUID set SHA-256:
+  39645ce5c2c5ba2cf35568c8d7412d87b49ae1e4729f468b11514c086a5b5f9d
+- sample.submitter_id ordered-list SHA-256:
+  cdbb5deeaaa9ea5339c96ecf06e4af0a3e78fbe513588828aa75759f26544908
+- sample.submitter_id set SHA-256:
+  cdbb5deeaaa9ea5339c96ecf06e4af0a3e78fbe513588828aa75759f26544908
+- Complete raw-matrix column-header SHA-256 (first line including LF):
+  19c4a6b3f5ee364a76951b6d32e62ffff243c80a5359daa57bb53db1b31c7c54
+- GENCODE v36 gene-axis SHA-256:
+  e232d9faba2a4378e45f925fd1f3309cde20972cc1953d30bf0149f1971a6cf1
+- Counts-only numeric payload SHA-256:
+  ae180ffb30de04537864de9cb2abacdb609a04efb3f2fada2496886916039933
+- Canonical raw matrix SHA-256:
+  663b54927eb66b1422d621a79ec86ed908b321c2527473d0d6393de9bba62e85
+- run_manifest.json SHA-256:
+  f6e811c5ea8764aa55ae584b072a2b69d9372f91022fa40a7979f0508a05942b
+- gdc_source_manifest.tsv SHA-256:
+  92f033ffb9eda07bebe21cf52871dc0517a46f8ce1594fb123f73736a0fbf20d
+
+Matrix and artifact checks
+- Canonical raw/display dimensions: 60660 rows x 151 sample columns;
+  serialized TSV field count is 156 (five gene fields plus 151 samples).
+- Gene rows: 60660 unique; raw and display gene axes and headers identical.
+- Raw counts: all 151 values per row are non-negative decimal integers; no NA;
+  observed range 0..2959534.
+- GENCODE v36 axis and annotation table agree; annotation table SHA-256 is
+  ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355.
+- Canonical/display relation: same five gene fields and sample axis; ALL/ALL
+  request correctly has no derived artifacts (run_manifest derived_artifacts=[]).
+- SUCCESS status is COMPLETE and its artifact_inventory_sha256 matches the
+  inventory file. All 16 listed inventory entries match path, size and SHA-256;
+  SUCCESS and artifact_inventory.tsv are control files intentionally outside
+  the inventory list.
+- validation_checks.tsv contains 10 PASS checks, including project, sample
+  authority, ordering, GENCODE axis, canonical pair, DTT backend, cleanup and
+  reserved directories.
+
+Historical reference boundary
+- Formal v0.1.0 protected reference SHA-256:
+  05b3afac273fae2a4ffe157276460adb314cc3ac421977977c6975ff2a4945cd
+- This value is not an expected v0.8.0 output hash. The v0.8.0 observed
+  canonical hash above is eligible for cross-platform acceptance only after
+  the same archive produces byte-identical WSL output.

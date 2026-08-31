@@ -82,10 +82,15 @@ def _baseline(core: Any) -> dict[str, Any]:
         "details": [],
     }
     release_entries: dict[str, Mapping[str, Any]] = {}
+    release_data: Mapping[str, Any] = {}
+    selected_platform = ""
     try:
         release_data = json.loads(manifest.read_text(encoding="utf-8"))
-        if not isinstance(release_data, Mapping) or release_data.get("product_id") != core.PRODUCT_NAME or release_data.get("sop_version") != core.VERSION:
+        if not isinstance(release_data, Mapping) or release_data.get("manifest_format_version") != 2 or release_data.get("product_id") != core.PRODUCT_NAME or release_data.get("sop_version") != core.VERSION:
             raise RuntimeError("active release manifest identity is invalid")
+        core.platform_runtime.validate_manifest_platforms(release_data.get("supported_platforms"))
+        selected_platform = core.platform_runtime.resolve_platform()
+        result["platform_key"] = selected_platform
         entries = release_data.get("files")
         if not isinstance(entries, list):
             raise RuntimeError("active release manifest file inventory is invalid")
@@ -139,14 +144,14 @@ def _baseline(core: Any) -> dict[str, Any]:
     if not core_path.is_file() or core_path != expected_core or not isinstance(core_entry, Mapping) or _hash(core_path) != core_entry.get("sha256"):
         result["core"] = "FAIL"
         result["details"].append("active core identity is unavailable or does not match the release manifest")
-    dtt_path = release / "dtt" / "gdc-client"
     try:
-        if not dtt_path.is_file() or stat.S_ISLNK(dtt_path.lstat().st_mode) or not os.access(dtt_path, os.X_OK):
-            raise RuntimeError("active DTT is not a regular executable")
-        result["dtt_version"] = _run_version(dtt_path)
-        result["dtt_sha256"] = _hash(dtt_path)
-        if result["dtt_sha256"] != core.DTT_SHA256 or not re.search(r"(?:^|\s)2\.3(?:\.0)?(?:\s|$)", result["dtt_version"]):
-            raise RuntimeError("active DTT identity does not match the frozen 2.3 contract")
+        dtt_observations = {}
+        for key, record in release_data["supported_platforms"].items():
+            dtt_path = release.joinpath(*Path(record["dtt_relative_path"]).parts)
+            dtt_observations[key] = core.platform_runtime.validate_dtt(dtt_path, key, execute_version=(key == selected_platform))
+        result["dtt_observations"] = dtt_observations
+        result["dtt_version"] = dtt_observations[selected_platform]["version"]
+        result["dtt_sha256"] = dtt_observations[selected_platform]["sha256"]
     except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
         result["dtt"] = "FAIL"
         result["details"].append(str(exc))
@@ -232,7 +237,9 @@ def validate_dtt_candidate(path: Path, core: Any) -> dict[str, str]:
         digest = _hash(path)
     except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
         return {"status": "REJECTED", "reason": str(exc)}
-    if digest == core.DTT_SHA256 and re.search(r"(?:^|\s)2\.3(?:\.0)?(?:\s|$)", version):
+    selected = core.platform_runtime.resolve_platform()
+    expected_hash = core.platform_runtime.platform_spec(selected)["dtt_binary_sha256"]
+    if digest == expected_hash and re.search(r"(?:^|\s)2\.3(?:\.0)?(?:\s|$)", version):
         return {"status": "CURRENT", "version": version, "sha256": digest, "reason": "candidate matches active DTT"}
     match = re.search(r"(?:^|\s)(\d+)\.(\d+)(?:\.(\d+))?(?:\s|$)", version)
     if match is None:
@@ -316,6 +323,8 @@ def download_and_validate_official_candidate(info: Mapping[str, str], core: Any)
 
 
 def _report_text(core: Any, baseline: Mapping[str, Any], identity: Mapping[str, Any], probe: Mapping[str, Any] | None, dtt_official: Mapping[str, Any], candidate: Mapping[str, Any] | None, conclusion: str, report_path: Path) -> str:
+    selected = baseline.get("platform_key", "unknown")
+    selected_spec = core.platform_runtime.PLATFORM_SPECS.get(selected, {})
     lines = [
         "# SOP-GDC-001 maintenance report",
         "",
@@ -330,8 +339,9 @@ def _report_text(core: Any, baseline: Mapping[str, Any], identity: Mapping[str, 
         f"- Release manifest: {baseline.get('manifest')}",
         f"- Core: {baseline.get('core')}",
         f"- DTT: {baseline.get('dtt')} ({baseline.get('dtt_version', 'not observed')}; {baseline.get('dtt_sha256', 'not observed')})",
-        f"- DTT upstream archive SHA-256: {core.DTT_UPSTREAM_ARCHIVE_SHA256}",
-        f"- DTT upstream URL: {core.DTT_UPSTREAM_URL}",
+        f"- Platform key: {selected}",
+        f"- DTT upstream archive SHA-256: {selected_spec.get('upstream_archive_sha256', 'not observed')}",
+        f"- DTT upstream URL: {selected_spec.get('upstream_url', 'not observed')}",
         f"- GENCODE: {baseline.get('gencode')} (table={core.GENCODE_TABLE_SHA256}; provenance={core.GENCODE_PROVENANCE_SHA256})",
         f"- Platform Python: {baseline.get('python')}",
         f"- Platform Bash: {baseline.get('bash')}",
@@ -364,7 +374,7 @@ def _report_text(core: Any, baseline: Mapping[str, Any], identity: Mapping[str, 
         "",
         "## DTT maintenance",
         "",
-        f"- Active DTT identity remains frozen at version 2.3 and SHA-256 {core.DTT_SHA256}.",
+        f"- Active selected DTT identity remains frozen at version 2.3 and SHA-256 {selected_spec.get('dtt_binary_sha256', 'not observed')}.",
         f"- Candidate result: {candidate.get('status') if candidate else 'NOT_RUN'}" if candidate else "- Candidate result: NOT_RUN",
     ])
     if candidate:

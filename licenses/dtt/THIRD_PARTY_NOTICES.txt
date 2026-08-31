@@ -1,9 +1,25 @@
-SOP-GDC-001 v0.7.0 — embedded GDC Data Transfer Tool 2.3 third-party inventory
+SOP-GDC-001 v0.8.0 — embedded GDC Data Transfer Tool 2.3 third-party notice
 
-This inventory is scoped to the pinned official Ubuntu x64 gdc-client 2.3
-binary embedded in a built release. It is not a general SBOM or vulnerability
-assessment. The DTT Apache-2.0 license and upstream notice are in LICENSE and
-NOTICE.txt.
+The single release contains the pinned official Ubuntu x64 and Apple Silicon
+arm64 gdc-client 2.3 binary assets. Both are distributed by the GDC and are
+associated with the official Apache-2.0 source project:
+
+https://github.com/NCI-GDC/gdc-client
+
+The immutable upstream source identity is tag `2.3`, commit
+`8c9efd5062d157bdd5699cd10fdcc0eff74aa95d`. The upstream NOTICE.txt SHA-256 is
+`e5313539be2f94971f12538427b19debfd3a75a58eadca464827bb7decebea3d`.
+The repository NOTICE.txt preserves its exact text with trailing horizontal
+whitespace normalized for the controlled source tree.
+The retained Apache-2.0 license text is in LICENSE. Neither official binary ZIP
+contains a LICENSE, NOTICE, or third-party-notice member; these repository
+files are separately verified source attribution and are not claimed to come
+from either binary archive.
+
+The dependency inventory below is retained from v0.7 and is scoped only to
+the pinned official Ubuntu x64 binary. It is not asserted to describe the
+Apple Silicon binary, and no unverified Linux dependency list is applied to
+that Mac asset. This file is not a general SBOM or vulnerability assessment.
 
 | Component | Version | License |
 |---|---:|---|
@@ -23,6 +39,6 @@ NOTICE.txt.
 | sortedcontainers | 2.4.0 | Apache-2.0 |
 | urllib3 | 1.25.11 | MIT |
 
-The release manifest records the embedded binary checksum and the upstream
-archive checksums. No dependency download is performed by the builder or
-lifecycle.
+The release manifest records both embedded binary checksums, both upstream
+archive identities, and the Mac nested ZIP identity. No dependency download
+is performed by the builder or lifecycle.

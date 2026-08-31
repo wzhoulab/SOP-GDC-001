@@ -1,0 +1,30 @@
+SOP-GDC-001 Stage 6 Mac evidence index
+
+repository-base: 79eaad283f6fb8b3108119f4c54a1b2e27ad8404
+candidate-archive-sha256: a0dfa2eef03408748b96bb9b51e52fafa933214fb4366f5338be97187a834491
+mac-dtt-sha256: c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b
+linux-dtt-sha256: 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96
+live-tcga-laml-selected-files: 151
+live-tcga-laml-estimated-bytes: 639823772
+live-tcga-laml-selection-identity-sha256: 6b20472011bd0b7bee6ab2bd2ee2391ed36b79d3d199c17aef4c90f1a37fee9d
+selected-file-uuid-ordered-sha256: 98149c468bddfd761acd091eb948e7eb9b66b85c00df47abc3d03d0a2a877ec4
+selected-file-uuid-set-sha256: 61de026451d8a42c478e54e8f6c1d7f6c7611fa40e480e5a10bcbb7ad3ee17df
+sample-uuid-ordered-sha256: 9c395c35ac6b20f2f61144338a7d63ae2e87b4f3385423b6fe0f1f8747ba9f23
+sample-uuid-set-sha256: 39645ce5c2c5ba2cf35568c8d7412d87b49ae1e4729f468b11514c086a5b5f9d
+sample-submitter-ordered-sha256: cdbb5deeaaa9ea5339c96ecf06e4af0a3e78fbe513588828aa75759f26544908
+sample-header-sha256: 19c4a6b3f5ee364a76951b6d32e62ffff243c80a5359daa57bb53db1b31c7c54
+counts-only-payload-sha256: ae180ffb30de04537864de9cb2abacdb609a04efb3f2fada2496886916039933
+gene-axis-sha256: e232d9faba2a4378e45f925fd1f3309cde20972cc1953d30bf0149f1971a6cf1
+observed-raw-matrix-sha256: 663b54927eb66b1422d621a79ec86ed908b321c2527473d0d6393de9bba62e85
+formal-v0.1.0-protected-reference-sha256: 05b3afac273fae2a4ffe157276460adb314cc3ac421977977c6975ff2a4945cd
+run-manifest-sha256: f6e811c5ea8764aa55ae584b072a2b69d9372f91022fa40a7979f0508a05942b
+source-manifest-sha256: 92f033ffb9eda07bebe21cf52871dc0517a46f8ce1594fb123f73736a0fbf20d
+
+scientific-readback: PASS
+artifact-inventory-verification: PASS (16 listed entries exact; control files are excluded by design)
+
+The formal v0.1.0 value is a protected historical integrity anchor, not a
+v0.8.0 expected output hash. The v0.8.0 Mac raw hash is eligible for
+cross-platform acceptance only after WSL byte-exact parity. The qualification
+HOME and raw GDC data are retained outside the repository and are not
+submitted.

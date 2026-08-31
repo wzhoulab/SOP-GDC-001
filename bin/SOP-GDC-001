@@ -1,32 +1,57 @@
 #!/usr/bin/env bash
 set -u
 
-python="/usr/bin/python3"
+case "$(uname -s)" in
+    Linux)
+        if [[ "$(uname -m)" != "x86_64" ]] || ! grep -Eiq 'microsoft-standard|wsl2' /proc/sys/kernel/osrelease 2>/dev/null; then
+            printf 'SOP-GDC-001: supported Linux runtime requires x86_64 with explicit WSL2 evidence\n' >&2
+            exit 1
+        fi
+        python="/usr/bin/python3"
+        ;;
+    Darwin)
+        if [[ "$(uname -m)" != "arm64" ]]; then
+            printf 'SOP-GDC-001: macOS requires a native arm64 process; Rosetta and Intel are unsupported\n' >&2
+            exit 1
+        fi
+        python="$(command -v python3 2>/dev/null || true)"
+        ;;
+    *)
+        printf 'SOP-GDC-001: unsupported operating system\n' >&2
+        exit 1
+        ;;
+esac
 if [[ ! -x "$python" ]]; then
-    printf 'SOP-GDC-001: /usr/bin/python3 >= 3.11 is required\n' >&2
+    printf 'SOP-GDC-001: python3 >= 3.11 is required in the calling PATH\n' >&2
     exit 1
 fi
-if ! "$python" -B -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' >/dev/null 2>&1; then
-    printf 'SOP-GDC-001: /usr/bin/python3 >= 3.11 is required\n' >&2
+if ! "$python" -B -c 'import platform,sys; ok=sys.version_info >= (3,11) and ((sys.platform=="linux" and platform.machine()=="x86_64") or (sys.platform=="darwin" and platform.machine()=="arm64" and tuple(map(int,platform.mac_ver()[0].split(".")[:2])) >= (14,0))); raise SystemExit(0 if ok else 1)' >/dev/null 2>&1; then
+    printf 'SOP-GDC-001: python3 >= 3.11 on the supported native platform is required; first PATH result was %s\n' "$python" >&2
     exit 1
 fi
 
 product_root="${HOME}/.local/share/SOP-GDC-001"
-release_root="$product_root/releases/0.7.0"
-core="$release_root/SOP_GDC_001_v0.7.0.py"
 lifecycle="$product_root/lifecycle/sop_gdc_lifecycle.py"
 
-if [[ "${1-}" == "--uninstall" ]]; then
+if [[ "${1-}" == "--uninstall" || "${1-}" == "--status" || "${1-}" == "--rollback" ]]; then
     if [[ "$#" -ne 1 ]]; then
         printf 'CLI_MISUSE: lifecycle actions are independent top-level modes\n' >&2
         exit 2
     fi
-    exec "$python" -B "$lifecycle" uninstall --product-root ".local/share/SOP-GDC-001"
+    exec "$python" -B "$lifecycle" "${1#--}" --product-root ".local/share/SOP-GDC-001"
 fi
 if [[ "${1-}" == "--install" || "${1-}" == "--upgrade" ]]; then
-    printf 'CLI_MISUSE: extract the v0.7.0 bundle and run ./SOP-GDC-001 %s\n' "$1" >&2
+    printf 'CLI_MISUSE: extract the v0.8.0 bundle and run ./SOP-GDC-001 %s\n' "$1" >&2
     exit 2
 fi
+install_manifest="$product_root/INSTALL_MANIFEST.json"
+active_release="$("$python" -B -c 'import json,re,sys; value=json.load(open(sys.argv[1],encoding="utf-8")).get("active_release",""); re.fullmatch(r"[0-9]+(?:\.[0-9]+)+",value) or sys.exit(1); print(value)' "$install_manifest" 2>/dev/null)"
+if [[ -z "$active_release" ]]; then
+    printf 'SOP-GDC-001: installed active release identity is unavailable\n' >&2
+    exit 1
+fi
+release_root="$product_root/releases/$active_release"
+core="$release_root/SOP_GDC_001_v${active_release}.py"
 if [[ ! -r "$core" ]]; then
     printf 'SOP-GDC-001: installed core is not readable: %s\n' "$core" >&2
     exit 1

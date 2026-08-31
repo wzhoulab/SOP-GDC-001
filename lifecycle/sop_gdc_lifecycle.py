@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manifest-owned install, upgrade, and uninstall for the v0.7.0 bundle.
+"""Manifest-owned lifecycle for the dual-platform v0.8.0 bundle.
 
 The lifecycle owns only the installed release files listed in its manifest.
 It validates a local bundle before staging it and switches the stable command
@@ -9,6 +9,7 @@ only after the staged release has passed its identity checks.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -18,18 +19,21 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
+import unicodedata
 from typing import Any, Iterable, Mapping
 
 
 PRODUCT = "SOP-GDC-001"
-VERSION = "0.7.0"
-ARCHIVE_ROOT = "SOP-GDC-001-v0.7.0"
-TARGET_PLATFORM = "WSL2 Ubuntu 26.04 LTS"
-TARGET_ARCHITECTURE = "x86_64"
+VERSION = "0.8.0"
+ARCHIVE_ROOT = "SOP-GDC-001-v0.8.0"
 MIN_PYTHON = (3, 11)
-SUPPORTED_MANIFEST_PREDECESSORS = {"0.5.0", "0.6.0"}
-DTT_SHA256 = "1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96"
+SUPPORTED_MANIFEST_PREDECESSORS = {"0.5.0", "0.6.0", "0.7.0"}
+DTT_SHA256_BY_PLATFORM = {
+    "wsl2-x86_64": "1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96",
+    "macos-arm64": "c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b",
+}
 GENCODE_TABLE_SHA256 = "ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355"
 GENCODE_PROVENANCE_SHA256 = "0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d"
 STABLE_COMMAND = ".local/bin/SOP-GDC-001"
@@ -52,10 +56,86 @@ def sha256_file(path: Path) -> str:
 def safe_relative(value: Any) -> str:
     if not isinstance(value, str) or not value or "\\" in value:
         raise LifecycleError("manifest contains an unsafe relative path")
+    raw_parts = value.split("/")
+    if value.startswith("/") or value.endswith("/") or any(part in {"", ".", ".."} for part in raw_parts):
+        raise LifecycleError(f"manifest contains an unsafe path: {value!r}")
     parsed = PurePosixPath(value)
     if parsed.is_absolute() or any(part in {"", ".", ".."} for part in parsed.parts):
         raise LifecycleError(f"manifest contains an unsafe path: {value!r}")
     return parsed.as_posix()
+
+
+def validate_archive_members(archive: Path) -> list[tarfile.TarInfo]:
+    """Validate the complete tar namespace before any extraction."""
+    try:
+        bundle = tarfile.open(archive, mode="r:gz")
+    except (OSError, tarfile.TarError) as exc:
+        raise LifecycleError("candidate archive cannot be read") from exc
+    with bundle:
+        members = bundle.getmembers()
+    if not members:
+        raise LifecycleError("candidate archive is empty")
+    normalized: set[str] = set()
+    folded: set[str] = set()
+    for member in members:
+        name = member.name
+        if not name or not name.isascii() or "\\" in name or name.startswith("/"):
+            raise LifecycleError("candidate archive contains a non-ASCII, empty, absolute, or ambiguous path")
+        raw_parts = name.split("/")
+        if name.endswith("/") or any(part in {"", ".", ".."} for part in raw_parts):
+            raise LifecycleError(f"candidate archive contains an unsafe or ambiguous path: {name}")
+        parsed = PurePosixPath(name)
+        if any(part in {"", ".", ".."} for part in parsed.parts) or parsed.parts[0] != ARCHIVE_ROOT:
+            raise LifecycleError(f"candidate archive contains an unsafe or unexpected path: {name}")
+        canonical = unicodedata.normalize("NFC", parsed.as_posix())
+        folded_name = canonical.casefold()
+        if canonical in normalized or folded_name in folded:
+            raise LifecycleError(f"candidate archive contains a duplicate or filesystem-colliding path: {name}")
+        normalized.add(canonical)
+        folded.add(folded_name)
+        if not (member.isdir() or member.isreg()):
+            raise LifecycleError(f"candidate archive contains an unsupported member type: {name}")
+        if member.islnk() or member.issym() or member.isdev() or member.isfifo():
+            raise LifecycleError(f"candidate archive contains a link or special member: {name}")
+    if members[0].name != ARCHIVE_ROOT or not members[0].isdir():
+        raise LifecycleError(f"candidate archive must start with the unique {ARCHIVE_ROOT} directory")
+    return members
+
+
+def extract_archive_transaction(archive: Path, destination_parent: Path) -> Path:
+    members = validate_archive_members(archive)
+    destination_parent = destination_parent.resolve()
+    destination = destination_parent / ARCHIVE_ROOT
+    if lexical_exists(destination):
+        raise LifecycleError(f"refusing to replace existing extraction target: {destination}")
+    transaction = Path(tempfile.mkdtemp(prefix=".SOP-GDC-001-extract-", dir=destination_parent))
+    try:
+        with tarfile.open(archive, mode="r:gz") as bundle:
+            for member in members:
+                relative = PurePosixPath(member.name)
+                target = transaction.joinpath(*relative.parts)
+                if member.isdir():
+                    target.mkdir(mode=0o755, parents=True, exist_ok=False)
+                    continue
+                target.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+                source = bundle.extractfile(member)
+                if source is None:
+                    raise LifecycleError(f"cannot read archive member: {member.name}")
+                with target.open("xb") as handle:
+                    shutil.copyfileobj(source, handle)
+                target.chmod(stat.S_IMODE(member.mode))
+        extracted = transaction / ARCHIVE_ROOT
+        validate_bundle(extracted)
+        os.rename(extracted, destination)
+        return destination
+    except Exception:
+        shutil.rmtree(transaction, ignore_errors=True)
+        raise
+    finally:
+        try:
+            transaction.rmdir()
+        except OSError:
+            pass
 
 
 def under(root: Path, relative: str) -> Path:
@@ -135,11 +215,57 @@ def read_json(path: Path) -> dict[str, Any]:
     return value
 
 
-def check_python() -> None:
-    if sys.version_info[:2] < MIN_PYTHON:
-        raise LifecycleError("/usr/bin/python3 >= 3.11 is required")
-    if platform.machine() != TARGET_ARCHITECTURE:
-        raise LifecycleError(f"target architecture is {TARGET_ARCHITECTURE}; found {platform.machine()}")
+def load_runtime(path: Path) -> Any:
+    if not regular_file(path):
+        raise LifecycleError(f"central platform runtime is unavailable: {path}")
+    spec = importlib.util.spec_from_file_location("_sop_gdc_platform_runtime", path)
+    if spec is None or spec.loader is None:
+        raise LifecycleError("central platform runtime cannot be loaded")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def bundle_runtime(bundle_root: Path) -> Any:
+    return load_runtime(bundle_root / "engine" / "platform_runtime.py")
+
+
+def installed_runtime(home: Path, version: str) -> Any:
+    return load_runtime(owned_path(home, f"{PRODUCT_ROOT}/releases/{version}/platform_runtime.py"))
+
+
+def check_python(runtime: Any) -> str:
+    try:
+        return str(runtime.resolve_platform())
+    except runtime.PlatformError as exc:
+        raise LifecycleError(str(exc)) from exc
+
+
+def validate_platform_records(runtime: Any, value: Any) -> Mapping[str, Mapping[str, Any]]:
+    if not isinstance(value, Mapping) or set(value) != set(DTT_SHA256_BY_PLATFORM):
+        raise LifecycleError("manifest supported_platforms identity is invalid")
+    for key, frozen in runtime.PLATFORM_SPECS.items():
+        record = value.get(key)
+        if not isinstance(record, Mapping):
+            raise LifecycleError(f"manifest platform record is invalid: {key}")
+        for field, expected in frozen.items():
+            wanted = DTT_SHA256_BY_PLATFORM[key] if field == "dtt_binary_sha256" else expected
+            if record.get(field) != wanted:
+                raise LifecycleError(f"manifest platform field mismatch: {key}.{field}")
+    return value
+
+
+def validate_dtt_payload(path: Path, key: str, *, execute_version: bool) -> None:
+    try:
+        mode = path.lstat().st_mode
+    except OSError as exc:
+        raise LifecycleError(f"DTT is unavailable: {path}") from exc
+    if stat.S_ISLNK(mode) or not stat.S_ISREG(mode) or not mode & stat.S_IXUSR:
+        raise LifecycleError(f"DTT is not a regular executable: {path}")
+    if sha256_file(path) != DTT_SHA256_BY_PLATFORM[key]:
+        raise LifecycleError(f"DTT hash does not match {key}")
+    if execute_version and run_version(path) != "2.3":
+        raise LifecycleError(f"DTT version does not match {key}")
 
 
 def run_version(path: Path, *, cwd: Path | None = None) -> str:
@@ -225,19 +351,26 @@ def validate_bundle(bundle_root: Path) -> dict[str, Any]:
     if bundle_root.name != ARCHIVE_ROOT:
         raise LifecycleError(f"candidate root must be {ARCHIVE_ROOT}")
     manifest = read_json(bundle_root / "RELEASE_MANIFEST.json")
-    if manifest.get("manifest_format_version") != 1:
+    if manifest.get("manifest_format_version") != 2:
         raise LifecycleError("unsupported release manifest format")
     if manifest.get("product_id") != PRODUCT or manifest.get("sop_version") != VERSION:
         raise LifecycleError("candidate product or version identity is wrong")
-    if manifest.get("target_platform") != TARGET_PLATFORM or manifest.get("architecture") != TARGET_ARCHITECTURE:
-        raise LifecycleError("candidate target platform is not the qualified WSL target")
     if manifest.get("minimum_python") != "3.11" or manifest.get("archive_root") != ARCHIVE_ROOT:
         raise LifecycleError("candidate runtime identity is wrong")
+    if any(field in manifest for field in ("architecture", "target_platform", "dtt")):
+        raise LifecycleError("candidate retains an ambiguous legacy single-platform declaration")
+    runtime = bundle_runtime(bundle_root)
+    try:
+        validate_platform_records(runtime, manifest.get("supported_platforms"))
+        selected_platform = runtime.resolve_platform()
+    except runtime.PlatformError as exc:
+        raise LifecycleError(str(exc)) from exc
     paths = validate_manifest_entries(bundle_root, manifest)
     required = {
-        "VERSION", "SOP-GDC-001", "bin/SOP-GDC-001", "engine/SOP_GDC_001_v0.7.0.py",
-        "engine/doctor.py", "engine/maintenance.py",
-        "engine/dtt/gdc-client", "engine/resources/gencode_v36_gene_table.tsv",
+        "VERSION", "SOP-GDC-001", "bin/SOP-GDC-001", "engine/SOP_GDC_001_v0.8.0.py",
+        "engine/platform_runtime.py", "engine/doctor.py", "engine/maintenance.py",
+        "engine/dtt/wsl2-x86_64/gdc-client", "engine/dtt/macos-arm64/gdc-client",
+        "engine/resources/gencode_v36_gene_table.tsv",
         "engine/resources/gencode_v36_provenance.json", "lifecycle/sop_gdc_lifecycle.py",
     }
     if not required.issubset(paths):
@@ -245,12 +378,9 @@ def validate_bundle(bundle_root: Path) -> dict[str, Any]:
     validate_internal_checksums(bundle_root, paths)
     if (bundle_root / "VERSION").read_text(encoding="utf-8") != VERSION + "\n":
         raise LifecycleError("candidate VERSION is wrong")
-    dtt = manifest.get("dtt")
-    if not isinstance(dtt, Mapping) or dtt.get("product_identity") != "2.3.0" or dtt.get("version_output") != "2.3":
-        raise LifecycleError("candidate DTT identity is wrong")
-    dtt_path = bundle_root / "engine" / "dtt" / "gdc-client"
-    if dtt.get("binary_sha256") != DTT_SHA256 or sha256_file(dtt_path) != DTT_SHA256 or run_version(dtt_path, cwd=bundle_root) != "2.3":
-        raise LifecycleError("candidate DTT identity or version is wrong")
+    for key, record in manifest["supported_platforms"].items():
+        dtt_path = bundle_root / "engine" / Path(*PurePosixPath(record["dtt_relative_path"]).parts)
+        validate_dtt_payload(dtt_path, key, execute_version=(key == selected_platform))
     resources = manifest.get("gencode")
     if not isinstance(resources, Mapping):
         raise LifecycleError("candidate GENCODE identity is missing")
@@ -263,7 +393,6 @@ def validate_bundle(bundle_root: Path) -> dict[str, Any]:
     for legal in ("licenses/dtt/LICENSE", "licenses/dtt/NOTICE.txt", "licenses/dtt/THIRD_PARTY_NOTICES.txt"):
         if legal not in paths:
             raise LifecycleError(f"required legal payload is missing: {legal}")
-    check_python()
     return manifest
 
 
@@ -302,7 +431,7 @@ def validate_installed_manifest(home: Path, manifest_path: Path | None = None) -
     if not regular_file(manifest_file):
         raise LifecycleError("installed manifest is not a regular file")
     manifest = read_json(manifest_file)
-    if manifest.get("manifest_format_version") != 1 or manifest.get("product_id") != PRODUCT:
+    if manifest.get("manifest_format_version") not in {1, 2} or manifest.get("product_id") != PRODUCT:
         raise LifecycleError("installed manifest identity is invalid")
     files = manifest.get("files")
     if not isinstance(files, list) or not files:
@@ -330,6 +459,10 @@ def validate_installed_manifest(home: Path, manifest_path: Path | None = None) -
         raise LifecycleError("installed path identity is invalid")
     if not isinstance(manifest.get("active_release"), str) or not manifest["active_release"]:
         raise LifecycleError("installed active release identity is missing")
+    if manifest.get("manifest_format_version") == 2:
+        previous = manifest.get("previous_releases")
+        if not isinstance(previous, list) or any(not isinstance(value, str) or not value for value in previous) or len(previous) != len(set(previous)) or manifest["active_release"] in previous:
+            raise LifecycleError("installed previous-release identity is invalid")
     return manifest
 
 
@@ -380,7 +513,9 @@ def candidate_files(bundle_root: Path, manifest: Mapping[str, Any]) -> list[tupl
         if source in {"SOP-GDC-001", "README.md", "VERSION", "lifecycle/legacy_v0.1.0_inventory.json"}:
             continue
         if source == "bin/SOP-GDC-001":
-            target = STABLE_COMMAND
+            mappings.append((source, STABLE_COMMAND))
+            mappings.append((source, f"{PRODUCT_ROOT}/releases/{VERSION}/launcher/SOP-GDC-001"))
+            continue
         elif source == "lifecycle/sop_gdc_lifecycle.py":
             target = f"{PRODUCT_ROOT}/lifecycle/sop_gdc_lifecycle.py"
         elif source.startswith("engine/"):
@@ -400,8 +535,9 @@ def build_candidate_manifest(stage: Path, bundle_root: Path, manifest: Mapping[s
     entries.append({"path": INSTALL_MANIFEST, "sha256": None, "mode": "0644", "role": "install_manifest"})
     entries.sort(key=lambda entry: entry["path"].encode("utf-8"))
     return {
-        "manifest_format_version": 1, "product_id": PRODUCT, "sop_version": VERSION,
+        "manifest_format_version": 2, "product_id": PRODUCT, "sop_version": VERSION,
         "active_release": VERSION, "product_root": PRODUCT_ROOT, "stable_command": STABLE_COMMAND,
+        "previous_releases": [],
         "files": entries,
     }
 
@@ -565,21 +701,29 @@ def validate_active_release(home: Path, manifest: Mapping[str, Any]) -> None:
         raise LifecycleError("active release directory is missing") from exc
     if stat.S_ISLNK(release_stat.st_mode) or not stat.S_ISDIR(release_stat.st_mode):
         raise LifecycleError("active release directory is not a real directory")
-    core = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/SOP_GDC_001_v0.7.0.py")
-    dtt = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/dtt/gdc-client")
+    core = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/SOP_GDC_001_v0.8.0.py")
     table = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/resources/gencode_v36_gene_table.tsv")
     provenance = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/resources/gencode_v36_provenance.json")
-    if not all(regular_file(path) for path in (core, dtt, table, provenance)):
+    runtime_path = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}/platform_runtime.py")
+    if not all(regular_file(path) for path in (core, runtime_path, table, provenance)):
         raise LifecycleError("active release payload is incomplete")
-    if sha256_file(dtt) != DTT_SHA256 or run_version(dtt, cwd=release) != "2.3":
-        raise LifecycleError("installed DTT validation failed")
+    runtime = load_runtime(runtime_path)
+    selected_platform = check_python(runtime)
+    release_manifest = read_json(release / "RELEASE_MANIFEST.json")
+    try:
+        validate_platform_records(runtime, release_manifest.get("supported_platforms"))
+        for key, record in release_manifest["supported_platforms"].items():
+            dtt = release.joinpath(*PurePosixPath(record["dtt_relative_path"]).parts)
+            validate_dtt_payload(dtt, key, execute_version=(key == selected_platform))
+    except runtime.PlatformError as exc:
+        raise LifecycleError(str(exc)) from exc
     if sha256_file(table) != GENCODE_TABLE_SHA256 or sha256_file(provenance) != GENCODE_PROVENANCE_SHA256:
         raise LifecycleError("installed GENCODE validation failed")
     try:
         validation_environment = os.environ.copy()
         validation_environment["HOME"] = str(home.resolve())
         result = subprocess.run(
-            ["/usr/bin/python3", "-B", str(core), "--version"], check=False,
+            [sys.executable, "-B", str(core), "--version"], check=False,
             capture_output=True, text=True, timeout=30, cwd=str(home), env=validation_environment,
         )
     except (OSError, subprocess.SubprocessError) as exc:
@@ -587,7 +731,7 @@ def validate_active_release(home: Path, manifest: Mapping[str, Any]) -> None:
     if result.returncode != 0 or result.stdout.strip() != f"{PRODUCT} {VERSION}":
         raise LifecycleError("installed core version validation failed")
     result = subprocess.run(
-        ["/usr/bin/python3", "-B", str(core), "--help"], check=False,
+        [sys.executable, "-B", str(core), "--help"], check=False,
         capture_output=True, text=True, timeout=30, cwd=str(home), env=validation_environment,
     )
     if result.returncode != 0 or "--doctor" not in result.stdout or "--maintain" not in result.stdout:
@@ -603,17 +747,39 @@ def publish_candidate(home: Path, stage: Path, new_manifest: Mapping[str, Any], 
         preflight_owned_entries(home, legacy_inventory["owned_files"])
     backups = {relative: record_backup(home, relative, backup_dir, str(index)) for index, relative in enumerate(controls)}
     candidate_paths = {safe_relative(entry["path"]) for entry in new_manifest["files"] if isinstance(entry, Mapping)}
+    retained_old_paths = {
+        safe_relative(entry["path"]) for entry in (old_manifest.get("files", []) if old_manifest is not None else [])
+        if isinstance(entry, Mapping) and str(entry.get("path", "")).startswith(f"{PRODUCT_ROOT}/releases/")
+    }
+    for retained_version in new_manifest.get("previous_releases", []):
+        retained_old_paths.add(f"{PRODUCT_ROOT}/releases/{retained_version}/launcher/SOP-GDC-001")
     cleanup_entries: list[Mapping[str, Any]] = list(new_manifest["files"])
     if old_manifest is not None:
         cleanup_entries.extend(old_manifest["files"])
     if legacy_inventory is not None:
         cleanup_entries.extend(legacy_inventory["owned_files"])
     created: list[str] = []
+    release_prefix = f"{PRODUCT_ROOT}/releases/{VERSION}/"
+    staged_release = stage / PRODUCT_ROOT / "releases" / VERSION
+    release_parent = owned_path(home, f"{PRODUCT_ROOT}/releases")
+    release_destination = owned_path(home, f"{PRODUCT_ROOT}/releases/{VERSION}")
+    release_published = False
     controls_changed = False
     try:
+        if lexical_exists(release_destination):
+            raise LifecycleError(f"candidate path collides with existing content: {PRODUCT_ROOT}/releases/{VERSION}")
+        if not staged_release.is_dir() or staged_release.is_symlink():
+            raise LifecycleError("transaction staging release is incomplete")
+        release_parent.mkdir(parents=True, exist_ok=True)
+        os.rename(staged_release, release_destination)
+        release_published = True
         for entry in new_manifest["files"]:
             relative = safe_relative(entry["path"])
             if relative == INSTALL_MANIFEST or relative == STABLE_COMMAND or relative == f"{PRODUCT_ROOT}/lifecycle/sop_gdc_lifecycle.py":
+                continue
+            if relative in retained_old_paths:
+                continue
+            if relative.startswith(release_prefix):
                 continue
             destination = owned_path(home, relative)
             if lexical_exists(destination):
@@ -641,6 +807,8 @@ def publish_candidate(home: Path, stage: Path, new_manifest: Mapping[str, Any], 
                 restore_backup(home, relative, backups[relative])
         for relative in reversed(created):
             unlink_owned_file(home, relative)
+        if release_published:
+            shutil.rmtree(release_destination, ignore_errors=True)
         remove_empty_product_dirs(home, cleanup_entries)
         raise
     finally:
@@ -652,8 +820,7 @@ def fresh_install(home: Path, bundle_root: Path, bundle_manifest: Mapping[str, A
     if state == "MANIFEST":
         if current and current.get("sop_version") == VERSION and current.get("active_release") == VERSION:
             validate_active_release(home, current)
-            print(f"Already installed: {PRODUCT} {VERSION}")
-            return 0
+            raise LifecycleError(f"no-clobber: {PRODUCT} {VERSION} is already installed")
         raise LifecycleError("an existing manifest-owned installation must be upgraded")
     if state == "UNKNOWN":
         if validate_legacy_candidate(home, bundle_root):
@@ -683,17 +850,34 @@ def parse_version(value: Any) -> tuple[int, ...]:
     return tuple(int(part) for part in value.split("."))
 
 
+def retain_previous_release(home: Path, current: Mapping[str, Any], new_manifest: dict[str, Any]) -> None:
+    old_version = str(current.get("active_release", ""))
+    if old_version not in SUPPORTED_MANIFEST_PREDECESSORS:
+        raise LifecycleError("installed predecessor cannot be retained for rollback")
+    prefix = f"{PRODUCT_ROOT}/releases/{old_version}/"
+    retained = [dict(entry) for entry in current.get("files", []) if isinstance(entry, Mapping) and str(entry.get("path", "")).startswith(prefix)]
+    if not retained:
+        raise LifecycleError("installed predecessor has no complete release inventory")
+    paths = {str(entry.get("path")) for entry in new_manifest["files"]}
+    for entry in retained:
+        if entry["path"] not in paths:
+            new_manifest["files"].append(entry)
+    new_manifest["files"].sort(key=lambda entry: entry["path"].encode("utf-8"))
+    new_manifest["previous_releases"] = [old_version]
+
+
 def upgrade(home: Path, bundle_root: Path, bundle_manifest: Mapping[str, Any]) -> int:
     state, current = installed_status(home)
     if state == "MANIFEST":
         assert current is not None
         installed_version = current.get("sop_version")
         if installed_version == VERSION:
-            raise LifecycleError("same-version upgrade is refused; v0.7.0 is already active")
+            raise LifecycleError("same-version upgrade is refused; v0.8.0 is already active")
         if installed_version not in SUPPORTED_MANIFEST_PREDECESSORS:
             raise LifecycleError("downgrade or unsupported installed version is refused")
         stage, new_manifest = stage_candidate(home, bundle_root, bundle_manifest)
         try:
+            retain_previous_release(home, current, new_manifest)
             publish_candidate(home, stage, new_manifest, current)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
@@ -714,6 +898,61 @@ def upgrade(home: Path, bundle_root: Path, bundle_manifest: Mapping[str, Any]) -
     raise LifecycleError("no supported installed release found; run ./SOP-GDC-001 --install")
 
 
+def status(home: Path) -> int:
+    state, manifest = installed_status(home)
+    if state == "NONE":
+        print(f"{PRODUCT} is not installed.")
+        return 0
+    if state != "MANIFEST" or manifest is None:
+        raise LifecycleError("installed state is unknown or damaged")
+    active = str(manifest["active_release"])
+    available = [active] + [str(value) for value in manifest.get("previous_releases", []) if str(value) != active]
+    runtime = installed_runtime(home, VERSION)
+    platform_key = check_python(runtime)
+    if active == VERSION:
+        validate_active_release(home, manifest)
+        health = "HEALTHY"
+    else:
+        release = owned_path(home, f"{PRODUCT_ROOT}/releases/{active}")
+        core = owned_path(home, f"{PRODUCT_ROOT}/releases/{active}/SOP_GDC_001_v{active}.py")
+        if not release.is_dir() or release.is_symlink() or not regular_file(core):
+            raise LifecycleError("active rollback release is incomplete")
+        health = "LEGACY_ACTIVE_PLATFORM_SUPPORT_NOT_ASSERTED"
+    print(f"Product: {PRODUCT}")
+    print(f"Active release: {active}")
+    print(f"Available releases: {', '.join(available)}")
+    print(f"Platform: {platform_key}")
+    print(f"State: {health}")
+    return 0
+
+
+def rollback(home: Path) -> int:
+    state, manifest = installed_status(home)
+    if state != "MANIFEST" or manifest is None:
+        raise LifecycleError("rollback requires a complete manifest-owned installation")
+    previous = manifest.get("previous_releases")
+    if not isinstance(previous, list) or len(previous) != 1 or not isinstance(previous[0], str):
+        raise LifecycleError("rollback requires exactly one verified previous release")
+    target = previous[0]
+    release = owned_path(home, f"{PRODUCT_ROOT}/releases/{target}")
+    core = owned_path(home, f"{PRODUCT_ROOT}/releases/{target}/SOP_GDC_001_v{target}.py")
+    if not release.is_dir() or release.is_symlink() or not regular_file(core):
+        raise LifecycleError("rollback target is incomplete or unsafe")
+    old_bytes = owned_path(home, INSTALL_MANIFEST).read_bytes()
+    old_active = str(manifest["active_release"])
+    updated = dict(manifest)
+    updated["active_release"] = target
+    updated["previous_releases"] = [old_active]
+    try:
+        write_atomic(owned_path(home, INSTALL_MANIFEST), json_bytes(updated))
+        validate_installed_manifest(home)
+    except Exception:
+        write_atomic(owned_path(home, INSTALL_MANIFEST), old_bytes)
+        raise
+    print(f"Rolled back: {PRODUCT} {old_active} -> {target}")
+    return 0
+
+
 def uninstall(home: Path, input_fn: Any = input) -> int:
     state, manifest = installed_status(home)
     if state == "NONE":
@@ -721,7 +960,8 @@ def uninstall(home: Path, input_fn: Any = input) -> int:
         return 0
     if state != "MANIFEST" or manifest is None:
         raise LifecycleError("installed manifest is missing or malformed; nothing was removed")
-    validate_active_release(home, manifest)
+    if manifest.get("active_release") == VERSION:
+        validate_active_release(home, manifest)
     print(f"Uninstall {PRODUCT} {manifest.get('sop_version')} from {home / PRODUCT_ROOT}? [y/N]", end=" ", flush=True)
     try:
         answer = str(input_fn()).strip().lower()
@@ -739,7 +979,6 @@ def uninstall(home: Path, input_fn: Any = input) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     try:
-        check_python()
         if args[:1] in (["install"], ["upgrade"], ["--install"], ["--upgrade"]):
             if len(args) != 3 or args[1] != "--bundle-root":
                 raise LifecycleError("lifecycle invocation is invalid")
@@ -747,13 +986,14 @@ def main(argv: list[str] | None = None) -> int:
             bundle_manifest = validate_bundle(bundle_root)
             home = Path.home().resolve()
             return (fresh_install if args[0] in {"install", "--install"} else upgrade)(home, bundle_root, bundle_manifest)
-        if args[:1] == ["uninstall"]:
+        if args[:1] in (["status"], ["rollback"], ["uninstall"]):
             if len(args) != 3 or args[1] != "--product-root":
                 raise LifecycleError("lifecycle invocation is invalid")
             home = Path.home().resolve()
             if safe_relative(args[2]) != PRODUCT_ROOT:
                 raise LifecycleError("installed product root is invalid")
-            return uninstall(home)
+            action = {"status": status, "rollback": rollback, "uninstall": uninstall}[args[0]]
+            return action(home)
         raise LifecycleError("lifecycle invocation is invalid")
     except LifecycleError as exc:
         print(f"LIFECYCLE_ERROR: {exc}", file=sys.stderr)

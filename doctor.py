@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import stat
+import subprocess
 import sys
 from typing import Any, Mapping
 
@@ -218,7 +220,64 @@ def _report_path(home: Path, version: str, stamp: str) -> Path:
     return candidate
 
 
-def _report_text(detail: Mapping[str, Any], report_path: Path) -> str:
+def _platform_diagnostics(home: Path, core: Any) -> dict[str, Any]:
+    release = Path(core.RELEASE_ROOT)
+    manifest_path = release / "RELEASE_MANIFEST.json"
+    if not manifest_path.is_file():
+        manifest_path = release.parent / "RELEASE_MANIFEST.json"
+    if not manifest_path.is_file():
+        return {"status": "NOT_APPLICABLE_DEVELOPMENT_TREE"}
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    runtime = core.platform_runtime
+    facts = runtime.runtime_facts()
+    key = runtime.resolve_platform(facts)
+    platforms = runtime.validate_manifest_platforms(manifest.get("supported_platforms"))
+    dtts: dict[str, Any] = {}
+    for candidate_key, record in platforms.items():
+        path = release.joinpath(*Path(record["dtt_relative_path"]).parts)
+        dtts[candidate_key] = runtime.validate_dtt(path, candidate_key, execute_version=(candidate_key == key))
+    try:
+        product_version = subprocess.run(["sw_vers", "-productVersion"], check=False, capture_output=True, text=True, timeout=10).stdout.strip()
+        build_version = subprocess.run(["sw_vers", "-buildVersion"], check=False, capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        product_version = build_version = "unavailable"
+    license_root = manifest_path.parent / "licenses" / "dtt"
+    return {
+        "status": "PASS",
+        "platform_key": key,
+        "facts": facts,
+        "macos_product_version": product_version,
+        "macos_build_version": build_version,
+        "manifest_format": manifest.get("manifest_format_version"),
+        "dtts": dtts,
+        "release_mode": "bundle" if manifest_path.parent.name.startswith("SOP-GDC-001-v") else "installed",
+        "release_mode_bits": format(stat.S_IMODE(release.lstat().st_mode), "04o"),
+        "home_mode_bits": format(stat.S_IMODE(home.lstat().st_mode), "04o") if home.exists() else "missing",
+        "license_presence": all((license_root / name).is_file() for name in ("LICENSE", "NOTICE.txt", "THIRD_PARTY_NOTICES.txt")),
+    }
+
+
+def _diagnostic_lines(diagnostics: Mapping[str, Any]) -> list[str]:
+    if diagnostics.get("status") != "PASS":
+        return [f"- Runtime diagnostics: {diagnostics.get('status')}"]
+    facts = diagnostics["facts"]
+    lines = [
+        f"- Platform key: {diagnostics['platform_key']}",
+        f"- macOS ProductVersion / BuildVersion: {diagnostics['macos_product_version']} / {diagnostics['macos_build_version']}",
+        f"- Darwin kernel: {facts.get('kernel_release')}",
+        f"- Hardware/process architecture: {facts.get('machine')}",
+        f"- Rosetta state: {facts.get('proc_translated') if facts.get('proc_translated') is not None else 'native arm64 inferred; sysctl unavailable'}",
+        f"- Python: {facts.get('python_executable')} / {facts.get('python_version')} / {facts.get('machine')}",
+        f"- Release manifest format: {diagnostics['manifest_format']}",
+        f"- Filesystem modes: HOME={diagnostics['home_mode_bits']} release={diagnostics['release_mode_bits']}",
+        f"- License/provenance payload present: {diagnostics['license_presence']}",
+    ]
+    for key, value in diagnostics["dtts"].items():
+        lines.append(f"- DTT {key}: {value['path']} / {value['sha256']} / {value['version']}")
+    return lines
+
+
+def _report_text(detail: Mapping[str, Any], report_path: Path, diagnostics: Mapping[str, Any]) -> str:
     lines = [
         "# SOP-GDC-001 Doctor report",
         "",
@@ -239,6 +298,10 @@ def _report_text(detail: Mapping[str, Any], report_path: Path) -> str:
         f"- Preserved evidence: {', '.join(detail['preserved_evidence']) or 'none recorded'}",
         f"- Resume eligibility: {detail['resume_eligibility']}",
         "",
+        "## Runtime and platform diagnostics",
+        "",
+        *_diagnostic_lines(diagnostics),
+        "",
         "## Recommended action",
         "",
         "Review the preserved machine records and logs. Doctor performed no resume, repair, download, cleanup or result modification.",
@@ -252,6 +315,11 @@ def _report_text(detail: Mapping[str, Any], report_path: Path) -> str:
 
 
 def run(home: Path, core: Any) -> int:
+    try:
+        diagnostics = _platform_diagnostics(home, core)
+    except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
+        print(f"DOCTOR: DIAGNOSIS_INCOMPLETE; runtime diagnosis failed: {exc}", file=sys.stderr)
+        return 1
     records, record_issues = _failure_records(home)
     partial, complete, result_issues = _project_manifests(home)
     issues = record_issues + result_issues
@@ -266,6 +334,8 @@ def run(home: Path, core: Any) -> int:
     if not unresolved:
         print("DOCTOR: PASS")
         print("No incomplete or failed SOP-GDC-001 delivery was found.")
+        for line in _diagnostic_lines(diagnostics):
+            print(line)
         return 0
     if len(unresolved) > 1 and _event_time(unresolved[0]) == _event_time(unresolved[1]):
         print("DOCTOR: DIAGNOSIS_INCOMPLETE; multiple latest deliveries have the same timestamp", file=sys.stderr)
@@ -275,7 +345,7 @@ def run(home: Path, core: Any) -> int:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     report_path = _report_path(home, str(core.VERSION), stamp)
     try:
-        core.publish_text_no_replace(report_path, _report_text(detail, report_path))
+        core.publish_text_no_replace(report_path, _report_text(detail, report_path, diagnostics))
     except OSError as exc:
         print(f"DOCTOR: DIAGNOSIS_INCOMPLETE; report publication failed: {exc}", file=sys.stderr)
         return 1

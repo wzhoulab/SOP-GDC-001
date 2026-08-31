@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -25,6 +26,10 @@ life = load_module("sop_gdc_lifecycle", ROOT / "lifecycle" / "sop_gdc_lifecycle.
 builder = load_module("build_bundle", ROOT / "scripts" / "build_bundle.py")
 
 
+def formal_v01_bytes(name):
+    return subprocess.run(["git", "show", f"v0.1.0:{name}"], cwd=ROOT, check=True, capture_output=True).stdout
+
+
 class Stage5LifecycleTests(unittest.TestCase):
     def make_bundle(self, directory):
         dtt = directory / "qualified-gdc-client"
@@ -32,8 +37,8 @@ class Stage5LifecycleTests(unittest.TestCase):
         dtt.chmod(0o755)
         dtt_hash = hashlib.sha256(dtt.read_bytes()).hexdigest()
         output = directory / life.ARCHIVE_ROOT
-        with patch.object(builder, "DTT_SHA256", dtt_hash), patch.object(life, "DTT_SHA256", dtt_hash):
-            builder.build_bundle(ROOT, output, dtt)
+        with patch.object(builder, "DTT_SHA256_BY_PLATFORM", {"wsl2-x86_64": dtt_hash, "macos-arm64": dtt_hash}), patch.object(life, "DTT_SHA256_BY_PLATFORM", {"wsl2-x86_64": dtt_hash, "macos-arm64": dtt_hash}):
+            builder.build_tree(ROOT, output, dtt, dtt, host_platform="macos-arm64")
             manifest = life.validate_bundle(output)
         return output, manifest
 
@@ -41,7 +46,7 @@ class Stage5LifecycleTests(unittest.TestCase):
         bundle, manifest = self.make_bundle(root)
         home = root / "home"
         dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
-        with patch.object(life, "DTT_SHA256", dtt_hash):
+        with patch.object(life, "DTT_SHA256_BY_PLATFORM", {"wsl2-x86_64": dtt_hash, "macos-arm64": dtt_hash}):
             self.assertEqual(life.fresh_install(home, bundle, manifest), 0)
         return home, bundle, manifest
 
@@ -50,7 +55,7 @@ class Stage5LifecycleTests(unittest.TestCase):
         home = root / "upgrade-home"
         entries = []
         for source, target in life.candidate_files(bundle, bundle_manifest):
-            old_target = target.replace("/0.7.0/", f"/{version}/").replace("SOP_GDC_001_v0.7.0.py", f"SOP_GDC_001_v{version}.py")
+            old_target = target.replace("/0.8.0/", f"/{version}/").replace("SOP_GDC_001_v0.8.0.py", f"SOP_GDC_001_v{version}.py")
             destination = home / old_target
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(bundle / source, destination)
@@ -86,22 +91,22 @@ class Stage5LifecycleTests(unittest.TestCase):
             dtt.write_text("#!/bin/sh\nprintf '2.3\\n'\n", encoding="utf-8")
             dtt.chmod(0o755)
             relative = Path(os.path.relpath(dtt, Path.cwd()))
-            with patch.object(builder, "DTT_SHA256", hashlib.sha256(dtt.read_bytes()).hexdigest()), patch.object(builder, "dtt_version", return_value="2.3"):
+            with patch.object(builder, "DTT_SHA256_BY_PLATFORM", {"wsl2-x86_64": hashlib.sha256(dtt.read_bytes()).hexdigest(), "macos-arm64": hashlib.sha256(dtt.read_bytes()).hexdigest()}), patch.object(builder, "dtt_version", return_value="2.3"):
                 with self.assertRaises(builder.BundleError):
-                    builder.build_bundle(ROOT, root / builder.ARCHIVE_ROOT, relative)
+                    builder.build_tree(ROOT, root / builder.ARCHIVE_ROOT, relative, dtt, host_platform="macos-arm64")
 
     def test_absolute_qualified_dtt_is_accepted(self):
         with tempfile.TemporaryDirectory() as directory:
             bundle, manifest = self.make_bundle(Path(directory))
-            self.assertEqual(manifest["dtt"]["version_output"], "2.3")
-            self.assertTrue((bundle / "engine" / "dtt" / "gdc-client").is_file())
+            self.assertEqual(manifest["supported_platforms"]["macos-arm64"]["dtt_runtime_version"], "2.3")
+            self.assertTrue((bundle / "engine" / "dtt" / "macos-arm64" / "gdc-client").is_file())
 
     def test_builder_manifest_and_bundle_identity(self):
         with tempfile.TemporaryDirectory() as directory:
             bundle, manifest = self.make_bundle(Path(directory))
             self.assertEqual(manifest["product_id"], "SOP-GDC-001")
-            self.assertEqual(manifest["sop_version"], "0.7.0")
-            self.assertEqual((bundle / "VERSION").read_text(encoding="utf-8"), "0.7.0\n")
+            self.assertEqual(manifest["sop_version"], "0.8.0")
+            self.assertEqual((bundle / "VERSION").read_text(encoding="utf-8"), "0.8.0\n")
             self.assertEqual(set(life.all_regular_files(bundle)), {entry["path"] for entry in manifest["files"]})
             self.assertTrue((bundle / "SHA256SUMS").is_file())
 
@@ -109,23 +114,24 @@ class Stage5LifecycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             bundle, _ = self.make_bundle(Path(directory))
             (bundle / "README.md").write_text("tampered\n", encoding="utf-8")
-            with patch.object(life, "DTT_SHA256", hashlib.sha256((Path(directory) / "qualified-gdc-client").read_bytes()).hexdigest()):
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", {key: hashlib.sha256((Path(directory) / "qualified-gdc-client").read_bytes()).hexdigest() for key in life.DTT_SHA256_BY_PLATFORM}):
                 with self.assertRaises(life.LifecycleError):
                     life.validate_bundle(bundle)
             with self.assertRaises(life.LifecycleError):
                 life.safe_relative("../outside")
 
-    def test_install_noop_uninstall_and_unknown_content_protection(self):
+    def test_repeated_install_no_clobber_uninstall_and_unknown_content_protection(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             bundle, manifest = self.make_bundle(root)
             home = root / "home"
-            with patch.object(life, "DTT_SHA256", hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()):
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", {key: hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest() for key in life.DTT_SHA256_BY_PLATFORM}):
                 self.assertEqual(life.fresh_install(home, bundle, manifest), 0)
                 installed = home / life.INSTALL_MANIFEST
                 self.assertTrue(installed.is_file())
                 self.assertEqual(life.installed_status(home)[0], "MANIFEST")
-                self.assertEqual(life.fresh_install(home, bundle, manifest), 0)
+                with self.assertRaises(life.LifecycleError):
+                    life.fresh_install(home, bundle, manifest)
                 marker = home / life.PRODUCT_ROOT / "user-owned.txt"
                 marker.write_text("keep\n", encoding="utf-8")
                 self.assertEqual(life.uninstall(home, lambda: "n"), 0)
@@ -169,7 +175,7 @@ class Stage5LifecycleTests(unittest.TestCase):
             root = Path(directory)
             home, _, _ = self.install_bundle(root)
             manifest = life.validate_installed_manifest(home)
-            owned_relative = next(entry["path"] for entry in manifest["files"] if entry["path"].endswith("SOP_GDC_001_v0.7.0.py"))
+            owned_relative = next(entry["path"] for entry in manifest["files"] if entry["path"].endswith("SOP_GDC_001_v0.8.0.py"))
             owned = home / owned_relative
             other = home / life.STABLE_COMMAND
             user_target = home / "user-data.txt"
@@ -182,7 +188,7 @@ class Stage5LifecycleTests(unittest.TestCase):
                 return "yes"
 
             dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
-            with patch.object(life, "DTT_SHA256", dtt_hash):
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", {key: dtt_hash for key in life.DTT_SHA256_BY_PLATFORM}):
                 with self.assertRaises(life.LifecycleError):
                     life.uninstall(home, replace_before_confirmation)
             self.assertEqual(user_target.read_bytes(), b"keep this data\n")
@@ -202,7 +208,7 @@ class Stage5LifecycleTests(unittest.TestCase):
             unknown_empty = product / "unknown-empty"
             unknown_empty.mkdir()
             dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
-            with patch.object(life, "DTT_SHA256", dtt_hash):
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", {key: dtt_hash for key in life.DTT_SHA256_BY_PLATFORM}):
                 self.assertEqual(life.uninstall(home, lambda: "yes"), 0)
             self.assertTrue(unknown_file.is_file())
             self.assertTrue((unknown_nonempty / "nested.txt").is_file())
@@ -216,7 +222,7 @@ class Stage5LifecycleTests(unittest.TestCase):
             release = product / "releases" / life.VERSION
             self.assertTrue(release.is_dir())
             dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
-            with patch.object(life, "DTT_SHA256", dtt_hash):
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", {key: dtt_hash for key in life.DTT_SHA256_BY_PLATFORM}):
                 self.assertEqual(life.uninstall(home, lambda: "yes"), 0)
             self.assertFalse(release.exists())
             self.assertFalse(product.exists())
@@ -226,20 +232,18 @@ class Stage5LifecycleTests(unittest.TestCase):
             root = Path(directory)
             bundle, manifest = self.make_bundle(root)
             home = root / "home"
-            old_launcher = Path.home() / ".local/bin/SOP-GDC-001"
-            old_core = Path.home() / ".local/share/SOP-GDC-001/SOP_GDC_001_v0.1.0.py"
             target_launcher = home / ".local/bin/SOP-GDC-001"
             target_core = home / ".local/share/SOP-GDC-001/SOP_GDC_001_v0.1.0.py"
             target_launcher.parent.mkdir(parents=True)
             target_core.parent.mkdir(parents=True)
-            shutil.copyfile(old_launcher, target_launcher)
-            target_launcher.chmod(stat.S_IMODE(old_launcher.stat().st_mode))
-            shutil.copyfile(old_core, target_core)
-            with patch.object(life, "DTT_SHA256", hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()):
+            target_launcher.write_bytes(formal_v01_bytes("SOP-GDC-001"))
+            target_launcher.chmod(0o755)
+            target_core.write_bytes(formal_v01_bytes("SOP_GDC_001_v0.1.0.py"))
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", {key: hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest() for key in life.DTT_SHA256_BY_PLATFORM}):
                 self.assertEqual(life.upgrade(home, bundle, manifest), 0)
             self.assertFalse(target_core.exists())
             installed = json.loads((home / life.INSTALL_MANIFEST).read_text(encoding="utf-8"))
-            self.assertEqual(installed["sop_version"], "0.7.0")
+            self.assertEqual(installed["sop_version"], "0.8.0")
             self.assertTrue((home / life.STABLE_COMMAND).is_file())
 
     def test_exact_v06_upgrade_removes_only_owned_predecessor(self):
@@ -251,11 +255,12 @@ class Stage5LifecycleTests(unittest.TestCase):
             sentinel.parent.mkdir(parents=True)
             sentinel.write_bytes(b"preserve\n")
             dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
-            with patch.object(life, "DTT_SHA256", dtt_hash):
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", {key: dtt_hash for key in life.DTT_SHA256_BY_PLATFORM}):
                 self.assertEqual(life.upgrade(home, bundle, manifest), 0)
             installed = life.validate_installed_manifest(home)
-            self.assertEqual(installed["sop_version"], "0.7.0")
-            self.assertFalse((home / life.PRODUCT_ROOT / "releases" / "0.6.0").exists())
+            self.assertEqual(installed["sop_version"], "0.8.0")
+            self.assertTrue((home / life.PRODUCT_ROOT / "releases" / "0.6.0").is_dir())
+            self.assertEqual(installed["previous_releases"], ["0.6.0"])
             self.assertTrue(sentinel.is_file())
             self.assertEqual(sentinel.read_bytes(), b"preserve\n")
 
@@ -268,9 +273,9 @@ class Stage5LifecycleTests(unittest.TestCase):
             target_core = home / ".local/share/SOP-GDC-001/SOP_GDC_001_v0.1.0.py"
             target_launcher.parent.mkdir(parents=True)
             target_core.parent.mkdir(parents=True)
-            shutil.copyfile(Path.home() / ".local/bin/SOP-GDC-001", target_launcher)
-            target_launcher.chmod(stat.S_IMODE((Path.home() / ".local/bin/SOP-GDC-001").stat().st_mode))
-            shutil.copyfile(Path.home() / ".local/share/SOP-GDC-001/SOP_GDC_001_v0.1.0.py", target_core)
+            target_launcher.write_bytes(formal_v01_bytes("SOP-GDC-001"))
+            target_launcher.chmod(0o755)
+            target_core.write_bytes(formal_v01_bytes("SOP_GDC_001_v0.1.0.py"))
             old_launcher_hash = hashlib.sha256(target_launcher.read_bytes()).hexdigest()
             dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
             original_copy_atomic = life.copy_atomic
@@ -283,7 +288,7 @@ class Stage5LifecycleTests(unittest.TestCase):
                     raise life.LifecycleError("injected switch failure for focused test")
                 return original_copy_atomic(source, destination, mode=mode)
 
-            with patch.object(life, "DTT_SHA256", dtt_hash), patch.object(life, "copy_atomic", side_effect=fail_when_switching):
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", {key: dtt_hash for key in life.DTT_SHA256_BY_PLATFORM}), patch.object(life, "copy_atomic", side_effect=fail_when_switching):
                 with self.assertRaises(life.LifecycleError):
                     life.upgrade(home, bundle, manifest)
             self.assertEqual(hashlib.sha256(target_launcher.read_bytes()).hexdigest(), old_launcher_hash)
@@ -296,13 +301,13 @@ class Stage5LifecycleTests(unittest.TestCase):
             root = Path(directory)
             bundle, manifest = self.make_bundle(root)
             home, old_manifest = self.synthetic_v05_install(root, bundle, manifest)
-            collision = home / life.PRODUCT_ROOT / "releases" / life.VERSION / "SOP_GDC_001_v0.7.0.py"
+            collision = home / life.PRODUCT_ROOT / "releases" / life.VERSION / "SOP_GDC_001_v0.8.0.py"
             collision.parent.mkdir(parents=True, exist_ok=True)
             collision.write_bytes(b"user-owned collision\n")
             old_core = home / life.PRODUCT_ROOT / "releases" / "0.5.0" / "SOP_GDC_001_v0.5.0.py"
             old_core_hash = hashlib.sha256(old_core.read_bytes()).hexdigest()
             dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
-            with patch.object(life, "DTT_SHA256", dtt_hash):
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", {key: dtt_hash for key in life.DTT_SHA256_BY_PLATFORM}):
                 with self.assertRaises(life.LifecycleError):
                     life.upgrade(home, bundle, manifest)
             self.assertEqual(life.validate_installed_manifest(home), old_manifest)
@@ -322,7 +327,7 @@ class Stage5LifecycleTests(unittest.TestCase):
                 raise life.LifecycleError("injected post-switch validation failure for focused test")
 
             dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
-            with patch.object(life, "DTT_SHA256", dtt_hash), patch.object(life, "validate_active_release", side_effect=fail_after_switch):
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", {key: dtt_hash for key in life.DTT_SHA256_BY_PLATFORM}), patch.object(life, "validate_active_release", side_effect=fail_after_switch):
                 with self.assertRaises(life.LifecycleError):
                     life.upgrade(home, bundle, manifest)
             self.assertEqual(life.validate_installed_manifest(home), old_manifest)
@@ -341,7 +346,7 @@ class Stage5LifecycleTests(unittest.TestCase):
             old_core = home / life.PRODUCT_ROOT / "releases" / "0.5.0" / "SOP_GDC_001_v0.5.0.py"
             old_core_hash = hashlib.sha256(old_core.read_bytes()).hexdigest()
             dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
-            with patch.object(life, "DTT_SHA256", dtt_hash):
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", {key: dtt_hash for key in life.DTT_SHA256_BY_PLATFORM}):
                 with self.assertRaises(life.LifecycleError):
                     life.upgrade(home, bundle, manifest)
             self.assertEqual(life.validate_installed_manifest(home), old_manifest)

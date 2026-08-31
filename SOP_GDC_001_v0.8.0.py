@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""SOP-GDC-001 v0.7.0: WSL CLI interaction and bundled runtime path.
+"""SOP-GDC-001 v0.8.0: dual-platform CLI and bundled runtime path.
 
 The module intentionally keeps one execution core. GDC API calls are the
-metadata plane; the only expression transfer backend is the release-owned
-GDC Data Transfer Tool 2.3.0 in a validated bundle.
+metadata plane; the only expression transfer backend is the dispatcher-selected
+release-owned GDC Data Transfer Tool 2.3 in a validated bundle.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from pathlib import Path, PurePosixPath
 import platform
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -33,19 +34,22 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+import platform_runtime
+
 
 PRODUCT_NAME = "SOP-GDC-001"
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 API_BASE = "https://api.gdc.cancer.gov"
-USER_AGENT = f"{PRODUCT_NAME}/{VERSION} (WSL)"
+USER_AGENT = f"{PRODUCT_NAME}/{VERSION}"
 RELEASE_ROOT = Path(__file__).resolve().parent
 GENCODE_RESOURCE = RELEASE_ROOT / "resources" / "gencode_v36_gene_table.tsv"
 GENCODE_PROVENANCE = RELEASE_ROOT / "resources" / "gencode_v36_provenance.json"
-DTT_ENV = "SOP_GDC_DTT_PATH"
 TRANSFER_VERSION = "2.3.0"
-DTT_SHA256 = "1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96"
-DTT_UPSTREAM_ARCHIVE_SHA256 = "5805635e5551962280589f5a59d047bde93b380c653de2b9b62460e7336c8189"
-DTT_UPSTREAM_URL = "https://gdc.cancer.gov/system/files/public/file/gdc-client_2.3_Ubuntu_x64-py3.8-ubuntu-20.04.zip"
+DTT_SHA256_BY_PLATFORM = {
+    key: value["dtt_binary_sha256"] for key, value in platform_runtime.PLATFORM_SPECS.items()
+}
+DTT_TEST_PATH: Path | None = None
+DTT_TEST_SHA256: str | None = None
 GENCODE_TABLE_SHA256 = "ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355"
 GENCODE_PROVENANCE_SHA256 = "0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d"
 TRANSFER_CONNECTIONS = 4
@@ -855,31 +859,36 @@ def locate_download(path: Path, file_id: str, expected: Mapping[str, str]) -> Pa
 
 
 def resolve_dtt() -> tuple[Path, str, str]:
-    bundled = RELEASE_ROOT / "dtt" / "gdc-client"
+    try:
+        platform_key = platform_runtime.resolve_platform()
+    except platform_runtime.PlatformError as exc:
+        raise ReviewError(str(exc), error_code="unsupported_platform") from exc
+    relative = platform_runtime.platform_spec(platform_key)["dtt_relative_path"]
+    bundled = RELEASE_ROOT.joinpath(*PurePosixPath(relative).parts)
     release_manifest = RELEASE_ROOT / "RELEASE_MANIFEST.json"
     if not release_manifest.is_file():
         release_manifest = RELEASE_ROOT.parent / "RELEASE_MANIFEST.json"
     if release_manifest.is_file():
-        if not bundled.is_file():
-            raise ReviewError("bundled DTT 2.3.0 is missing from the active release", error_code="dtt_missing")
-        path = bundled.resolve()
+        path = bundled
     else:
-        raw = os.environ.get(DTT_ENV, "")
-        if not raw or not Path(raw).is_absolute():
-            raise ReviewError(f"{DTT_ENV} must name an absolute DTT 2.3.0 path", error_code="dtt_missing")
-        path = Path(raw).resolve()
-    if not path.is_file() or not os.access(path, os.X_OK):
-        raise ReviewError(f"qualified DTT path is not executable: {path}", error_code="dtt_missing")
-    if sha256_file(path) != DTT_SHA256:
-        raise ReviewError("qualified DTT binary does not match the frozen 2.3.0 identity", error_code="dtt_identity")
-    try:
+        if DTT_TEST_PATH is None or DTT_TEST_SHA256 is None:
+            raise ReviewError("release-owned DTT is unavailable outside an installed or extracted bundle", error_code="dtt_missing")
+        path = Path(DTT_TEST_PATH)
+        try:
+            mode = path.lstat().st_mode
+        except OSError as exc:
+            raise ReviewError("test DTT is unavailable", error_code="dtt_missing") from exc
+        if stat.S_ISLNK(mode) or not stat.S_ISREG(mode) or not mode & stat.S_IXUSR or sha256_file(path) != DTT_TEST_SHA256:
+            raise ReviewError("test DTT identity is invalid", error_code="dtt_identity")
         result = subprocess.run([str(path), "--version"], check=False, capture_output=True, text=True, timeout=30)
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise ReviewError(f"cannot query DTT version: {exc}", error_code="dtt_version") from exc
-    version_text = (result.stdout + " " + result.stderr).strip()
-    if result.returncode != 0 or not re.search(r"(?:^|\s)2\.3(?:\.0)?(?:\s|$)", version_text):
-        raise ReviewError(f"DTT version is not 2.3.0: {version_text}", error_code="dtt_version")
-    return path, TRANSFER_VERSION, platform.machine()
+        if result.returncode != 0 or (result.stdout + " " + result.stderr).strip() != "2.3":
+            raise ReviewError("test DTT version is invalid", error_code="dtt_version")
+        return path, TRANSFER_VERSION, platform_key
+    try:
+        platform_runtime.validate_dtt(path, platform_key, execute_version=True)
+    except platform_runtime.PlatformError as exc:
+        raise ReviewError(str(exc), error_code="dtt_identity") from exc
+    return path, TRANSFER_VERSION, platform_key
 
 
 def write_chunk_manifest(path: Path, selected: Mapping[str, Mapping[str, str]], ids: Sequence[str]) -> None:
@@ -1587,7 +1596,7 @@ def delivered_sample_set_hash(rows: Sequence[Mapping[str, str]]) -> str:
     return stable_sha256(sorted({row["sample_id"] for row in rows if row.get("sample_id")}, key=ascii_sort_key))
 
 
-def fingerprint_payload(metadata: MetadataRun, scope: str, gene_type: str, dtt_version: str, dtt_arch: str) -> dict[str, Any]:
+def fingerprint_payload(metadata: MetadataRun, scope: str, gene_type: str, dtt_version: str, technical_platform_key: str = "") -> dict[str, Any]:
     stable_metadata = {
         "project_id": metadata.project_id,
         "project": metadata.project,
@@ -1602,7 +1611,7 @@ def fingerprint_payload(metadata: MetadataRun, scope: str, gene_type: str, dtt_v
         "gdc_status": metadata.state,
         "selected_source_manifest_hash": hashlib.sha256(metadata.manifest_text.encode()).hexdigest(),
         "selected_sample_file_mapping_hash": hashlib.sha256(json.dumps(metadata.mapping_rows, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
-        "sample_scope": scope, "gene_type": gene_type, "dtt_version": dtt_version, "dtt_architecture": dtt_arch,
+        "sample_scope": scope, "gene_type": gene_type, "dtt_version": dtt_version,
         "gencode_table_sha256": sha256_file(GENCODE_RESOURCE), "gene_axis_sha256": gene_axis_sha(load_gene_table()),
         "metadata_snapshot_hash": hashlib.sha256(json.dumps(stable_metadata, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
     }
@@ -1612,8 +1621,8 @@ def fingerprint_from_payload(payload: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def fingerprint(metadata: MetadataRun, scope: str, gene_type: str, dtt_version: str, dtt_arch: str) -> str:
-    return fingerprint_from_payload(fingerprint_payload(metadata, scope, gene_type, dtt_version, dtt_arch))
+def fingerprint(metadata: MetadataRun, scope: str, gene_type: str, dtt_version: str, technical_platform_key: str = "") -> str:
+    return fingerprint_from_payload(fingerprint_payload(metadata, scope, gene_type, dtt_version))
 
 
 def request_fingerprint(project_id: str, scope: str = "", gene_type: str = "") -> str:
@@ -1838,11 +1847,11 @@ def metadata_from_resume_payload(payload: Mapping[str, Any]) -> MetadataRun:
         raise ReviewError("unfinished staging metadata is incomplete", error_code="staging_identity") from exc
 
 
-def write_resume_plan(staging: Path, metadata: MetadataRun, scope: str, gene_type: str, fingerprint_value: str, fingerprint_value_payload: Mapping[str, Any], dtt_version: str, dtt_arch: str) -> None:
+def write_resume_plan(staging: Path, metadata: MetadataRun, scope: str, gene_type: str, fingerprint_value: str, fingerprint_value_payload: Mapping[str, Any], dtt_version: str, technical_platform_key: str) -> None:
     json_dump(staging / "resume_fingerprint.json", {"fingerprint": fingerprint_value, "created_at_utc": utc_now(), "project_id": metadata.project_id, "status": "STAGING"})
     json_dump(staging / "resume_plan.json", {
         "mode": "initial", "project_id": metadata.project_id, "fingerprint": fingerprint_value, "fingerprint_payload": dict(fingerprint_value_payload),
-        "sample_scope": scope, "gene_type": gene_type, "dtt_version": dtt_version, "dtt_architecture": dtt_arch,
+        "sample_scope": scope, "gene_type": gene_type, "dtt_version": dtt_version, "technical_platform_key": technical_platform_key,
         "planning_release": metadata.state["data_release_version"], "metadata": metadata_resume_payload(metadata),
     })
 
@@ -1859,15 +1868,16 @@ def load_resume_staging(staging: Path, project_id: str) -> dict[str, Any]:
     if metadata.project_id != project_id:
         raise ReviewError("unfinished staging metadata belongs to another project", error_code="staging_identity")
     scope, gene_type = text(plan.get("sample_scope")), text(plan.get("gene_type"))
-    dtt_version, dtt_arch = text(plan.get("dtt_version")), text(plan.get("dtt_architecture"))
-    if scope not in SCOPE_NAMES or (gene_type != "ALL" and gene_type not in EXPECTED_GENE_TYPES) or not dtt_version or not dtt_arch:
+    dtt_version = text(plan.get("dtt_version"))
+    technical_platform_key = text(plan.get("technical_platform_key"))
+    if scope not in SCOPE_NAMES or (gene_type != "ALL" and gene_type not in EXPECTED_GENE_TYPES) or not dtt_version or technical_platform_key not in platform_runtime.PLATFORM_SPECS:
         raise ReviewError("unfinished staging scope or transfer identity is incomplete", error_code="staging_identity")
     stored_payload = plan.get("fingerprint_payload")
     if not isinstance(stored_payload, Mapping) or fingerprint_from_payload(stored_payload) != plan.get("fingerprint"):
         raise ReviewError("unfinished staging fingerprint record is invalid", error_code="staging_identity")
-    if fingerprint(metadata, scope, gene_type, dtt_version, dtt_arch) != plan.get("fingerprint"):
+    if fingerprint(metadata, scope, gene_type, dtt_version) != plan.get("fingerprint"):
         raise ReviewError("unfinished staging fingerprint does not match its stored metadata", error_code="staging_identity")
-    return {"staging": staging, "plan": plan, "metadata": metadata, "scope": scope, "gene_type": gene_type, "fingerprint": text(plan["fingerprint"]), "dtt_version": dtt_version, "dtt_architecture": dtt_arch}
+    return {"staging": staging, "plan": plan, "metadata": metadata, "scope": scope, "gene_type": gene_type, "fingerprint": text(plan["fingerprint"]), "dtt_version": dtt_version, "technical_platform_key": technical_platform_key}
 
 
 def repair_state_for(staging: Path, accepted: Mapping[str, Any], project_id: str) -> dict[str, Any]:
@@ -1933,11 +1943,18 @@ def classify_local_state(parent: Path, project_id: str) -> LocalDispatch:
 def rename_noreplace(source: Path, target: Path) -> None:
     libc = ctypes.CDLL(None, use_errno=True)
     function = getattr(libc, "renameat2", None)
-    if function is None:
-        raise TechnicalError("atomic no-clobber publication unavailable", error_code="atomic_publish")
-    function.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
-    function.restype = ctypes.c_int
-    if function(-100, os.fsencode(str(source)), -100, os.fsencode(str(target)), 1) != 0:
+    if function is not None:
+        function.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        function.restype = ctypes.c_int
+        result = function(-100, os.fsencode(str(source)), -100, os.fsencode(str(target)), 1)
+    else:
+        function = getattr(libc, "renamex_np", None)
+        if function is None:
+            raise TechnicalError("atomic no-clobber publication unavailable", error_code="atomic_publish")
+        function.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+        function.restype = ctypes.c_int
+        result = function(os.fsencode(str(source)), os.fsencode(str(target)), 0x00000004)
+    if result != 0:
         error = ctypes.get_errno()
         if error == errno.EEXIST:
             raise ReviewError(f"output appeared before publication: {target}", error_code="existing_output")
@@ -2349,7 +2366,7 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
             if resume is None:
                 raise ReviewError("unfinished staging is missing", error_code="staging_identity")
             metadata, scope, gene_type = resume["metadata"], resume["scope"], resume["gene_type"]
-            fingerprint_value, dtt_version, dtt_arch = resume["fingerprint"], resume["dtt_version"], resume["dtt_architecture"]
+            fingerprint_value, dtt_version, dtt_arch = resume["fingerprint"], resume["dtt_version"], resume["technical_platform_key"]
             failure_context.update({
                 "request_scope": scope,
                 "request_gene_type": gene_type,
@@ -2656,13 +2673,13 @@ def execute_run(project_id: str, input_fn: Callable[[], str] | None = None, clie
     return execute_initial(project_id, dispatch, input_fn, api_client, root, started, run_id)
 
 
-HELP_TEXT = """SOP-GDC-001 0.7.0
+HELP_TEXT = """SOP-GDC-001 0.8.0
 
 Purpose and supported scope:
   Retrieve and organize released TCGA RNA-seq STAR - Counts expression data
-  for one exact GDC project. This WSL x86_64 product does not perform
+  for one exact GDC project. This WSL2 x86_64 / native macOS arm64 product does not perform
   normalization, batch correction, downstream statistics or analysis.
-  The WSL '~' is the WSL HOME directory, not a Windows path.
+  '~' is the current supported platform user's HOME directory.
 
 Usage and command roles:
   SOP-GDC-001 <PROJECT_ID>
@@ -2671,6 +2688,8 @@ Usage and command roles:
   SOP-GDC-001 --list
   SOP-GDC-001 --doctor
   SOP-GDC-001 --maintain
+  SOP-GDC-001 --status
+  SOP-GDC-001 --rollback
   SOP-GDC-001 --uninstall
 
 Home-only management commands:
@@ -2700,6 +2719,8 @@ Default result location:
 Lifecycle:
   ./SOP-GDC-001 --install    Install this extracted bundle.
   ./SOP-GDC-001 --upgrade    Upgrade from this extracted bundle.
+  SOP-GDC-001 --status       Read the installed active/available release state.
+  SOP-GDC-001 --rollback     Switch to the one verified previous release.
   SOP-GDC-001 --uninstall    Remove only the verified active installation.
   Install and upgrade are bundle-root commands. Management commands use the
   installed launcher from HOME. User project data and reports are preserved.
@@ -2718,9 +2739,10 @@ Examples:
   SOP-GDC-001 TCGA-BRCA
 
 Boundaries:
-  The only qualified platform in this stage is WSL2 Ubuntu x86_64.
-  Mac, release publication, automatic product updates and deployment are not
-  provided by this development product.
+  Supported runtimes are WSL2 x86_64 and native macOS arm64 (macOS >=14).
+  On macOS, the first python3 in the calling PATH must be native arm64 and
+  Python >=3.11. The SOP does not install or select a Python distribution,
+  modify PATH, activate conda, use Rosetta, publish releases or deploy.
 """
 
 

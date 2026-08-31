@@ -1,0 +1,14 @@
+area	check	status	observation
+runtime	default PATH Python 3.9.6 negative case	PASS	fail-fast with no network or file side effects
+runtime	qualification PATH native Python 3.12.4	PASS	Darwin arm64 launcher execution
+dispatcher	exact supported platform map	PASS	macos-arm64 selected; foreign Linux payload not executed
+bundle	archive identity and reproducibility	PASS	a0dfa2eef03408748b96bb9b51e52fafa933214fb4366f5338be97187a834491
+bundle	manifest/checksums/member safety	PASS	format 2; 29 ASCII members; safe extraction
+dtt	Mac official binary identity	PASS	arm64; 2.3; SHA c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b
+dtt	Gatekeeper observation	EXPECTED METADATA GAP	spctl inconclusive internal Code Signing subsystem error; no bypass
+lifecycle	isolated install/upgrade/rollback/uninstall matrix	PASS	no-clobber, failure injection and preservation cases passed
+doctor	bundle and installed diagnostics	PASS	selected/foreign DTT facts and manifest format reported
+metadata	TCGA-LAML public metadata preflight	PASS	151 selected files; 639823772 estimated bytes; stable release 46.0
+production	TCGA-LAML native qualification run	PASS	corrected S6-SCI-01 readback: identity, axis, counts and validation agree; raw SHA 663b54927eb66b1422d621a79ec86ed908b321c2527473d0d6393de9bba62e85
+maintain	resume/repeated/no-clobber/Maintain revalidation	PASS	COMPLETE_REFUSE on repeated invocation; Maintain NO_REVISION_NEEDED; existing PARTIAL/resume/supersede evidence and artifact inventory revalidated
+parity	WSL archive/behavior/scientific parity	PENDING WSL PARITY	Mac-only qualification cannot close Stage 6
