@@ -1,0 +1,49 @@
+SOP-GDC-001 Stage 6 test/handoff correction (S6-TESTPORT-01)
+
+Scope: tests and source/test handoff only. Accepted product implementation and
+the approved candidate archive are unchanged.
+
+Root causes observed by the WSL source-test gate
+- tests/test_sop_gdc_001.py asserted macos-arm64 for a DTT probe even when the
+  real dispatcher facts selected wsl2-x86_64.
+- tests/test_stage6_platform.py relied on the Mac host's /usr/bin/python3
+  3.9.6 negative case. On WSL, a compatible Python passed the probe and the
+  test proceeded into a source-tree manifest path that is not present there.
+- The previous Git bundle advertised only refs/heads/dev/v0.8.0, so the two
+  exact v0.1.0 upgrade tests could not resolve the annotated tag.
+
+Test-only corrections
+- The DTT current-host integration test now derives its expected platform
+  from independently read runtime facts. Explicit Darwin/arm64 and
+  Linux/x86_64/WSL2 mappings remain injected-facts unit assertions.
+- The launcher negative test now creates a fresh test-local fake python3 as
+  the first PATH entry. The double deterministically fails the compatibility
+  probe, and the test asserts non-zero exit, the Python requirement, no
+  RELEASE_MANIFEST access, and no HOME side effects. No product test hook or
+  persistent environment change was added.
+- A new Git bundle advertises both refs/heads/dev/v0.8.0 and refs/tags/v0.1.0,
+  including their complete history and objects.
+
+Mac verification
+- Qualification PATH full suite: 61 tests, all PASS.
+- /bin/bash syntax checks: PASS.
+- git diff --check: PASS.
+- The isolated clone of the new bundle checked out dev/v0.8.0 and ran the
+  full 61-test suite successfully.
+- The annotated v0.1.0 tag object and peeled commit read back exactly as
+  3fd77f2c8c3c703423dfa38501f1f92430c747dc and
+  a0858da81ac42178026fce2f8b1df36cea8fe223.
+
+Candidate immutability
+- Candidate archive remains SOP-GDC-001-v0.8.0.tar.gz, size 33172971 bytes,
+  SHA-256 a0dfa2eef03408748b96bb9b51e52fafa933214fb4366f5338be97187a834491.
+- No builder invocation occurred. No candidate member, manifest, checksum or
+  qualification output was rebuilt or modified.
+- The tracked diff from checkpoint 8ae706413cd1ac2e6ae7f35061d4e9c7c2d4a52f
+  contains only the two test files and this test/evidence record plus its
+  checksum/index updates; product implementation paths are unchanged.
+
+Handoff boundary
+- This correction establishes Mac test portability and source handoff
+  readiness. WSL must retry the source-test gate using the new bundle and
+  independently verify the unchanged candidate archive.

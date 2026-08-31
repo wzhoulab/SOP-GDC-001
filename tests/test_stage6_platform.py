@@ -56,15 +56,26 @@ class Stage6PlatformTests(unittest.TestCase):
             with self.assertRaises(runtime.PlatformError):
                 runtime.resolve_platform(facts)
 
-    def test_default_path_launcher_fails_before_side_effects(self):
+    def test_launcher_negative_case_uses_controlled_incompatible_python(self):
         with tempfile.TemporaryDirectory() as directory:
-            home = Path(directory)
+            root = Path(directory)
+            fake_bin = root / "fake-bin"
+            fake_bin.mkdir()
+            fake_python = fake_bin / "python3"
+            # The launcher invokes the first PATH python3 with `-B -c` for
+            # its compatibility probe.  A command-local double makes the
+            # incompatible-runtime case deterministic on both Mac and WSL.
+            fake_python.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            fake_python.chmod(0o755)
+            home = root / "home"
+            home.mkdir()
             before = list(home.rglob("*"))
             environment = os.environ.copy()
-            environment.update({"HOME": str(home), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"})
+            environment.update({"HOME": str(home), "PATH": f"{fake_bin}:/usr/bin:/bin:/usr/sbin:/sbin"})
             result = subprocess.run([str(ROOT / "SOP-GDC-001"), "--install"], cwd=home, env=environment, text=True, capture_output=True, timeout=30)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("python3 >= 3.11", result.stderr)
+            self.assertNotIn("RELEASE_MANIFEST", result.stderr)
             self.assertEqual(before, list(home.rglob("*")))
 
     def test_builder_hashes_foreign_payload_without_execution(self):

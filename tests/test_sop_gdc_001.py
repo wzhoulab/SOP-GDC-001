@@ -206,10 +206,11 @@ class ContractTests(unittest.TestCase):
             path = Path(directory) / "gdc-client"
             path.write_text("#!/bin/sh\nprintf '2.3\\n'\n", encoding="utf-8")
             path.chmod(0o755)
+            expected_platform = sop.platform_runtime.resolve_platform(sop.platform_runtime.runtime_facts())
             with patch.object(sop, "DTT_TEST_PATH", path), patch.object(sop, "DTT_TEST_SHA256", hashlib.sha256(path.read_bytes()).hexdigest()):
                 resolved, version, arch = sop.resolve_dtt()
             self.assertEqual(resolved, path)
-            self.assertEqual((version, arch), ("2.3.0", "macos-arm64"))
+            self.assertEqual((version, arch), ("2.3.0", expected_platform))
             with self.assertRaises(sop.ReviewError):
                 sop.resolve_dtt()
 

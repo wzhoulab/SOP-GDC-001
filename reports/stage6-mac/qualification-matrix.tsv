@@ -11,4 +11,6 @@ doctor	bundle and installed diagnostics	PASS	selected/foreign DTT facts and mani
 metadata	TCGA-LAML public metadata preflight	PASS	151 selected files; 639823772 estimated bytes; stable release 46.0
 production	TCGA-LAML native qualification run	PASS	corrected S6-SCI-01 readback: identity, axis, counts and validation agree; raw SHA 663b54927eb66b1422d621a79ec86ed908b321c2527473d0d6393de9bba62e85
 maintain	resume/repeated/no-clobber/Maintain revalidation	PASS	COMPLETE_REFUSE on repeated invocation; Maintain NO_REVISION_NEEDED; existing PARTIAL/resume/supersede evidence and artifact inventory revalidated
+testport	cross-platform source-test portability	PASS	DTT host integration derives actual platform; deterministic incompatible-python double; no product hook
+handoff	annotated v0.1.0 tag availability	PASS	new bundle advertises exact tag object and peeled commit; WSL source-test retry required
 parity	WSL archive/behavior/scientific parity	PENDING WSL PARITY	Mac-only qualification cannot close Stage 6

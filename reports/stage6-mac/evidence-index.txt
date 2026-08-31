@@ -22,6 +22,9 @@ source-manifest-sha256: 92f033ffb9eda07bebe21cf52871dc0517a46f8ce1594fb123f73736
 
 scientific-readback: PASS
 artifact-inventory-verification: PASS (16 listed entries exact; control files are excluded by design)
+test-handoff-correction: reports/stage6-mac/test-handoff-correction.txt
+test-handoff-correction-status: PASS
+wslsource-test-retry: REQUIRED
 
 The formal v0.1.0 value is a protected historical integrity anchor, not a
 v0.8.0 expected output hash. The v0.8.0 Mac raw hash is eligible for
