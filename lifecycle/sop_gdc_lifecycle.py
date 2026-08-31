@@ -870,7 +870,10 @@ def upgrade(home: Path, bundle_root: Path, bundle_manifest: Mapping[str, Any]) -
     state, current = installed_status(home)
     if state == "MANIFEST":
         assert current is not None
-        installed_version = current.get("sop_version")
+        # The package identity remains v0.9.0 after rollback; the active
+        # release is the lifecycle state that determines whether this
+        # candidate is a same-version upgrade or a supported reactivation.
+        installed_version = current.get("active_release")
         if installed_version == VERSION:
             raise LifecycleError(f"same-version upgrade is refused; {PRODUCT} {VERSION} is already active")
         if installed_version not in SUPPORTED_MANIFEST_PREDECESSORS:
