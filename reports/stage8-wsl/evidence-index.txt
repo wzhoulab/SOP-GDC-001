@@ -1,0 +1,60 @@
+SOP-GDC-001 Stage 8 WSL evidence index
+
+instruction-root: /home/yangeforever/SOP_GDC_Development/AGENTS.md
+instruction-root-sha256: 2a7a41ffdba1931e5185438aa64fe1f5c8a196f176cf061724d9a437e752babc
+deeper-instructions: none
+
+entry-branch: dev/v0.9.0
+entry-head: ef7245003f75b544cc3a4ac04123155904b8516e
+entry-tree: 3b4d02010ee8d4b5ce922b67faad0ec8e24b38ef
+entry-parent: 403659467b6cc4578c67551c9f3001c9e3ffa5a3
+entry-clean: yes
+entry-local-tracking: ef7245003f75b544cc3a4ac04123155904b8516e
+entry-live-remote: ef7245003f75b544cc3a4ac04123155904b8516e
+
+stage8-branch: dev/v1.0.0
+rc-source-commit: 453a7fcf6790b0eaf18a88f99a4d23b0707e488b
+rc-source-tree: 62365922e7b6728d026f1d2b7774ea87436210ed
+rc-source-parent: ef7245003f75b544cc3a4ac04123155904b8516e
+
+candidate-path-from-evidence-directory: ../../SOP-GDC-001-v1.0.0.tar.gz
+candidate-size: 33173765
+candidate-sha256: 89dd97b594c4396a2634c289fec0b78186804166886c94f9e77e1a950b86a869
+candidate-sidecar: ../../SOP-GDC-001-v1.0.0.tar.gz.sha256
+candidate-sidecar-sha256: 074c9a55d4658de526cd9dd7cc58d12b78a77992540d47e37e0608383ede43a5
+candidate-sidecar-mode: basename-only; archive-directory strict check OK
+candidate-builds: two independent byte-identical builds
+manifest-format: 2
+manifest-file-members: 19
+tar-directory-members: 11
+tar-total-members: 30
+payload-entries: 17
+internal-checksum-lines: 18
+
+engine: SOP_GDC_001_v1.0.0.py only
+python-source-directory: python/
+bundle-helper-directory: engine/python/
+lifecycle-source: python/sop_gdc_lifecycle.py
+lifecycle-bundle-path: lifecycle/sop_gdc_lifecycle.py
+tests-reports-scripts-in-bundle: no
+
+wsl-dtt-version: 2.3
+wsl-dtt-sha256: 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96
+macos-dtt-version: 2.3
+macos-dtt-sha256: c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b
+gencode-table-sha256: ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355
+gencode-provenance-sha256: 0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d
+gencode-axis-sha256: e232d9faba2a4378e45f925fd1f3309cde20972cc1953d30bf0149f1971a6cf1
+stage6-canonical-raw-sha256: 663b54927eb66b1422d621a79ec86ed908b321c2527473d0d6393de9bba62e85
+stage6-tcga-laml-shape: 60660 unique gene rows x 151 unique sample columns
+
+source-focused-tests: PASS (27/27 core; 17/17 lifecycle; 20/20 platform+management)
+source-suite: PASS (64/64 non-live unittest cases)
+syntax-shell-diff: PASS (import smoke; bash -n; git diff --check)
+candidate-readback: PASS (sidecar; validator; manifest; namespace; internal checksums)
+candidate-qualification: PASS (isolated install/no-clobber/commands/upgrade/rollback/reactivation/uninstall)
+metadata-list: PASS (33 TCGA projects; GDC release 46.0; metadata-only)
+maintain: ENVIRONMENT_LIMITATION (DNS failure in actual command; controlled tests cover offline outcomes)
+scientific-rerun: NO PRODUCTION-LIKE SCIENTIFIC RERUN REQUIRED
+mac-qualification: DEFERRED_BY_AUTHORIZATION
+formal-protection: MATCH; no formal installation or TCGA-LAML mutation

@@ -1,0 +1,26 @@
+area	check	status	observation
+instructions	applicable chain	PASS	shared GDC root AGENTS.md SHA-256 2a7a41ffdba1931e5185438aa64fe1f5c8a196f176cf061724d9a437e752babc; no deeper instruction
+entry	frozen v0.9 authority	PASS	dev/v0.9.0; HEAD ef7245003f75b544cc3a4ac04123155904b8516e; tree 3b4d02010ee8d4b5ce922b67faad0ec8e24b38ef; clean; local/live v0.9 exact
+branch	Stage 8 branch	PASS	dev/v1.0.0 created directly from ef7245003f75b544cc3a4ac04123155904b8516e; no remote branch created
+source	RC source identity	PASS	453a7fcf6790b0eaf18a88f99a4d23b0707e488b; tree 62365922e7b6728d026f1d2b7774ea87436210ed; parent ef7245003f75b544cc3a4ac04123155904b8516e
+source	version/path alignment	PASS	root VERSION 1.0.0; root primary engine; four implementation helpers in root python/; no old source copies
+source	lifecycle predecessor	PASS	v0.9.0 added to existing supported predecessor set; upgrade/rollback/reactivation semantics preserved
+tests	focused groups	PASS	core 27/27; lifecycle 17/17; platform+management 20/20
+tests	complete non-live suite	PASS	64/64; no scientific download or production-like run
+tests	shell/import/diff checks	PASS	bash -n; import smoke; git diff --check
+candidate	archive identity	PASS	SOP-GDC-001-v1.0.0.tar.gz; 33173765 bytes; SHA-256 89dd97b594c4396a2634c289fec0b78186804166886c94f9e77e1a950b86a869
+candidate	sidecar	PASS	basename-only; SHA-256 074c9a55d4658de526cd9dd7cc58d12b78a77992540d47e37e0608383ede43a5; direct strict check OK
+candidate	manifest and namespace	PASS	manifest v2; 19 file members; 11 directory members; 30 total; safe regular/directory-only namespace
+candidate	internal checksums	PASS	18 SHA256SUMS rows; 17 payload rows plus RELEASE_MANIFEST.json; lifecycle validator PASS
+candidate	payload layout	PASS	only engine/SOP_GDC_001_v1.0.0.py; helpers under engine/python; lifecycle single bundle path; tests/reports/scripts excluded
+candidate	static resources	PASS	WSL DTT 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96; Mac DTT c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b; GENCODE and licenses byte-identical to v0.9
+lifecycle	fresh/no-clobber	PASS	isolated fresh install; repeated install refused and install manifest unchanged
+lifecycle	commands	PASS	installed version/help/status/Doctor; --list returned 33 TCGA projects at GDC release 46.0
+lifecycle	Maintain	ENVIRONMENT_LIMITATION	actual isolated command returned MAINTENANCE_INCOMPLETE only because DNS was unavailable; no release/result mutation; controlled tests cover offline decisions
+lifecycle	upgrade/rollback/reactivation	PASS	v0.9.0 install -> v1.0.0 upgrade -> rollback -> retained v1.0.0 reactivation
+lifecycle	uninstall/preservation	PASS	user and unknown data preserved; product-owned launcher and release removed
+lifecycle	Home-only	PASS	outside-HOME Doctor returned HOME_ONLY_REFUSE
+science	frozen contract	MATCH	selection/output/lifecycle/DTT/GENCODE semantics unchanged; Stage 6 canonical raw and axis anchors retained
+science	rerun decision	PASS	NO PRODUCTION-LIKE SCIENTIFIC RERUN REQUIRED
+protection	formal objects/results	MATCH	formal main/tag, formal installation, formal TCGA-LAML and Stage 0-7 evidence unchanged
+handoff	Mac qualification	DEFERRED_BY_AUTHORIZATION	WSL-only Stage 8; Mac exact-candidate qualification is not authorized in this stage
