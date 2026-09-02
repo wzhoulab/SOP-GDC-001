@@ -1,0 +1,65 @@
+SOP-GDC-001 Stage 8 Mac evidence index
+
+instruction-root: /Users/cuiyange/Documents/ChatGPT/SOP_Developtmet/AGENTS.md
+instruction-root-sha256: 2a7a41ffdba1931e5185438aa64fe1f5c8a196f176cf061724d9a437e752babc
+deeper-instructions: none
+
+transfer-directory: /Users/cuiyange/Documents/ChatGPT/SOP_Developtmet
+candidate: SOP-GDC-001-v1.0.0.tar.gz
+candidate-size: 33173765
+candidate-sha256: 89dd97b594c4396a2634c289fec0b78186804166886c94f9e77e1a950b86a869
+candidate-sidecar: SOP-GDC-001-v1.0.0.tar.gz.sha256
+candidate-sidecar-sha256: 074c9a55d4658de526cd9dd7cc58d12b78a77992540d47e37e0608383ede43a5
+candidate-sidecar-mode: basename-only; direct strict check PASS
+
+wsl-return-bundle: SOP-GDC-001-dev-v1.0.0-s8wsl-return.gitbundle
+wsl-return-bundle-size: 1126948
+wsl-return-bundle-sha256: 526f0e3df0b494864494b0318341f07eb64d2646ebcac839ee9fbab814774b68
+wsl-return-sidecar: SOP-GDC-001-dev-v1.0.0-s8wsl-return.gitbundle.sha256
+wsl-return-sidecar-sha256: dd53109fbb1912921aad98a19def984611fc0c40247455fd97dac09c880c1583
+wsl-return-bundle-verify: PASS; refs/heads/dev/v1.0.0 and refs/tags/v0.1.0 advertised exact
+
+isolated-clone: /private/tmp/sop-gdc-s8-mac-clone.xeofPK/repo
+entry-branch: dev/v1.0.0
+entry-head: 95510384ce581a4d0885d48d7594c091a57dde8b
+entry-tree: 2c670912ca0e9ef931a2fff90a39fbb867751d18
+entry-parent: c64f21e8abc43d25b0c277f2c8cdba2bec0ee710
+rc-source-commit: 453a7fcf6790b0eaf18a88f99a4d23b0707e488b
+rc-source-tree: 62365922e7b6728d026f1d2b7774ea87436210ed
+working-tree-at-entry: clean
+formal-tag-object: 3fd77f2c8c3c703423dfa38501f1f92430c747dc
+formal-peeled-commit: a0858da81ac42178026fce2f8b1df36cea8fe223
+
+macos: 15.7.7 build 24G720; Darwin 24.6.0; native arm64
+python: /opt/anaconda3/bin/python3; 3.12.4; Mach-O arm64
+bash: /bin/bash 3.2.57(1)-release arm64-apple-darwin24
+dispatcher: macos-arm64
+filesystem: APFS observed via mount; diskutil unavailable; archive case-fold checks PASS
+network-observation: sandbox DNS unavailable; authorized metadata-only retry PASS
+
+candidate-members: 19 files; 11 directories; 30 total; ASCII safe namespace
+manifest-format: 2
+version: 1.0.0
+internal-checksum-rows: 18; all PASS
+mac-dtt-sha256: c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b
+mac-dtt-version: 2.3
+wsl-dtt-sha256: 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96
+wsl-dtt-execution: NOT_EXECUTED_FOREIGN_PAYLOAD
+gencode-table-sha256: ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355
+gencode-provenance-sha256: 0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d
+stage6-canonical-raw-sha256: 663b54927eb66b1422d621a79ec86ed908b321c2527473d0d6393de9bba62e85
+stage6-scientific-shape: 60660 x 151
+
+source-suite: PASS (64/64 non-live unittest cases)
+focused-groups: PASS (27/27 core; 17/17 lifecycle; 20/20 platform+management)
+syntax-import-diff: PASS (bash -n; import smoke; git diff --check)
+candidate-validation: PASS (sidecar; safe extraction; manifest; namespace; internal checksums)
+fresh-lifecycle: PASS (install; no-clobber; version/help/status; Doctor; list; Maintain)
+transition-lifecycle: PASS (v0.9 install; v1.0 upgrade; rollback; v1.0 reactivation; uninstall; preservation)
+metadata-list: PASS (33 TCGA projects; GDC release 46.0; metadata-only)
+maintain: PASS after authorized retry (NO_REVISION_NEEDED; no state mutation)
+scientific-rerun: NO PRODUCTION-LIKE SCIENTIFIC RERUN REQUIRED
+formal-protection: MATCH; no formal installation/result or Stage 0-7 evidence mutation
+
+mac-evidence-commit: final Git identity recorded in the Stage 8 close readback
+return-bundle: generated from final evidence tip; path and hash recorded in the Stage 8 close readback
