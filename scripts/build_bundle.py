@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the single reproducible SOP-GDC-001 v0.9.0 candidate archive."""
+"""Build the single reproducible SOP-GDC-001 v1.0.0 candidate archive."""
 
 from __future__ import annotations
 
@@ -19,14 +19,15 @@ from typing import Iterable
 
 
 ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+PYTHON_ROOT = ROOT / "python"
+if str(PYTHON_ROOT) not in sys.path:
+    sys.path.insert(0, str(PYTHON_ROOT))
 import platform_runtime
 
 
 PRODUCT = "SOP-GDC-001"
-VERSION = "0.9.0"
-ARCHIVE_ROOT = "SOP-GDC-001-v0.9.0"
+VERSION = "1.0.0"
+ARCHIVE_ROOT = "SOP-GDC-001-v1.0.0"
 ARCHIVE_NAME = f"{ARCHIVE_ROOT}.tar.gz"
 DTT_SHA256_BY_PLATFORM = {
     key: value["dtt_binary_sha256"] for key, value in platform_runtime.PLATFORM_SPECS.items()
@@ -37,6 +38,17 @@ GENCODE_PROVENANCE_SHA256 = "0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a3
 
 class BundleError(Exception):
     """A controlled bundle construction failure."""
+
+
+def source_version(repo: Path) -> str:
+    path = repo / "VERSION"
+    try:
+        value = path.read_text(encoding="ascii")
+    except (OSError, UnicodeError) as exc:
+        raise BundleError(f"source VERSION is unavailable: {path}") from exc
+    if value != VERSION + "\n":
+        raise BundleError(f"source VERSION must be exactly {VERSION!r} followed by one newline")
+    return value[:-1]
 
 
 def sha256_file(path: Path) -> str:
@@ -112,16 +124,16 @@ def output_files(repo: Path, dtts: dict[str, Path]) -> list[tuple[str, Path, int
         ("README.md", repo / "README.md", 0o644),
         ("SOP-GDC-001", repo / "SOP-GDC-001", 0o755),
         ("bin/SOP-GDC-001", repo / "bin" / "SOP-GDC-001", 0o755),
-        ("engine/SOP_GDC_001_v0.9.0.py", repo / "SOP_GDC_001_v0.9.0.py", 0o755),
-        ("engine/platform_runtime.py", repo / "platform_runtime.py", 0o644),
-        ("engine/doctor.py", repo / "doctor.py", 0o644),
-        ("engine/maintenance.py", repo / "maintenance.py", 0o644),
+        ("engine/SOP_GDC_001_v1.0.0.py", repo / "SOP_GDC_001_v1.0.0.py", 0o755),
+        ("engine/python/platform_runtime.py", repo / "python" / "platform_runtime.py", 0o644),
+        ("engine/python/doctor.py", repo / "python" / "doctor.py", 0o644),
+        ("engine/python/maintenance.py", repo / "python" / "maintenance.py", 0o644),
         ("engine/dtt/wsl2-x86_64/gdc-client", dtts["wsl2-x86_64"], 0o755),
         ("engine/dtt/macos-arm64/gdc-client", dtts["macos-arm64"], 0o755),
         ("engine/resources/gencode_v36_gene_table.tsv", repo / "resources" / "gencode_v36_gene_table.tsv", 0o644),
         ("engine/resources/gencode_v36_provenance.json", repo / "resources" / "gencode_v36_provenance.json", 0o644),
         ("lifecycle/legacy_v0.1.0_inventory.json", repo / "lifecycle" / "legacy_v0.1.0_inventory.json", 0o644),
-        ("lifecycle/sop_gdc_lifecycle.py", repo / "lifecycle" / "sop_gdc_lifecycle.py", 0o644),
+        ("lifecycle/sop_gdc_lifecycle.py", repo / "python" / "sop_gdc_lifecycle.py", 0o644),
         ("licenses/dtt/LICENSE", repo / "licenses" / "dtt" / "LICENSE", 0o644),
         ("licenses/dtt/NOTICE.txt", repo / "licenses" / "dtt" / "NOTICE.txt", 0o644),
         ("licenses/dtt/THIRD_PARTY_NOTICES.txt", repo / "licenses" / "dtt" / "THIRD_PARTY_NOTICES.txt", 0o644),
@@ -175,6 +187,7 @@ def build_tree(repo: Path, output: Path, wsl: Path, mac: Path, *, host_platform:
         raise BundleError(f"output tree must be named {ARCHIVE_ROOT}")
     if output.exists():
         raise BundleError(f"refusing to replace existing output: {output}")
+    source_version(repo)
     dtts = validate_dtt_inputs(wsl, mac, host_platform=host_platform)
     if sha256_file(repo / "resources" / "gencode_v36_gene_table.tsv") != GENCODE_TABLE_SHA256:
         raise BundleError("GENCODE table identity does not match v36")
@@ -183,9 +196,7 @@ def build_tree(repo: Path, output: Path, wsl: Path, mac: Path, *, host_platform:
     output.mkdir(parents=True)
     try:
         copied: list[str] = []
-        version = output / "VERSION"
-        version.write_text(VERSION + "\n", encoding="ascii", newline="\n")
-        version.chmod(0o644)
+        copy_payload(repo / "VERSION", output / "VERSION", 0o644)
         copied.append("VERSION")
         for relative, source, mode in output_files(repo, dtts):
             copy_payload(source, output / relative, mode)

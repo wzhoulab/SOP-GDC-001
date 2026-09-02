@@ -22,7 +22,7 @@ def load_module(name, path):
     return module
 
 
-life = load_module("sop_gdc_lifecycle", ROOT / "lifecycle" / "sop_gdc_lifecycle.py")
+life = load_module("sop_gdc_lifecycle", ROOT / "python" / "sop_gdc_lifecycle.py")
 builder = load_module("build_bundle", ROOT / "scripts" / "build_bundle.py")
 
 
@@ -105,8 +105,8 @@ class Stage5LifecycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             bundle, manifest = self.make_bundle(Path(directory))
             self.assertEqual(manifest["product_id"], "SOP-GDC-001")
-            self.assertEqual(manifest["sop_version"], "0.9.0")
-            self.assertEqual((bundle / "VERSION").read_text(encoding="utf-8"), "0.9.0\n")
+            self.assertEqual(manifest["sop_version"], "1.0.0")
+            self.assertEqual((bundle / "VERSION").read_text(encoding="utf-8"), "1.0.0\n")
             self.assertEqual(set(life.all_regular_files(bundle)), {entry["path"] for entry in manifest["files"]})
             self.assertTrue((bundle / "SHA256SUMS").is_file())
 
@@ -243,7 +243,7 @@ class Stage5LifecycleTests(unittest.TestCase):
                 self.assertEqual(life.upgrade(home, bundle, manifest), 0)
             self.assertFalse(target_core.exists())
             installed = json.loads((home / life.INSTALL_MANIFEST).read_text(encoding="utf-8"))
-            self.assertEqual(installed["sop_version"], "0.9.0")
+            self.assertEqual(installed["sop_version"], "1.0.0")
             self.assertTrue((home / life.STABLE_COMMAND).is_file())
 
     def test_exact_v06_upgrade_removes_only_owned_predecessor(self):
@@ -258,7 +258,7 @@ class Stage5LifecycleTests(unittest.TestCase):
             with patch.object(life, "DTT_SHA256_BY_PLATFORM", {key: dtt_hash for key in life.DTT_SHA256_BY_PLATFORM}):
                 self.assertEqual(life.upgrade(home, bundle, manifest), 0)
             installed = life.validate_installed_manifest(home)
-            self.assertEqual(installed["sop_version"], "0.9.0")
+            self.assertEqual(installed["sop_version"], "1.0.0")
             self.assertTrue((home / life.PRODUCT_ROOT / "releases" / "0.6.0").is_dir())
             self.assertEqual(installed["previous_releases"], ["0.6.0"])
             self.assertTrue(sentinel.is_file())

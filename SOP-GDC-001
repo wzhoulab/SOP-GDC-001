@@ -48,7 +48,7 @@ if [[ "${1-}" == "--uninstall" ]]; then
     exit 2
 fi
 
-core="$script_dir/engine/SOP_GDC_001_v0.9.0.py"
+core="$script_dir/engine/SOP_GDC_001_v1.0.0.py"
 if [[ ! -r "$core" ]]; then
     printf 'SOP-GDC-001: bundle core is not readable: %s\n' "$core" >&2
     exit 1

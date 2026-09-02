@@ -122,7 +122,7 @@ def _project_manifests(home: Path) -> tuple[list[dict[str, Any]], list[dict[str,
         if manifest is None:
             issues.append(f"unreadable run manifest: {_home_ref(home, manifest_path)}")
             continue
-        # Formal legacy results are preserved user data, not v0.7 evidence.
+        # Formal legacy results are preserved user data, not current evidence.
         # Their historical schemas cannot be interpreted as current state.
         if str(manifest.get("sop_version", "")) == "0.1.0":
             continue

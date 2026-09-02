@@ -25,9 +25,9 @@ def load_module(name, path):
     return module
 
 
-runtime = load_module("stage6_platform_runtime", ROOT / "platform_runtime.py")
+runtime = load_module("stage6_platform_runtime", ROOT / "python" / "platform_runtime.py")
 builder = load_module("stage6_builder", ROOT / "scripts" / "build_bundle.py")
-life = load_module("stage6_lifecycle", ROOT / "lifecycle" / "sop_gdc_lifecycle.py")
+life = load_module("stage6_lifecycle", ROOT / "python" / "sop_gdc_lifecycle.py")
 
 
 class Stage6PlatformTests(unittest.TestCase):
@@ -72,12 +72,12 @@ class Stage6PlatformTests(unittest.TestCase):
             # distinguishes the two frozen launcher contracts.
             fake_python.write_text(f"#!/bin/sh\ntouch '{sentinel}'\nexit 1\n", encoding="utf-8")
             fake_python.chmod(0o755)
-            candidate_root = root / "SOP-GDC-001-v0.9.0"
+            candidate_root = root / "SOP-GDC-001-v1.0.0"
             candidate_root.mkdir()
             shutil.copy2(ROOT / "SOP-GDC-001", candidate_root / "SOP-GDC-001")
             lifecycle_dir = candidate_root / "lifecycle"
             lifecycle_dir.mkdir()
-            shutil.copy2(ROOT / "lifecycle" / "sop_gdc_lifecycle.py", lifecycle_dir / "sop_gdc_lifecycle.py")
+            shutil.copy2(ROOT / "python" / "sop_gdc_lifecycle.py", lifecycle_dir / "sop_gdc_lifecycle.py")
             home = root / "home"
             home.mkdir()
             before = list(home.rglob("*"))
@@ -136,7 +136,7 @@ class Stage6PlatformTests(unittest.TestCase):
             dtt.write_text("#!/bin/sh\nprintf '2.3\\n'\n", encoding="utf-8")
             dtt.chmod(0o755)
             dtt_hash = hashlib.sha256(dtt.read_bytes()).hexdigest()
-            archive = root / "SOP-GDC-001-v0.9.0.tar.gz"
+            archive = root / "SOP-GDC-001-v1.0.0.tar.gz"
             with patch.object(builder, "DTT_SHA256_BY_PLATFORM", {"wsl2-x86_64": dtt_hash, "macos-arm64": dtt_hash}):
                 builder.build_bundle(ROOT, archive, dtt, dtt, host_platform="macos-arm64")
             sidecar = archive.with_name(f"{archive.name}.sha256")
@@ -179,7 +179,7 @@ class Stage6PlatformTests(unittest.TestCase):
                 life.validate_archive_members(archive)
 
     def test_source_does_not_bind_qualification_interpreter(self):
-        checked = [ROOT / "SOP-GDC-001", ROOT / "bin" / "SOP-GDC-001", ROOT / "platform_runtime.py", ROOT / "scripts" / "build_bundle.py", ROOT / "lifecycle" / "sop_gdc_lifecycle.py", ROOT / "README.md"]
+        checked = [ROOT / "SOP-GDC-001", ROOT / "bin" / "SOP-GDC-001", ROOT / "python" / "platform_runtime.py", ROOT / "scripts" / "build_bundle.py", ROOT / "python" / "sop_gdc_lifecycle.py", ROOT / "README.md"]
         for path in checked:
             self.assertNotIn("/opt/anaconda3", path.read_text(encoding="utf-8"), str(path))
 

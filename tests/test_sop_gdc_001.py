@@ -14,11 +14,21 @@ from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location("sop_gdc_001_v0_9_0", ROOT / "SOP_GDC_001_v0.9.0.py")
+SPEC = importlib.util.spec_from_file_location("sop_gdc_001_v1_0_0", ROOT / "SOP_GDC_001_v1.0.0.py")
 assert SPEC is not None and SPEC.loader is not None
 sop = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = sop
 SPEC.loader.exec_module(sop)
+
+LIFE_SPEC = importlib.util.spec_from_file_location("sop_gdc_lifecycle_v1_0_0", ROOT / "python" / "sop_gdc_lifecycle.py")
+assert LIFE_SPEC is not None and LIFE_SPEC.loader is not None
+life = importlib.util.module_from_spec(LIFE_SPEC)
+LIFE_SPEC.loader.exec_module(life)
+
+BUILDER_SPEC = importlib.util.spec_from_file_location("sop_gdc_builder_v1_0_0", ROOT / "scripts" / "build_bundle.py")
+assert BUILDER_SPEC is not None and BUILDER_SPEC.loader is not None
+builder = importlib.util.module_from_spec(BUILDER_SPEC)
+BUILDER_SPEC.loader.exec_module(builder)
 
 
 def sample(case_id, suffix="03A", *, tissue="Tumor", descriptor="Primary", sample_id=None, analyte="R", plate="0734"):
@@ -556,12 +566,27 @@ class ContractTests(unittest.TestCase):
                 self.assertEqual(sop.main(["--version"]), 0)
             with redirect_stdout(help_text):
                 self.assertEqual(sop.main(["--help"]), 0)
-        self.assertEqual(version.getvalue(), "SOP-GDC-001 0.9.0\n")
+        self.assertEqual(version.getvalue(), "SOP-GDC-001 1.0.0\n")
         self.assertIn("SOP-GDC-001 --list", help_text.getvalue())
         self.assertIn("SOP-GDC-001 <PROJECT_ID>", help_text.getvalue())
         self.assertNotIn("supersede-partial", help_text.getvalue())
         self.assertEqual(sop.main([]), 2)
         self.assertEqual(sop.main(["BRCA"]), 2)
+
+    def test_release_identity_is_consistent_across_authorities(self):
+        dtt_paths = {"wsl2-x86_64": ROOT / "unused-wsl-dtt", "macos-arm64": ROOT / "unused-mac-dtt"}
+        self.assertEqual((ROOT / "VERSION").read_text(encoding="ascii"), "1.0.0\n")
+        self.assertEqual(sop.VERSION, "1.0.0")
+        self.assertEqual(life.VERSION, "1.0.0")
+        self.assertEqual(builder.VERSION, "1.0.0")
+        self.assertEqual(builder.ARCHIVE_ROOT, "SOP-GDC-001-v1.0.0")
+        self.assertEqual(sop.RELEASE_ROOT / "SOP_GDC_001_v1.0.0.py", ROOT / "SOP_GDC_001_v1.0.0.py")
+        output_paths = [path for path, _, _ in builder.output_files(ROOT, dtt_paths)]
+        self.assertIn("engine/SOP_GDC_001_v1.0.0.py", output_paths)
+        self.assertIn("engine/python/platform_runtime.py", output_paths)
+        self.assertIn("lifecycle/sop_gdc_lifecycle.py", output_paths)
+        self.assertIn("engine/SOP_GDC_001_v1.0.0.py", (ROOT / "SOP-GDC-001").read_text(encoding="utf-8"))
+        self.assertIn("1.0.0", sop.HELP_TEXT)
 
     def test_removed_option_and_list_conflicts_are_pre_network(self):
         for args in (("TCGA-OV", "--list"), ("--list", "TCGA-OV"), ("TCGA-OV", "--supersede-partial")):

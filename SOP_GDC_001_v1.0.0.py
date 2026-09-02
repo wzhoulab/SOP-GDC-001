@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SOP-GDC-001 v0.9.0: dual-platform CLI and bundled runtime path.
+"""SOP-GDC-001 v1.0.0: dual-platform CLI and bundled runtime path.
 
 The module intentionally keeps one execution core. GDC API calls are the
 metadata plane; the only expression transfer backend is the dispatcher-selected
@@ -34,14 +34,19 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-import platform_runtime
-
-
 PRODUCT_NAME = "SOP-GDC-001"
-VERSION = "0.9.0"
+VERSION = "1.0.0"
 API_BASE = "https://api.gdc.cancer.gov"
 USER_AGENT = f"{PRODUCT_NAME}/{VERSION}"
 RELEASE_ROOT = Path(__file__).resolve().parent
+PYTHON_ROOT = RELEASE_ROOT / "python"
+if not PYTHON_ROOT.is_dir():
+    raise RuntimeError(f"product Python source directory is unavailable: {PYTHON_ROOT}")
+if str(PYTHON_ROOT) not in sys.path:
+    sys.path.insert(0, str(PYTHON_ROOT))
+import platform_runtime
+
+
 GENCODE_RESOURCE = RELEASE_ROOT / "resources" / "gencode_v36_gene_table.tsv"
 GENCODE_PROVENANCE = RELEASE_ROOT / "resources" / "gencode_v36_provenance.json"
 TRANSFER_VERSION = "2.3.0"
@@ -1692,7 +1697,7 @@ def load_accepted_plan(root: Path, project_id: str) -> dict[str, Any]:
         raise ReviewError("accepted project root is not a directory", error_code="accepted_identity")
     manifest = _read_json_object(root / "08_manifest" / "run_manifest.json", "accepted_identity")
     if manifest.get("sop_version") not in {"0.3.0", VERSION} or manifest.get("schema_version") not in {"0.3.0", VERSION}:
-        raise ReviewError("accepted result is not a supported v0.3/v0.4 record", error_code="accepted_identity")
+        raise ReviewError("accepted result is not a supported legacy or current record", error_code="accepted_identity")
     if manifest.get("project_id") != project_id or not text(manifest.get("run_id")):
         raise ReviewError("accepted result project or run identity is invalid", error_code="accepted_identity")
     status = text(manifest.get("status"))
@@ -2673,7 +2678,7 @@ def execute_run(project_id: str, input_fn: Callable[[], str] | None = None, clie
     return execute_initial(project_id, dispatch, input_fn, api_client, root, started, run_id)
 
 
-HELP_TEXT = """SOP-GDC-001 0.9.0
+HELP_TEXT = """SOP-GDC-001 1.0.0
 
 Purpose and supported scope:
   Retrieve and organize released TCGA RNA-seq STAR - Counts expression data
@@ -2766,7 +2771,7 @@ def management_home_error(args: Sequence[str]) -> str:
 
 
 def load_management_module(filename: str) -> Any:
-    module_path = RELEASE_ROOT / filename
+    module_path = RELEASE_ROOT / "python" / filename
     if not module_path.is_file():
         raise TechnicalError(f"management module is missing: {filename}", error_code="management_module")
     module_name = f"_sop_gdc_{filename.replace('.', '_')}"
