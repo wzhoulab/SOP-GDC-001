@@ -1,0 +1,49 @@
+SOP-GDC-001 Stage 7 Mac evidence index
+
+instruction-path: /Users/cuiyange/Documents/ChatGPT/SOP_Developtmet/AGENTS.md
+instruction-sha256: 2a7a41ffdba1931e5185438aa64fe1f5c8a196f176cf061724d9a437e752babc
+handoff-bundle: SOP-GDC-001-dev-v0.9.0-s7wsl-handoff.gitbundle
+handoff-bundle-size: 1097224
+handoff-bundle-sha256: 8827955f6fedc9b6b7e3e9db312ba858f3989b69f739bd594dda7641eec0e817
+handoff-bundle-sidecar-sha256: cf86a4c2a54b98bc03a926b03eeb871da31f6e97d65f7dfbde62553b5347b478
+candidate-archive: SOP-GDC-001-v0.9.0.tar.gz
+candidate-archive-size: 33173401
+candidate-archive-sha256: aafc0dcc3bef0a753ac78a29b272745ae84c27873c92358395da49c96e5560e3
+candidate-sidecar-sha256: 924836ad1cfe95f023546942ce8c307760f2b160bad5ca5c1ae75b35e599c534
+source-branch: dev/v0.9.0
+source-head: 2d6a839fab49bc005a248e5ebe708abfea7da03b
+source-tree: 15677b1dcc8ff997ef6786e113ef96d1524a5317
+source-parent: 69d200ce1426ca0fcc2cad49f314af182a1d5845
+rc-source-tree: ee19e4263e6ec3e11e5356f10d185b9667447fc7
+formal-v0.1.0-tag-object: 3fd77f2c8c3c703423dfa38501f1f92430c747dc
+formal-v0.1.0-peeled: a0858da81ac42178026fce2f8b1df36cea8fe223
+mac-os: Darwin arm64 native Apple Silicon
+mac-python: /opt/anaconda3/bin/python3 3.12.4 arm64
+mac-bash: /bin/bash 3.2.57(1)-release arm64-apple-darwin24
+platform-key: macos-arm64
+archive-members: 29 total; 19 files; 10 directories
+manifest-format: 2
+internal-checksum-records: 18
+selected-mac-dtt-sha256: c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b
+selected-mac-dtt-version: 2.3
+foreign-wsl-dtt-sha256: 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96
+foreign-wsl-dtt-execution: NOT_EXECUTED
+gencode-table-sha256: ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355
+gencode-provenance-sha256: 0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d
+gencode-axis-sha256: e232d9faba2a4378e45f925fd1f3309cde20972cc1953d30bf0149f1971a6cf1
+source-focused-tests: PASS (37/37)
+candidate-readback: PASS (no builder; no second archive)
+fresh-lifecycle: PASS
+upgrade-v08-to-v09: PASS
+rollback-reactivation: PASS
+metadata-only-list: PASS (GDC release 46.0; 33 projects)
+maintain: PASS (NO_REVISION_NEEDED after network retry)
+scientific-rerun: NO PRODUCTION-LIKE SCIENTIFIC RERUN REQUIRED
+stage6-canonical-raw-sha256: 663b54927eb66b1422d621a79ec86ed908b321c2527473d0d6393de9bba62e85
+stage6-canonical-shape: 60660x151
+formal-preservation: PASS
+initial-sandbox-dns-observation: EXPECTED METADATA GAP; authorized retry PASS
+no-push-merge-tag-release-deploy: PASS
+
+Checksum command (run from this directory):
+`shasum -a 256 -c checksums.sha256`

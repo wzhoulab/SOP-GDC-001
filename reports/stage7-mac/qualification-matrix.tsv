@@ -1,0 +1,20 @@
+area	check	status	notes
+handoff	WSL bundle identity	PASS	1097224 bytes; 8827955f6fedc9b6b7e3e9db312ba858f3989b69f739bd594dda7641eec0e817; advertised dev/v0.9.0 and annotated v0.1.0
+handoff	candidate identity	PASS	33173401 bytes; aafc0dcc3bef0a753ac78a29b272745ae84c27873c92358395da49c96e5560e3; basename sidecar strict check
+source	isolated clone	PASS	2d6a839fab49bc005a248e5ebe708abfea7da03b; parent 69d200ce...; RC tree ee19e426...
+source	WSL diff scope	PASS	RC to WSL tip adds reports/stage7-wsl/ only
+runtime	Mac platform	PASS	Darwin arm64; macos-arm64; Python 3.12.4 arm64; Bash 3.2.57
+archive	namespace and types	PASS	29 members; 19 files; 10 dirs; no links/special/traversal/collision
+archive	manifest/checksums	PASS	format 2; 19 file entries; 18 checksum records; unique v0.9.0 engine
+archive	DTT/GENCODE/legal	PASS	Mac DTT selected/version 2.3; WSL DTT hash-only; frozen GENCODE and legal payloads
+tests	platform/lifecycle/management	PASS	37/37 focused tests; Bash syntax and diff check PASS
+lifecycle	fresh install/no-clobber	PASS	fresh install and repeated install refusal
+lifecycle	status/help/Doctor	PASS	installed and bundle diagnostics healthy; single active release
+lifecycle	metadata-only list	PASS	GDC release 46.0; 33 TCGA projects; no /data or DTT transfer
+lifecycle	Maintain	PASS	NO_REVISION_NEEDED after authorized network retry
+lifecycle	v0.8 upgrade	PASS	exact a0dfa2eef03408748b96bb9b51e52fafa933214fb4366f5338be97187a834491 source; active 0.9.0
+lifecycle	rollback/reactivation	PASS	0.9.0 -> 0.8.0 -> retained 0.9.0
+lifecycle	uninstall/preservation	PASS	Home-only refusal, user data, unknown-content protections and idempotent uninstall
+science	production-like rerun	PASS	NO PRODUCTION-LIKE SCIENTIFIC RERUN REQUIRED; Stage 6 anchor preserved
+protection	formal objects/results	PASS	Stage 6 commit, formal main/tag, formal installation/results untouched
+evidence	Mac record scope	PASS	reports/stage7-mac only; Stage 6 and stage7-wsl evidence unchanged
