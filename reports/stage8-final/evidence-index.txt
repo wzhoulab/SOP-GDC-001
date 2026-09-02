@@ -1,0 +1,40 @@
+SOP-GDC-001 Stage 8 final cross-platform closure evidence index
+
+instruction-root: AGENTS.md
+instruction-root-sha256: 2a7a41ffdba1931e5185438aa64fe1f5c8a196f176cf061724d9a437e752babc
+deeper-instructions: none
+
+wsl-entry-branch: dev/v1.0.0
+wsl-entry-head: 95510384ce581a4d0885d48d7594c091a57dde8b
+wsl-entry-tree: 2c670912ca0e9ef931a2fff90a39fbb867751d18
+
+mac-return-bundle: SOP-GDC-001-dev-v1.0.0-s8mac-return.gitbundle
+mac-return-bundle-size: 1135797
+mac-return-bundle-sha256: 10fa4a15991c4503ee44c2363e8544b10cd641130c3d5410800e97f72f0f9ca6
+mac-return-sidecar-sha256: 00aab8132b8eb651a1e0557cf26b13df5b215b0140fb7174c4643b9569ff15fc
+mac-return-refs: dev/v1.0.0=05aae2efa45ba68a54f25f9e13019824f257654f; v0.1.0=3fd77f2c8c3c703423dfa38501f1f92430c747dc
+mac-tip-tree: 3f448b4e05c80a004a4b9f74e5490c2e0ccbb422
+mac-tip-parent: 95510384ce581a4d0885d48d7594c091a57dde8b
+mac-diff-scope: four reports/stage8-mac files only
+mac-report-sha256: 7ffb3bb2138a2771fe23557287cf3431ff20c5562e1ec7d5eacfd5e4185f3c83
+mac-index-sha256: a4581440ede90966952cafee28551c85c29a167362863cb134c4ac60ec28636e
+mac-matrix-sha256: 63e4160447a3b376c6e71adaade9a18194aab166a67ae935fbb2a800cc27977c
+
+candidate-relative-path: ../../SOP-GDC-001-v1.0.0.tar.gz
+candidate-size: 33173765
+candidate-sha256: 89dd97b594c4396a2634c289fec0b78186804166886c94f9e77e1a950b86a869
+candidate-sidecar-sha256: 074c9a55d4658de526cd9dd7cc58d12b78a77992540d47e37e0608383ede43a5
+candidate-manifest: format 2; 19 files; 11 directories; 30 total members
+candidate-internal-checksums: 18 rows; 17 payload rows plus manifest
+
+wsl-evidence-path: reports/stage8-wsl/
+mac-evidence-path: reports/stage8-mac/
+final-evidence-path: reports/stage8-final/
+wsl-source-suite: PASS (64/64)
+mac-source-suite: PASS (64/64)
+wsl-lifecycle: PASS; Maintain live probe DNS-limited, controlled paths PASS
+mac-lifecycle: PASS; Maintain NO_REVISION_NEEDED
+foreign-dtt: PASS (not executed on either platform)
+scientific-rerun: NO PRODUCTION-LIKE SCIENTIFIC RERUN REQUIRED
+formal-protection: MATCH; no formal installation/result or Stage 0-7 evidence mutation
+remote-checkpoint: authorized only for dev/v1.0.0 non-force push; not yet performed

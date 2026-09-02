@@ -1,0 +1,21 @@
+area	check	status	observation
+entry	WSL authority	PASS	dev/v1.0.0 at 95510384ce581a4d0885d48d7594c091a57dde8b; clean before Mac import
+handoff	Mac return bundle	PASS	1135797 bytes; SHA-256 10fa4a15991c4503ee44c2363e8544b10cd641130c3d5410800e97f72f0f9ca6; sidecar and bundle verify PASS
+ancestry	Mac tip ancestry	PASS	Mac 05aae2efa45ba68a54f25f9e13019824f257654f direct parent WSL 95510384ce581a4d0885d48d7594c091a57dde8b
+ancestry	Mac changed paths	PASS	only four reports/stage8-mac files; no product/source/test/history/payload change
+integration	fast-forward	PASS	local dev/v1.0.0 advanced to 05aae2efa45ba68a54f25f9e13019824f257654f; temporary ref removed
+candidate	archive identity	PASS	33173765 bytes; SHA-256 89dd97b594c4396a2634c289fec0b78186804166886c94f9e77e1a950b86a869
+candidate	manifest and members	PASS	format 2; 19 file; 11 directory; 30 total; 17 payload; 18 internal checksum rows
+candidate	sidecar and internal checksums	PASS	basename-only external sidecar and internal SHA256SUMS strict verification PASS
+qualification	WSL source suite	PASS	64/64 non-live; focused groups 27/27, 17/17, 20/20
+qualification	Mac source suite	PASS	64/64 non-live; native arm64 runtime
+qualification	WSL candidate lifecycle	PASS	install/no-clobber/commands/Doctor/upgrade/rollback/reactivation/uninstall/preservation
+qualification	Mac candidate lifecycle	PASS	install/no-clobber/commands/Doctor/upgrade/rollback/reactivation/uninstall/preservation
+qualification	version/help/status/list	PASS	both platforms read exact v1.0.0 identity; metadata-only list
+qualification	Doctor and Maintain	PASS	Doctor PASS; Mac Maintain NO_REVISION_NEEDED; WSL controlled paths PASS, live DNS-limited
+platform	DTT selection	PASS	WSL binary selected on WSL; Mac binary selected on Mac; foreign binary not executed
+resources	static resources	MATCH	DTT, GENCODE, license and provenance hashes identical to accepted v0.9 candidate
+science	frozen anchors	MATCH	Stage 6 raw and GENCODE axis anchors retained; no production-like rerun
+protection	formal objects/results	MATCH	formal main/tag/installation/TCGA-LAML and Stage 0-7 evidence unchanged
+evidence	final closure scope	PASS	only reports/stage8-final added after Mac tip
+remote	development checkpoint	PENDING	ordinary non-force push of dev/v1.0.0 authorized; no tag/main/release operation
