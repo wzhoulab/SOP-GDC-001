@@ -57,4 +57,13 @@ metadata-list: PASS (33 TCGA projects; GDC release 46.0; metadata-only)
 maintain: ENVIRONMENT_LIMITATION (DNS failure in actual command; controlled tests cover offline outcomes)
 scientific-rerun: NO PRODUCTION-LIKE SCIENTIFIC RERUN REQUIRED
 mac-qualification: DEFERRED_BY_AUTHORIZATION
+formal-launcher-sha256: 930174ab13f12d01d68e35ae769dca7a09d23a9838132f59a5c2dc04dba8fe94
+formal-core-sha256: 13b5eebf271f0450f98bc0f7fa7008160a7df5e2921073a89e0d02ddf9a3edbc
+formal-installation-observation: legacy v0.1.0 surface has no INSTALL_MANIFEST.json; only recorded launcher/core present
+formal-laml-success-sha256: 5c3d275f360740e1d6e86fc27d7151bdcc4a7c2d705e082edbe7171ca2e1948b
+formal-laml-run-manifest-sha256: 57ea6f9e63ba81e85c78561e07a5cebe7bd1d2429030f7695e3083af001f84e8
+formal-laml-artifact-inventory-sha256: 75192111f01856593579d8b06b7bed99d60d9ede2963ed778b9a3bb8bd6c2467
+formal-laml-artifact-count: 15
+formal-laml-validation-summary-checks: 16
+formal-laml-canonical-raw-sha256: 05b3afac273fae2a4ffe157276460adb314cc3ac421977977c6975ff2a4945cd
 formal-protection: MATCH; no formal installation or TCGA-LAML mutation

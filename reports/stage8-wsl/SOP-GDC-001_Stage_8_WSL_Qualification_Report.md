@@ -171,5 +171,21 @@ Therefore: `NO PRODUCTION-LIKE SCIENTIFIC RERUN REQUIRED`.
 
 Formal main, annotated v0.1.0 tag and peeled commit, formal v0.1.0
 installation, formal TCGA-LAML result, SUCCESS, and artifact inventory were
-read-only protected. Stage 0–7 reports/evidence were not modified. Mac
-qualification is deferred to the separately authorized exact-candidate handoff.
+read-only protected. The formal legacy installation readback contains only
+the recorded launcher (size 529, SHA-256
+`930174ab13f12d01d68e35ae769dca7a09d23a9838132f59a5c2dc04dba8fe94`) and core
+(size 97112, SHA-256
+`13b5eebf271f0450f98bc0f7fa7008160a7df5e2921073a89e0d02ddf9a3edbc`); no
+modern `INSTALL_MANIFEST.json` is present in this v0.1.0 legacy installation.
+The formal TCGA-LAML readback retained SUCCESS SHA-256
+`5c3d275f360740e1d6e86fc27d7151bdcc4a7c2d705e082edbe7171ca2e1948b`, run
+manifest SHA-256
+`57ea6f9e63ba81e85c78561e07a5cebe7bd1d2429030f7695e3083af001f84e8`,
+artifact inventory SHA-256
+`75192111f01856593579d8b06b7bed99d60d9ede2963ed778b9a3bb8bd6c2467`
+(`15` entries), validation summary `16` checks, and canonical raw path
+`03_expression/TCGA-LAML_gene_by_case_unstranded_raw_counts.tsv` size
+`27312328`, SHA-256
+`05b3afac273fae2a4ffe157276460adb314cc3ac421977977c6975ff2a4945cd`.
+Stage 0–7 reports/evidence were not modified. Mac qualification is deferred
+to the separately authorized exact-candidate handoff.

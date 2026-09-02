@@ -22,5 +22,5 @@ lifecycle	uninstall/preservation	PASS	user and unknown data preserved; product-o
 lifecycle	Home-only	PASS	outside-HOME Doctor returned HOME_ONLY_REFUSE
 science	frozen contract	MATCH	selection/output/lifecycle/DTT/GENCODE semantics unchanged; Stage 6 canonical raw and axis anchors retained
 science	rerun decision	PASS	NO PRODUCTION-LIKE SCIENTIFIC RERUN REQUIRED
-protection	formal objects/results	MATCH	formal main/tag, formal installation, formal TCGA-LAML and Stage 0-7 evidence unchanged
+protection	formal objects/results	MATCH	formal main/tag unchanged; legacy launcher 930174ab13f12d01d68e35ae769dca7a09d23a9838132f59a5c2dc04dba8fe94; core 13b5eebf271f0450f98bc0f7fa7008160a7df5e2921073a89e0d02ddf9a3edbc; LAML SUCCESS 5c3d275f360740e1d6e86fc27d7151bdcc4a7c2d705e082edbe7171ca2e1948b; raw 05b3afac273fae2a4ffe157276460adb314cc3ac421977977c6975ff2a4945cd; no legacy INSTALL_MANIFEST
 handoff	Mac qualification	DEFERRED_BY_AUTHORIZATION	WSL-only Stage 8; Mac exact-candidate qualification is not authorized in this stage
