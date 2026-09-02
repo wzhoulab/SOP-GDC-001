@@ -1,0 +1,20 @@
+area	wsl	mac	combined_requirement	result
+candidate_archive	aafc0dcc3bef0a753ac78a29b272745ae84c27873c92358395da49c96e5560e3	aafc0dcc3bef0a753ac78a29b272745ae84c27873c92358395da49c96e5560e3	byte-identical	MATCH
+sidecar	basename-only; direct strict PASS	basename-only; direct strict PASS	direct strict PASS	MATCH
+manifest	v2	v2	MATCH	MATCH
+file_total_members	19/29	19/29	MATCH	MATCH
+engine	v0.9.0 only	v0.9.0 only	MATCH	MATCH
+dtt_selection	WSL2 x86_64 binary	macOS arm64 binary	correct dispatcher	MATCH
+foreign_dtt	not executed	not executed	MATCH	MATCH
+gencode	frozen table/provenance/axis hashes	frozen table/provenance/axis hashes	MATCH	MATCH
+fresh_lifecycle	PASS	PASS	PASS	MATCH
+repeated_install	PASS	PASS	PASS	MATCH
+doctor_maintain	PASS	PASS	PASS	MATCH
+list	metadata-only; 33 projects	metadata-only; 33 projects	metadata-only	MATCH
+upgrade	v0.8-to-v0.9 PASS	PASS	PASS	MATCH
+rollback	PASS	PASS	PASS	MATCH
+retained_reactivation	PASS	PASS	PASS	MATCH
+uninstall	PASS	PASS	PASS	MATCH
+home_only_preservation	PASS	PASS	PASS	MATCH
+scientific_rerun	not required	not required	no rerun	MATCH
+formal_protection	unchanged	unchanged	MATCH	MATCH

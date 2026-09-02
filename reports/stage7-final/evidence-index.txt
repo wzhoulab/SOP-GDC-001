@@ -1,0 +1,67 @@
+SOP-GDC-001 Stage 7 final evidence index
+
+instruction-root: /home/yangeforever/SOP_GDC_Development/AGENTS.md
+instruction-root-sha256: 2a7a41ffdba1931e5185438aa64fe1f5c8a196f176cf061724d9a437e752babc
+deeper-instructions: none
+
+entry-branch: dev/v0.9.0
+entry-head: 2d6a839fab49bc005a248e5ebe708abfea7da03b
+entry-tree: 15677b1dcc8ff997ef6786e113ef96d1524a5317
+entry-parent: 69d200ce1426ca0fcc2cad49f314af182a1d5845
+rc-source-commit: 69d200ce1426ca0fcc2cad49f314af182a1d5845
+rc-source-tree: ee19e4263e6ec3e11e5356f10d185b9667447fc7
+wsl-evidence-commit: 2d6a839fab49bc005a248e5ebe708abfea7da03b
+wsl-evidence-tree: 15677b1dcc8ff997ef6786e113ef96d1524a5317
+mac-evidence-commit: 403659467b6cc4578c67551c9f3001c9e3ffa5a3
+mac-evidence-tree: 9580d5a58cb9d07274f38caccd5d36e4ab4faf61
+mac-evidence-parent: 2d6a839fab49bc005a248e5ebe708abfea7da03b
+
+candidate-path: /home/yangeforever/SOP_GDC_Development/SOP-GDC-001-v0.9.0.tar.gz
+candidate-filename: SOP-GDC-001-v0.9.0.tar.gz
+candidate-size: 33173401
+candidate-sha256: aafc0dcc3bef0a753ac78a29b272745ae84c27873c92358395da49c96e5560e3
+candidate-sidecar: SOP-GDC-001-v0.9.0.tar.gz.sha256
+candidate-sidecar-sha256: 924836ad1cfe95f023546942ce8c307760f2b160bad5ca5c1ae75b35e599c534
+manifest-format: 2
+manifest-file-members: 19
+tar-total-members: 29
+internal-checksum-lines: 18
+internal-payload-checksum-entries: 17
+
+wsl-dtt-version: 2.3
+wsl-dtt-sha256: 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96
+macos-dtt-version: 2.3
+macos-dtt-sha256: c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b
+gencode-table-sha256: ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355
+gencode-provenance-sha256: 0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d
+gencode-axis-sha256: e232d9faba2a4378e45f925fd1f3309cde20972cc1953d30bf0149f1971a6cf1
+stage6-canonical-raw-sha256: 663b54927eb66b1422d621a79ec86ed908b321c2527473d0d6393de9bba62e85
+stage6-tcga-laml-shape: 60660 unique gene rows x 151 unique sample columns
+
+mac-return-bundle: SOP-GDC-001-dev-v0.9.0-s7mac-return.gitbundle
+mac-return-bundle-size: 1103744
+mac-return-bundle-sha256: dc36861f5086b99bacf1cd51b631d1c83fbf5498fbbed2daa45b1b0ec1945a49
+mac-return-bundle-sidecar-sha256: 7fd1a9ab0a73ec891840be019263ffdb6a48c6cd06247b36b87eb24c0c98bbbc
+mac-return-advertised-branch: 403659467b6cc4578c67551c9f3001c9e3ffa5a3
+mac-return-advertised-tag-object: 3fd77f2c8c3c703423dfa38501f1f92430c747dc
+mac-return-tag-peeled: a0858da81ac42178026fce2f8b1df36cea8fe223
+mac-return-bundle-verify: PASS
+integration: strict fast-forward; temporary ref deleted
+
+checks:
+- WSL evidence strict checksums: PASS; source suite recorded 63/63 PASS
+- Mac evidence strict checksums: PASS; focused tests recorded 37/37 PASS
+- candidate sidecar direct strict check: PASS
+- combined candidate/manifest/member/platform/lifecycle identities: MATCH
+- scientific rerun: NO PRODUCTION-LIKE SCIENTIFIC RERUN REQUIRED
+- formal installation and formal TCGA_LAML: unchanged
+- live remote v0.9.0: absent; checkpoint pending
+
+final-files:
+- SOP-GDC-001_Stage_7_Final_Report.md
+- combined-qualification-matrix.tsv
+- evidence-index.txt
+- checksums.sha256
+
+checksum-command (run from this directory):
+`sha256sum --check --strict checksums.sha256`
