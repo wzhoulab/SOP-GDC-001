@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the single reproducible SOP-GDC-001 v1.0.0 candidate archive."""
+"""Build the single reproducible SOP-GDC-001 v1.1.0 candidate archive."""
 
 from __future__ import annotations
 
@@ -26,8 +26,8 @@ import platform_runtime
 
 
 PRODUCT = "SOP-GDC-001"
-VERSION = "1.0.0"
-ARCHIVE_ROOT = "SOP-GDC-001-v1.0.0"
+VERSION = "1.1.0"
+ARCHIVE_ROOT = "SOP-GDC-001-v1.1.0"
 ARCHIVE_NAME = f"{ARCHIVE_ROOT}.tar.gz"
 DTT_SHA256_BY_PLATFORM = {
     key: value["dtt_binary_sha256"] for key, value in platform_runtime.PLATFORM_SPECS.items()
@@ -124,7 +124,7 @@ def output_files(repo: Path, dtts: dict[str, Path]) -> list[tuple[str, Path, int
         ("README.md", repo / "README.md", 0o644),
         ("SOP-GDC-001", repo / "SOP-GDC-001", 0o755),
         ("bin/SOP-GDC-001", repo / "bin" / "SOP-GDC-001", 0o755),
-        ("engine/SOP_GDC_001_v1.0.0.py", repo / "SOP_GDC_001_v1.0.0.py", 0o755),
+        ("engine/SOP_GDC_001_v1.1.0.py", repo / "SOP_GDC_001_v1.1.0.py", 0o755),
         ("engine/python/platform_runtime.py", repo / "python" / "platform_runtime.py", 0o644),
         ("engine/python/doctor.py", repo / "python" / "doctor.py", 0o644),
         ("engine/python/maintenance.py", repo / "python" / "maintenance.py", 0o644),
@@ -133,7 +133,8 @@ def output_files(repo: Path, dtts: dict[str, Path]) -> list[tuple[str, Path, int
         ("engine/resources/gencode_v36_gene_table.tsv", repo / "resources" / "gencode_v36_gene_table.tsv", 0o644),
         ("engine/resources/gencode_v36_provenance.json", repo / "resources" / "gencode_v36_provenance.json", 0o644),
         ("lifecycle/legacy_v0.1.0_inventory.json", repo / "lifecycle" / "legacy_v0.1.0_inventory.json", 0o644),
-        ("lifecycle/sop_gdc_lifecycle.py", repo / "python" / "sop_gdc_lifecycle.py", 0o644),
+        ("lifecycle/sop_gdc_lifecycle.py", repo / "lifecycle" / "lifecycle.py", 0o644),
+        ("config/product_dependencies.tsv", repo / "config" / "product_dependencies.tsv", 0o644),
         ("licenses/dtt/LICENSE", repo / "licenses" / "dtt" / "LICENSE", 0o644),
         ("licenses/dtt/NOTICE.txt", repo / "licenses" / "dtt" / "NOTICE.txt", 0o644),
         ("licenses/dtt/THIRD_PARTY_NOTICES.txt", repo / "licenses" / "dtt" / "THIRD_PARTY_NOTICES.txt", 0o644),

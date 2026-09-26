@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Manifest-owned lifecycle for the dual-platform v1.0.0 bundle.
+"""Manifest-owned lifecycle for the dual-platform v1.1.0 bundle.
 
 The lifecycle owns only the installed release files listed in its manifest.
 It validates a local bundle before staging it and switches the stable command
-only after the staged release has passed its identity checks.
+only after the staged release has passed its identity checks.  Install and
+bundle-root upgrade remain available for the first upgrade from an installed
+v1.0.0 layout; the installed command additionally upgrades from one released
+archive in HOME with its matching .sha256 sidecar.
 """
 
 from __future__ import annotations
@@ -26,10 +29,13 @@ from typing import Any, Iterable, Mapping
 
 
 PRODUCT = "SOP-GDC-001"
-VERSION = "1.0.0"
-ARCHIVE_ROOT = "SOP-GDC-001-v1.0.0"
+VERSION = "1.1.0"
+ARCHIVE_ROOT = "SOP-GDC-001-v1.1.0"
 MIN_PYTHON = (3, 11)
-SUPPORTED_MANIFEST_PREDECESSORS = {"0.5.0", "0.6.0", "0.7.0", "0.8.0", "0.9.0"}
+# v1.0.0 is the current Formal release; its installed layout is the supported
+# starting point for the first upgrade to 1.1.0.  Earlier manifest-owned
+# releases keep their historical rollback/reactivation support.
+SUPPORTED_MANIFEST_PREDECESSORS = {"0.5.0", "0.6.0", "0.7.0", "0.8.0", "0.9.0", "1.0.0"}
 DTT_SHA256_BY_PLATFORM = {
     "wsl2-x86_64": "1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96",
     "macos-arm64": "c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b",
@@ -367,11 +373,12 @@ def validate_bundle(bundle_root: Path) -> dict[str, Any]:
         raise LifecycleError(str(exc)) from exc
     paths = validate_manifest_entries(bundle_root, manifest)
     required = {
-        "VERSION", "SOP-GDC-001", "bin/SOP-GDC-001", "engine/SOP_GDC_001_v1.0.0.py",
+        "VERSION", "SOP-GDC-001", "bin/SOP-GDC-001", f"engine/SOP_GDC_001_v{VERSION}.py",
         "engine/python/platform_runtime.py", "engine/python/doctor.py", "engine/python/maintenance.py",
         "engine/dtt/wsl2-x86_64/gdc-client", "engine/dtt/macos-arm64/gdc-client",
         "engine/resources/gencode_v36_gene_table.tsv",
         "engine/resources/gencode_v36_provenance.json", "lifecycle/sop_gdc_lifecycle.py",
+        "config/product_dependencies.tsv",
     }
     if not required.issubset(paths):
         raise LifecycleError(f"candidate payload is incomplete: {sorted(required - paths)}")
@@ -520,7 +527,7 @@ def candidate_files(bundle_root: Path, manifest: Mapping[str, Any]) -> list[tupl
             target = f"{PRODUCT_ROOT}/lifecycle/sop_gdc_lifecycle.py"
         elif source.startswith("engine/"):
             target = f"{PRODUCT_ROOT}/releases/{VERSION}/{source[len('engine/') :]}"
-        elif source.startswith("licenses/") or source in {"RELEASE_MANIFEST.json", "SHA256SUMS"}:
+        elif source.startswith("licenses/") or source.startswith("config/") or source in {"RELEASE_MANIFEST.json", "SHA256SUMS"}:
             target = f"{PRODUCT_ROOT}/releases/{VERSION}/{source}"
         else:
             raise LifecycleError(f"unsupported bundle payload: {source}")
@@ -999,30 +1006,124 @@ def uninstall(home: Path, input_fn: Any = input) -> int:
         raise LifecycleError("installed manifest is missing or malformed; nothing was removed")
     if manifest.get("active_release") == VERSION:
         validate_active_release(home, manifest)
-    print(f"Uninstall {PRODUCT} {manifest.get('sop_version')} from {home / PRODUCT_ROOT}? [y/N]", end=" ", flush=True)
-    try:
-        answer = str(input_fn()).strip().lower()
-    except EOFError:
-        answer = ""
-    if answer not in {"y", "yes"}:
-        print("Uninstall cancelled; no files were changed.")
-        return 0
+    print(f"Uninstall {PRODUCT} {manifest.get('sop_version')} from {home / PRODUCT_ROOT}")
+    print("Product-owned program files are removed; user project data, reports, archives, and unrelated content are preserved.")
+    while True:
+        print("Continue uninstall? [Y/N]")
+        try:
+            answer = str(input_fn()).strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            answer = ""
+        if answer in {"y", "yes"}:
+            break
+        if answer in {"n", "no", ""}:
+            print("Uninstall cancelled; no files were changed.")
+            return 0
+        print("Enter Y or Yes to uninstall, or N or No to cancel.")
     remove_owned_files(home, manifest["files"], manifest_identity=manifest)
     remove_empty_product_dirs(home, manifest["files"])
     print(f"Uninstalled: {PRODUCT}")
     return 0
 
 
+def find_home_archive(home: Path) -> Path:
+    """Return the single released candidate archive kept directly in Home."""
+    candidates = [
+        path for path in sorted(home.glob(f"{PRODUCT}-v*.tar.gz"), key=lambda value: value.name)
+        if regular_file(path)
+    ]
+    if not candidates:
+        raise LifecycleError(f"no {PRODUCT}-v*.tar.gz archive was found in Home; place one release archive and its .sha256 there, or use --from <archive.tar.gz>")
+    if len(candidates) > 1:
+        raise LifecycleError(f"multiple candidate archives exist in Home ({', '.join(path.name for path in candidates)}); select one with --from <archive.tar.gz>")
+    return candidates[0]
+
+
+def verify_archive_sidecar(archive: Path) -> None:
+    """Require one standard sha256sum/shasum entry for the archive basename."""
+    sidecar = archive.with_name(f"{archive.name}.sha256")
+    if not regular_file(sidecar):
+        raise LifecycleError(f"archive checksum sidecar is missing: {sidecar.name}")
+    try:
+        lines = [line.strip() for line in sidecar.read_text(encoding="ascii").splitlines() if line.strip()]
+    except (OSError, UnicodeError) as exc:
+        raise LifecycleError("archive checksum sidecar cannot be read") from exc
+    if len(lines) != 1:
+        raise LifecycleError("archive checksum sidecar must contain exactly one entry")
+    match = re.fullmatch(r"([0-9a-fA-F]{64})  (.+)", lines[0])
+    if not match or match.group(2) != archive.name:
+        raise LifecycleError("archive checksum sidecar does not match the archive basename")
+    if sha256_file(archive) != match.group(1).lower():
+        raise LifecycleError("archive checksum does not match its sidecar")
+
+
+def upgrade_from_archive(home: Path, archive_value: str | None = None) -> int:
+    """Upgrade from one released archive kept in Home or selected with --from.
+
+    The candidate bundle is only read and validated; its own installer and
+    lifecycle entry are never executed.  The archive is verified against its
+    sidecar, extracted into a private work directory under ~/.local/share, and
+    then passed through the same staging, ownership, and publication checks as
+    a bundle-root upgrade.
+    """
+    state, _current = installed_status(home)
+    if state == "NONE":
+        raise LifecycleError(f"no installed {PRODUCT} release was found; run ./SOP-GDC-001 --install from the extracted bundle first")
+    if archive_value is None:
+        archive = find_home_archive(home)
+    else:
+        candidate = Path(archive_value)
+        archive = candidate if candidate.is_absolute() else home / candidate
+        if not regular_file(archive):
+            raise LifecycleError(f"selected archive is not a regular file: {archive_value}")
+    verify_archive_sidecar(archive)
+    share_parent = home / ".local" / "share"
+    share_parent.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=f".{PRODUCT}-upgrade-", dir=share_parent))
+    try:
+        try:
+            bundle_root = extract_archive_transaction(archive, work)
+        except LifecycleError:
+            raise
+        except Exception as exc:
+            raise LifecycleError(f"candidate archive extraction failed: {exc}") from exc
+        bundle_manifest = validate_bundle(bundle_root)
+        current_state, current = installed_status(home)
+        if current_state == "MANIFEST" and current is not None and current.get("active_release") == VERSION:
+            validate_active_release(home, current)
+            print(f"ALREADY_CURRENT: {PRODUCT} {VERSION} is already the active release; no files were changed.")
+            return 0
+        return upgrade(home, bundle_root, bundle_manifest)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     try:
-        if args[:1] in (["install"], ["upgrade"], ["--install"], ["--upgrade"]):
+        if args[:1] in (["install"], ["--install"]):
             if len(args) != 3 or args[1] != "--bundle-root":
                 raise LifecycleError("lifecycle invocation is invalid")
             bundle_root = Path(args[2]).resolve()
             bundle_manifest = validate_bundle(bundle_root)
-            home = Path.home().resolve()
-            return (fresh_install if args[0] in {"install", "--install"} else upgrade)(home, bundle_root, bundle_manifest)
+            return fresh_install(Path.home().resolve(), bundle_root, bundle_manifest)
+        if args[:1] in (["upgrade"], ["--upgrade"]):
+            if len(args) >= 2 and args[1] == "--bundle-root":
+                if len(args) != 3:
+                    raise LifecycleError("lifecycle invocation is invalid")
+                bundle_root = Path(args[2]).resolve()
+                bundle_manifest = validate_bundle(bundle_root)
+                return upgrade(Path.home().resolve(), bundle_root, bundle_manifest)
+            if len(args) >= 2 and args[1] == "--product-root":
+                if safe_relative(args[2]) != PRODUCT_ROOT or len(args) not in {3, 5}:
+                    raise LifecycleError("lifecycle invocation is invalid")
+                archive_value = None
+                if len(args) == 5:
+                    if args[3] != "--from":
+                        raise LifecycleError("lifecycle invocation is invalid")
+                    archive_value = args[4]
+                return upgrade_from_archive(Path.home().resolve(), archive_value)
+            raise LifecycleError("lifecycle invocation is invalid")
         if args[:1] in (["status"], ["rollback"], ["uninstall"]):
             if len(args) != 3 or args[1] != "--product-root":
                 raise LifecycleError("lifecycle invocation is invalid")

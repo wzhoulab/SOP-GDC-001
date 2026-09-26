@@ -29,7 +29,9 @@ Linux and other unqualified platforms are unsupported.
 
 ## Quick Start
 
-For a formal v1.0.0 release, obtain the archive and its sidecar from the same
+### Current Formal release: v1.0.0
+
+For the Formal v1.0.0 release, obtain the archive and its sidecar from the same
 GitHub Release. The exact asset URL pattern is:
 
 ```text
@@ -38,7 +40,7 @@ https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.0.0/SOP-GDC-001-v1.
 ```
 
 Only an annotated `v1.0.0` tag and the matching archive and sidecar from that
-same Release establish the formal release identity. Do not use GitHub's
+same Release establish the Formal release identity. Do not use GitHub's
 automatically generated Source code archives as the product bundle.
 
 Transfer both files without changing their bytes. From the archive directory,
@@ -56,10 +58,24 @@ SOP-GDC-001 --doctor
 SOP-GDC-001 TCGA-BRCA
 ```
 
+### Local v1.1.0 candidate (not a formal release)
+
+The v1.1.0 source state is a candidate under review. It has no GitHub Release
+assets and is not the Current Formal product. A candidate archive can be built
+from the reviewed source with `scripts/build_bundle.py` and used for local
+installation or for the first upgrade from an installed v1.0.0:
+
+```bash
+sha256sum --check --strict SOP-GDC-001-v1.1.0.tar.gz.sha256
+tar -xzf SOP-GDC-001-v1.1.0.tar.gz
+cd SOP-GDC-001-v1.1.0
+./SOP-GDC-001 --install     # or --upgrade when v1.0.0 is already installed
+```
+
 Routine use and management commands run from the calling user's `HOME`.
-Install and upgrade are run from the extracted bundle root. The archive is one
-cross-platform bundle containing both official DTT 2.3 binaries; the dispatcher
-selects only the binary for the current qualified platform.
+Install and the first upgrade are run from the extracted bundle root. The
+archive is one cross-platform bundle containing both official DTT 2.3 binaries;
+the dispatcher selects only the binary for the current qualified platform.
 
 ## Routine TCGA project run
 
@@ -70,11 +86,46 @@ cd ~
 SOP-GDC-001 TCGA-BRCA
 ```
 
-Metadata preflight asks for one of the five approved scopes—All samples, All
-tumors, Primary, Relapse and metastasis, or Normal—and a gene type, then asks
-for `Proceed [P] / Quit [Q]` before expression transfer. Canonical all-samples,
-all-genes raw and display matrices are always produced; a non-default request
-also receives its corresponding derived raw/display pair.
+Metadata preflight shows the project, output location, GDC release, sample
+counts, and source-file estimate. The run then asks for a sample scope and a
+gene type through numbered menus:
+
+```text
+Sample scope or Quit [Q]:
+  1. All samples
+  2. All tumors
+  3. Primary
+  4. Relapse and metastasis
+  5. Normal
+```
+
+```text
+Gene type or Quit [Q]:
+  1. All
+  2. protein_coding
+  3. lncRNA
+  4. miRNA (GDC miRNA-seq recommended; backup only)
+  5. snRNA
+  6. snoRNA
+  7. rRNA
+```
+
+The menus accept their numbers, `Q`/`Quit` (case-insensitive) to cancel, and
+invalid or empty input asks again. Exact scope names and exact GENCODE v36
+`gene_type` strings, including types not listed in the menu (for example `TEC`),
+remain accepted. The selection is echoed as `Selected sample scope:` and
+`Selected gene type:`. Effective execution then requires one
+`Proceed [P] / Quit [Q]` confirmation; `Proceed` and `Quit` are accepted in
+full or as `P`/`Q`.
+
+Canonical all-samples, all-genes raw and display matrices are always produced;
+a non-default request also receives its corresponding derived raw/display pair.
+
+During execution the terminal shows `[STAGE] {STEP}...` messages when each step
+starts and `Downloaded: n/m samples` progress at every 50 verified samples plus
+the final actual count. `n` counts verified unique samples in the current
+selection; reused verified samples are counted once and retries do not count
+twice. Download progress does not itself establish delivery success.
 
 ## Common commands
 
@@ -88,13 +139,15 @@ SOP-GDC-001 --list
 SOP-GDC-001 --doctor
 SOP-GDC-001 --maintain
 SOP-GDC-001 --status
+SOP-GDC-001 --upgrade [--from <archive.tar.gz>]
 SOP-GDC-001 --rollback
 SOP-GDC-001 --uninstall
 ```
 
 `--version`, `--help`, `--list`, `--doctor`, and `--maintain` are HOME-only.
-`--list` reads current TCGA project metadata and does not download expression
-files. `--doctor` is read-only. `--maintain` performs the existing metadata-only
+`--list` reads current TCGA project metadata, prints left-aligned
+`PROJECT ID` / `PROJECT NAME` columns, and does not download expression files.
+`--doctor` is read-only. `--maintain` performs the existing metadata-only
 compatibility and candidate observation checks without activating a candidate,
 changing a release, or changing a project result.
 
@@ -106,10 +159,12 @@ Results are written below:
 ~/Lab_Project/Public_GDC/TCGA_<CODE>/
 ```
 
-Read the project `README.md` and `08_manifest/` first. `08_manifest/` is the
-machine-readable authority; reports explain execution and logs preserve event
-history. The next safe action is to inspect the manifest and Methods before
-using the matrices in a downstream analysis.
+Open the project `README.md` first; it is the researcher-facing seven-section
+Run report (run summary, Methods draft, key outputs, next steps, inputs and task
+scope, processing and interpretation, checks and limitations). `08_manifest/`
+remains the machine-readable authority; reports explain execution and logs
+preserve event history. The next safe action is to inspect the manifest and
+Methods before using the matrices in a downstream analysis.
 
 ## How to read the output
 
@@ -121,12 +176,20 @@ same project, source universe, planning release, scope, gene type, and frozen
 fingerprint remain valid. A failure or stopped review leaves the accepted tree
 unchanged; use `SOP-GDC-001 --doctor` from `HOME` to inspect preserved evidence.
 
+A completed run ends with `[SUCCESS]` and the actual result path; a stopped or
+failed run ends with `[FAIL]`, the recorded state, a short reason, retained
+evidence when one exists, and the Doctor command. A `PARTIAL` delivery keeps its
+missing-sample limitation visible in the `[SUCCESS]` summary.
+
 Canonical raw matrices contain unstranded counts. Canonical display matrices
 contain `log2(FPKM-UQ + 1)` values from source values. The GENCODE v36 product
 axis has 60,660 genes and five identity columns; the four STAR technical rows
 are excluded. The same canonical axis and sample identity rules are used by
-derived matrices. Missing genes, values, or annotations are `NA`; a source
-zero remains `0`.
+derived matrices. Missing genes, values, or annotations are `NA`; a source zero
+remains `0`. Derived small-RNA outputs (miRNA, snRNA, snoRNA, rRNA) are
+annotation-row extractions from standard RNA-seq, not dedicated mature small-RNA
+quantification; for mature miRNA studies, independent GDC miRNA-seq is
+recommended.
 
 Each project tree includes `08_manifest`, including source and status records,
 validation checks, and artifact inventory. The generated Methods describe the
@@ -140,16 +203,36 @@ complete-project conclusion.
 From an extracted bundle root:
 
 ```bash
-./SOP-GDC-001 --install
-./SOP-GDC-001 --upgrade
+./SOP-GDC-001 --install     # first installation
+./SOP-GDC-001 --upgrade     # first upgrade from an installed v1.0.0 layout
 ```
 
 Install stages and validates the bundle before activation. Repeated install or
 an existing release collision is refused without clobbering the active release.
-Upgrade retains one verified predecessor for rollback and changes the stable
-launcher only after the new release is validated. After rollback, a subsequent
-upgrade may reactivate the retained v1.0.0 release when its exact bytes still
-match the supplied bundle. From `HOME`, the installed launcher provides:
+
+The first upgrade from v1.0.0 uses the bundle-root route above because the
+installed v1.0.0 command has no archive upgrade entry. The v1.1.0 bundle root
+runs its own lifecycle against the installed v1.0.0 layout, retains v1.0.0 for
+rollback, and switches the stable command only after the new release is
+validated.
+
+After v1.1.0 is installed, the installed command upgrades from one released
+archive kept directly in `HOME`, together with its `.sha256` sidecar:
+
+```bash
+cd ~
+SOP-GDC-001 --upgrade
+# or select one exact archive explicitly:
+SOP-GDC-001 --upgrade --from "$HOME/Downloads/SOP-GDC-001-v1.1.0.tar.gz"
+```
+
+The sidecar must contain one standard `sha256sum`/`shasum` entry for the archive
+basename. Multiple candidate archives in `HOME` require `--from`. An already
+active identical version reports `ALREADY_CURRENT` without rewriting files.
+Rollback retains one verified predecessor, and a subsequent upgrade may
+reactivate it when its exact bytes still match the supplied archive.
+
+From `HOME`, the installed launcher provides:
 
 ```bash
 SOP-GDC-001 --status
@@ -157,9 +240,11 @@ SOP-GDC-001 --rollback
 SOP-GDC-001 --uninstall
 ```
 
-Uninstall removes only verified product-owned program objects. It preserves
-user data, unknown content, legacy protected content, Doctor/Maintain reports,
-and TCGA project results. It does not modify shell profiles, Gatekeeper,
+Uninstall removes only verified product-owned program objects. Its confirmation
+prompt is exactly `Continue uninstall? [Y/N]` and accepts `Y`/`Yes`/`N`/`No`
+case-insensitively; blank input, EOF, or interruption cancels. It preserves user
+data, unknown content, legacy protected content, Doctor/Maintain reports, and
+TCGA project results. It does not modify shell profiles, Gatekeeper,
 signatures, system settings, or a Python installation.
 
 ## Doctor and Maintain
@@ -171,10 +256,10 @@ SOP-GDC-001 --maintain
 ```
 
 Doctor reports preserved incomplete-delivery evidence and read-only runtime,
-installation, DTT, GENCODE, license, and provenance observations. Maintain
-uses the selected platform's pinned DTT identity and current metadata
-compatibility probes; it does not add a downloader, silently upgrade a
-reference or DTT, activate a candidate, or supersede a scientific result.
+installation, DTT, GENCODE, license, and provenance observations. Maintain uses
+the selected platform's pinned DTT identity and current metadata compatibility
+probes; it does not add a downloader, silently upgrade a reference or DTT,
+activate a candidate, or supersede a scientific result.
 
 ## Dependency, license and provenance boundary
 
@@ -182,17 +267,23 @@ The bundle owns both frozen official GDC Data Transfer Tool 2.3 binaries and
 GENCODE v36. `RELEASE_MANIFEST.json` format 2 records the two-platform map,
 minimum Python 3.11 runtime, DTT identities, GENCODE table/provenance
 identities, and complete release inventory. `SHA256SUMS` covers every bundle
-file except itself. DTT license and notice records are under `licenses/dtt/`.
+file except itself. Host runtime requirements are declared in
+[`config/product_dependencies.tsv`](config/product_dependencies.tsv). DTT
+license and notice records are under `licenses/dtt/`.
 
 ## Boundaries and version identity
 
 This product is TCGA-only and accepts one exact project per invocation. It does
 not provide CPTAC, TARGET, clinical, batch-project, or downstream-analysis
 workflows; it does not normalize, batch-correct, or infer unsupported values.
-It supports only WSL2 x86_64 and native macOS arm64 with Python >=3.11 and
-does not support native Linux or other unqualified platforms.
+It supports only WSL2 x86_64 and native macOS arm64 with Python >=3.11 and does
+not support native Linux or other unqualified platforms.
 
-v1.0.0 is the current release-surface target; a formal release claim requires
-the annotated tag and same-Release archive/sidecar identity described above.
-The repository's development branch, candidate construction process, and
-platform handoff are not user instructions and are not release identity.
+v1.0.0 remains the Current Formal release; a Formal claim for any version
+requires the annotated tag and same-Release archive/sidecar identity described
+above. The v1.1.0 source and any locally built v1.1.0 archive are a candidate
+under review, not a published Formal release. Development branches, candidate
+construction, and platform handoff are not user instructions and are not release
+identity. Stage and qualification evidence is organized in the repository's
+`validation/` directory with a location mapping; that evidence is development
+material and is not part of the product bundle.

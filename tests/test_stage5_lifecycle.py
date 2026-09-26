@@ -1,5 +1,6 @@
 import hashlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import stat
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import patch
 
 
@@ -22,7 +24,7 @@ def load_module(name, path):
     return module
 
 
-life = load_module("sop_gdc_lifecycle", ROOT / "python" / "sop_gdc_lifecycle.py")
+life = load_module("sop_gdc_lifecycle", ROOT / "lifecycle" / "lifecycle.py")
 builder = load_module("build_bundle", ROOT / "scripts" / "build_bundle.py")
 
 
@@ -50,9 +52,9 @@ class Stage5LifecycleTests(unittest.TestCase):
             self.assertEqual(life.fresh_install(home, bundle, manifest), 0)
         return home, bundle, manifest
 
-    def synthetic_predecessor_install(self, root, bundle, bundle_manifest, version):
+    def synthetic_predecessor_install(self, root, bundle, bundle_manifest, version, home=None):
         """Create a manifest-valid predecessor release for transaction tests."""
-        home = root / "upgrade-home"
+        home = home or root / "upgrade-home"
         entries = []
         for source, target in life.candidate_files(bundle, bundle_manifest):
             old_target = target.replace(f"/{life.VERSION}/", f"/{version}/").replace(f"SOP_GDC_001_v{life.VERSION}.py", f"SOP_GDC_001_v{version}.py")
@@ -84,6 +86,20 @@ class Stage5LifecycleTests(unittest.TestCase):
     def synthetic_v06_install(self, root, bundle, bundle_manifest):
         return self.synthetic_predecessor_install(root, bundle, bundle_manifest, "0.6.0")
 
+    def synthetic_v10_install(self, root, bundle, bundle_manifest, home=None):
+        return self.synthetic_predecessor_install(root, bundle, bundle_manifest, "1.0.0", home=home)
+
+    def make_archive(self, root):
+        dtt = root / "qualified-gdc-client"
+        dtt.write_text("#!/bin/sh\nprintf '2.3\\n'\n", encoding="utf-8")
+        dtt.chmod(0o755)
+        dtt_hash = hashlib.sha256(dtt.read_bytes()).hexdigest()
+        hashes = {"wsl2-x86_64": dtt_hash, "macos-arm64": dtt_hash}
+        archive = root / builder.ARCHIVE_NAME
+        with patch.object(builder, "DTT_SHA256_BY_PLATFORM", hashes), patch.object(life, "DTT_SHA256_BY_PLATFORM", hashes):
+            builder.build_bundle(ROOT, archive, dtt, dtt, host_platform="macos-arm64")
+        return archive, dtt_hash
+
     def test_builder_rejects_relative_dtt_even_if_qualified(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -105,8 +121,8 @@ class Stage5LifecycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             bundle, manifest = self.make_bundle(Path(directory))
             self.assertEqual(manifest["product_id"], "SOP-GDC-001")
-            self.assertEqual(manifest["sop_version"], "1.0.0")
-            self.assertEqual((bundle / "VERSION").read_text(encoding="utf-8"), "1.0.0\n")
+            self.assertEqual(manifest["sop_version"], life.VERSION)
+            self.assertEqual((bundle / "VERSION").read_text(encoding="utf-8"), f"{life.VERSION}\n")
             self.assertEqual(set(life.all_regular_files(bundle)), {entry["path"] for entry in manifest["files"]})
             self.assertTrue((bundle / "SHA256SUMS").is_file())
 
@@ -243,7 +259,7 @@ class Stage5LifecycleTests(unittest.TestCase):
                 self.assertEqual(life.upgrade(home, bundle, manifest), 0)
             self.assertFalse(target_core.exists())
             installed = json.loads((home / life.INSTALL_MANIFEST).read_text(encoding="utf-8"))
-            self.assertEqual(installed["sop_version"], "1.0.0")
+            self.assertEqual(installed["sop_version"], life.VERSION)
             self.assertTrue((home / life.STABLE_COMMAND).is_file())
 
     def test_exact_v06_upgrade_removes_only_owned_predecessor(self):
@@ -258,7 +274,7 @@ class Stage5LifecycleTests(unittest.TestCase):
             with patch.object(life, "DTT_SHA256_BY_PLATFORM", {key: dtt_hash for key in life.DTT_SHA256_BY_PLATFORM}):
                 self.assertEqual(life.upgrade(home, bundle, manifest), 0)
             installed = life.validate_installed_manifest(home)
-            self.assertEqual(installed["sop_version"], "1.0.0")
+            self.assertEqual(installed["sop_version"], life.VERSION)
             self.assertTrue((home / life.PRODUCT_ROOT / "releases" / "0.6.0").is_dir())
             self.assertEqual(installed["previous_releases"], ["0.6.0"])
             self.assertTrue(sentinel.is_file())
@@ -356,6 +372,133 @@ class Stage5LifecycleTests(unittest.TestCase):
             self.assertEqual(sentinel.read_bytes(), b"do not change\n")
             self.assertFalse((home / life.PRODUCT_ROOT / "releases" / life.VERSION).exists())
             self.assertTrue((home / life.PRODUCT_ROOT / "releases" / "0.5.0").is_dir())
+
+    def test_uninstall_prompt_is_exact_and_reprompts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home, _, _ = self.install_bundle(root)
+            dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
+            hashes = {key: dtt_hash for key in life.DTT_SHA256_BY_PLATFORM}
+            answers = iter(["maybe", "n"])
+            output = io.StringIO()
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", hashes), redirect_stdout(output):
+                self.assertEqual(life.uninstall(home, lambda: next(answers)), 0)
+            text = output.getvalue()
+            self.assertIn("Continue uninstall? [Y/N]", text)
+            self.assertIn("Enter Y or Yes to uninstall, or N or No to cancel.", text)
+            self.assertIn("Uninstall cancelled; no files were changed.", text)
+            self.assertTrue((home / life.INSTALL_MANIFEST).is_file())
+
+            blank = io.StringIO()
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", hashes), redirect_stdout(blank):
+                self.assertEqual(life.uninstall(home, lambda: ""), 0)
+            self.assertIn("Uninstall cancelled; no files were changed.", blank.getvalue())
+
+            def interrupted():
+                raise KeyboardInterrupt
+
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", hashes), redirect_stdout(io.StringIO()):
+                self.assertEqual(life.uninstall(home, interrupted), 0)
+            self.assertTrue((home / life.INSTALL_MANIFEST).is_file())
+
+            confirmed = io.StringIO()
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", hashes), redirect_stdout(confirmed):
+                self.assertEqual(life.uninstall(home, lambda: " YES "), 0)
+            self.assertIn("Uninstalled", confirmed.getvalue())
+            self.assertFalse((home / life.INSTALL_MANIFEST).exists())
+
+    def test_installed_archive_upgrade_from_home_and_already_current(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle, manifest = self.make_bundle(root)
+            archive, dtt_hash = self.make_archive(root)
+            home = root / "archive-home"
+            self.synthetic_v10_install(root, bundle, manifest, home=home)
+            sentinel = home / "user-project" / "result.tsv"
+            sentinel.parent.mkdir(parents=True)
+            sentinel.write_bytes(b"preserve\n")
+            shutil.copyfile(archive, home / archive.name)
+            shutil.copyfile(archive.with_name(archive.name + ".sha256"), home / f"{archive.name}.sha256")
+            hashes = {"wsl2-x86_64": dtt_hash, "macos-arm64": dtt_hash}
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", hashes):
+                self.assertEqual(life.upgrade_from_archive(home), 0)
+            installed = life.validate_installed_manifest(home)
+            self.assertEqual(installed["sop_version"], life.VERSION)
+            self.assertEqual(installed["previous_releases"], ["1.0.0"])
+            self.assertTrue((home / life.PRODUCT_ROOT / "releases" / "1.0.0").is_dir())
+            self.assertEqual(sentinel.read_bytes(), b"preserve\n")
+            output = io.StringIO()
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", hashes), redirect_stdout(output):
+                self.assertEqual(life.upgrade_from_archive(home), 0)
+            self.assertIn("ALREADY_CURRENT", output.getvalue())
+            self.assertEqual(life.validate_installed_manifest(home), installed)
+
+    def test_installed_archive_upgrade_explicit_from_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle, manifest = self.make_bundle(root)
+            archive, dtt_hash = self.make_archive(root)
+            home = root / "from-home"
+            self.synthetic_v10_install(root, bundle, manifest, home=home)
+            hashes = {"wsl2-x86_64": dtt_hash, "macos-arm64": dtt_hash}
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", hashes):
+                self.assertEqual(life.upgrade_from_archive(home, str(archive)), 0)
+            self.assertEqual(life.validate_installed_manifest(home)["sop_version"], life.VERSION)
+
+    def test_archive_upgrade_fails_closed_without_mutation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle, manifest = self.make_bundle(root)
+            archive, dtt_hash = self.make_archive(root)
+            home = root / "closed-home"
+            self.synthetic_v10_install(root, bundle, manifest, home=home)
+            hashes = {"wsl2-x86_64": dtt_hash, "macos-arm64": dtt_hash}
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", hashes):
+                with self.assertRaisesRegex(life.LifecycleError, "no SOP-GDC-001-v"):
+                    life.upgrade_from_archive(home)
+                shutil.copyfile(archive, home / archive.name)
+                with self.assertRaisesRegex(life.LifecycleError, "sidecar is missing"):
+                    life.upgrade_from_archive(home)
+                shutil.copyfile(archive.with_name(archive.name + ".sha256"), home / f"{archive.name}.sha256")
+                with (home / archive.name).open("ab") as handle:
+                    handle.write(b"tampered")
+                with self.assertRaisesRegex(life.LifecycleError, "checksum does not match"):
+                    life.upgrade_from_archive(home)
+            self.assertEqual(life.validate_installed_manifest(home)["sop_version"], "1.0.0")
+
+    def test_archive_discovery_requires_explicit_selection_when_ambiguous(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home = root / "ambiguous-home"
+            home.mkdir()
+            for name in (builder.ARCHIVE_NAME, "SOP-GDC-001-v1.0.0.tar.gz"):
+                (home / name).write_bytes(b"placeholder")
+            with self.assertRaisesRegex(life.LifecycleError, "multiple candidate archives"):
+                life.find_home_archive(home)
+
+    def test_v10_first_upgrade_rollback_and_reactivation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle, manifest = self.make_bundle(root)
+            home, _ = self.synthetic_v10_install(root, bundle, manifest)
+            sentinel = home / "user-project" / "result.tsv"
+            sentinel.parent.mkdir(parents=True)
+            sentinel.write_bytes(b"preserve\n")
+            dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
+            hashes = {key: dtt_hash for key in life.DTT_SHA256_BY_PLATFORM}
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", hashes):
+                self.assertEqual(life.upgrade(home, bundle, manifest), 0)
+                upgraded = life.validate_installed_manifest(home)
+                self.assertEqual(upgraded["active_release"], life.VERSION)
+                self.assertEqual(upgraded["previous_releases"], ["1.0.0"])
+                self.assertTrue((home / life.PRODUCT_ROOT / "releases" / "1.0.0" / "SOP_GDC_001_v1.0.0.py").is_file())
+                self.assertEqual(life.rollback(home), 0)
+                self.assertEqual(life.validate_installed_manifest(home)["active_release"], "1.0.0")
+                self.assertEqual(life.upgrade(home, bundle, manifest), 0)
+            reactivated = life.validate_installed_manifest(home)
+            self.assertEqual(reactivated["active_release"], life.VERSION)
+            self.assertEqual(reactivated["previous_releases"], ["1.0.0"])
+            self.assertEqual(sentinel.read_bytes(), b"preserve\n")
 
     def test_unknown_manifest_predecessor_refuses_without_mutation(self):
         with tempfile.TemporaryDirectory() as directory:

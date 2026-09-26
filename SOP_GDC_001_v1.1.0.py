@@ -35,7 +35,11 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 PRODUCT_NAME = "SOP-GDC-001"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
+# Accepted-result manifests from these versions remain loadable so that an
+# existing COMPLETE result keeps its no-clobber protection and an existing
+# PARTIAL result can still be repaired under its frozen plan after upgrade.
+ACCEPTED_RESULT_VERSIONS = frozenset({"0.3.0", "1.0.0", VERSION})
 API_BASE = "https://api.gdc.cancer.gov"
 USER_AGENT = f"{PRODUCT_NAME}/{VERSION}"
 RELEASE_ROOT = Path(__file__).resolve().parent
@@ -58,7 +62,10 @@ DTT_TEST_SHA256: str | None = None
 GENCODE_TABLE_SHA256 = "ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355"
 GENCODE_PROVENANCE_SHA256 = "0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d"
 TRANSFER_CONNECTIONS = 4
-CHUNK_SIZE = 100
+# One DTT invocation covers at most 50 selected files.  Each selected file is
+# exactly one GDC sample, so a chunk boundary is also a real 50-sample progress
+# boundary rather than an arbitrary technical batch.
+CHUNK_SIZE = 50
 MAX_FILE_ATTEMPTS = 3
 MATRIX_SAMPLE_BLOCK_SIZE = 16
 MANAGEMENT_COMMANDS = frozenset({"--version", "--help", "--list", "--doctor", "--maintain"})
@@ -79,6 +86,21 @@ SCOPE_SLUGS = {
     "Relapse and metastasis": "relapse_and_metastasis",
     "Normal": "normal",
 }
+# The numbered Gene type menu shows the common choices.  The parenthetical is
+# display text only; the internal value remains the exact gene_type "miRNA".
+# An exact gene_type from the current GENCODE v36 reference that is not listed
+# here remains an accepted input (for example TEC or processed_pseudogene), so
+# the menu does not narrow the supported selection grammar.
+GENE_TYPE_MENU = (
+    ("All", "ALL"),
+    ("protein_coding", "protein_coding"),
+    ("lncRNA", "lncRNA"),
+    ("miRNA (GDC miRNA-seq recommended; backup only)", "miRNA"),
+    ("snRNA", "snRNA"),
+    ("snoRNA", "snoRNA"),
+    ("rRNA", "rRNA"),
+)
+SMALL_RNA_GENE_TYPES = ("miRNA", "snRNA", "snoRNA", "rRNA")
 EXPRESSION_FILTER = {
     "data_category": "Transcriptome Profiling",
     "data_type": "Gene Expression Quantification",
@@ -941,6 +963,28 @@ def transfer_files(staging: Path, selected: Mapping[str, Mapping[str, str]], log
             if not any(record.get("file_id") == file_id and record.get("validated") is True for record in attempts):
                 attempts.append({"file_id": file_id, "attempt": attempts_by_file.get(file_id, 0), "chunk": 0, "dtt_outcome": {"resume_source_validation": True}, "validated": True, "expected_md5": expected["md5sum"], "expected_size": expected["file_size"]})
     json_dump(attempt_record_path, attempts)
+    # Progress counts verified unique samples in the current selection set.
+    # source_paths only gains a key after size+md5 validation, so retries and
+    # repeated attempts cannot be double counted, and a resumed verified source
+    # is counted once as a reuse rather than as a new network download.
+    total = len(selected)
+    next_report_node = 50
+    last_reported = -1
+
+    def report(done: int, *, final: bool = False) -> None:
+        nonlocal next_report_node, last_reported
+        while next_report_node <= done:
+            if done != last_reported:
+                print(f"Downloaded: {done}/{total} samples", flush=True)
+                last_reported = done
+            next_report_node += 50
+        if final and done != last_reported:
+            print(f"Downloaded: {done}/{total} samples", flush=True)
+            last_reported = done
+
+    if source_paths:
+        log_lines.append(f"[EVENT] resumed validated sources={len(source_paths)} pending={len(pending)}")
+        report(len(source_paths))
     for round_number in range(1, MAX_FILE_ATTEMPTS + 1):
         if not pending:
             break
@@ -971,11 +1015,13 @@ def transfer_files(staging: Path, selected: Mapping[str, Mapping[str, str]], log
                     os.replace(found, source_dir / file_id)
                     source_paths[file_id] = source_dir / file_id
                     pending.discard(file_id)
+                    report(len(source_paths))
                 elif attempt_number >= MAX_FILE_ATTEMPTS:
                     pending.discard(file_id)
             shutil.rmtree(attempt_dir, ignore_errors=True)
             manifest_path.unlink(missing_ok=True)
             json_dump(attempt_record_path, attempts)
+    report(len(source_paths), final=True)
     return source_paths, attempts, dtt_path, dtt_version, dtt_arch
 
 
@@ -1377,8 +1423,13 @@ def current_tcga_projects(client: GDCClient) -> tuple[list[dict[str, str]], list
 
 
 def list_output(release: str, projects: Sequence[Mapping[str, str]]) -> str:
-    lines = [f"Current TCGA projects: {len(projects)}", f"GDC release: {release}", "", "PROJECT ID  PROJECT NAME"]
-    lines.extend(f"{row['project_id']}  {row['project_name']}" for row in projects)
+    # Left-align both columns on the widest first-column value (the header or
+    # an actual project ID) plus exactly two spaces; never rely on tab stops
+    # and never truncate a project ID or name.
+    identifier_width = max([len("PROJECT ID")] + [len(str(row["project_id"])) for row in projects])
+    lines = [f"Current TCGA projects: {len(projects)}", f"GDC release: {release}", "",
+             f"{'PROJECT ID':<{identifier_width}}  PROJECT NAME"]
+    lines.extend(f"{row['project_id']:<{identifier_width}}  {row['project_name']}" for row in projects)
     lines.extend(("", "Run a project with:", f"{PRODUCT_NAME} TCGA-OV"))
     return "\n".join(lines) + "\n"
 
@@ -1556,25 +1607,132 @@ def read_choice(input_fn: Callable[[], str]) -> str:
         return "Q"
 
 
+def _read_control_or_value(input_fn: Callable[[], str]) -> tuple[str, str]:
+    """Return ("cancel", "") for Q/Quit, EOF, or interruption; else ("value", answer)."""
+    answer = read_choice(input_fn)
+    if answer.lower() in {"q", "quit"}:
+        return "cancel", ""
+    return "value", answer
+
+
 def choose_scope_and_gene(metadata: MetadataRun, input_fn: Callable[[], str]) -> tuple[str, str] | None:
-    print("Sample scope:")
-    for index, scope in enumerate(SCOPE_NAMES, 1):
-        print(f"  {index}. {scope}")
-    scope_input = read_choice(input_fn)
-    scope = SCOPE_NAMES[int(scope_input) - 1] if scope_input.isdigit() and 1 <= int(scope_input) <= len(SCOPE_NAMES) else scope_input if scope_input in SCOPE_NAMES else ""
-    if not scope:
-        print("STOPPED_FOR_REVIEW: invalid sample scope; no expression data were downloaded.")
-        return None
+    while True:
+        print("Sample scope or Quit [Q]:")
+        for index, scope in enumerate(SCOPE_NAMES, 1):
+            print(f"  {index}. {scope}")
+        print()
+        print("Selection:")
+        kind, scope_input = _read_control_or_value(input_fn)
+        if kind == "cancel":
+            return None
+        if scope_input.isdigit() and 1 <= int(scope_input) <= len(SCOPE_NAMES):
+            scope = SCOPE_NAMES[int(scope_input) - 1]
+            break
+        if scope_input in SCOPE_NAMES:
+            scope = scope_input
+            break
+        print("Enter a number from 1 to 5, an exact scope name, or Q to quit.")
     types = sorted({row["gene_type"] for row in load_gene_table()}, key=ascii_sort_key)
-    print("Gene type (ALL or one exact gene_type):")
-    gene_input = read_choice(input_fn)
-    gene_type = "ALL" if gene_input == "ALL" else gene_input if gene_input in types else ""
-    if not gene_type:
-        print("STOPPED_FOR_REVIEW: invalid gene type; no expression data were downloaded.")
-        return None
+    while True:
+        print("Gene type or Quit [Q]:")
+        for index, (label, _value) in enumerate(GENE_TYPE_MENU, 1):
+            print(f"  {index}. {label}")
+        print("  Or enter one exact gene_type from the current GENCODE v36 reference.")
+        print()
+        print("Selection:")
+        kind, gene_input = _read_control_or_value(input_fn)
+        if kind == "cancel":
+            return None
+        if gene_input.isdigit() and 1 <= int(gene_input) <= len(GENE_TYPE_MENU):
+            gene_type = GENE_TYPE_MENU[int(gene_input) - 1][1]
+            break
+        if gene_input in {"ALL", "All"}:
+            gene_type = "ALL"
+            break
+        if gene_input in types:
+            gene_type = gene_input
+            break
+        print("Enter a number from 1 to 7, one exact GENCODE v36 gene_type, or Q to quit.")
     selected_count = sum(scope_member(row, scope) for row in metadata.sample_rows if row["disposition"] == "ACCEPTED")
-    print(f"Selected: {scope} + {gene_type}; canonical pair plus {'derived pair' if scope != 'All samples' or gene_type != 'ALL' else 'no duplicate derived pair'}; samples={selected_count}.")
+    print(f"Selected sample scope: {scope}")
+    print(f"Selected gene type: {gene_type}")
+    if scope == "All samples" and gene_type == "ALL":
+        print(f"Canonical all-samples/all-genes raw and display matrices are always generated; no separate derived pair is produced for this default selection; samples={selected_count}.")
+    else:
+        print("Canonical all-samples/all-genes raw and display matrices are always generated; this selection adds its corresponding derived raw/display pair.")
     return scope, gene_type
+
+
+def confirm_proceed(input_fn: Callable[[], str]) -> bool:
+    """One explicit pre-execution confirmation; True only for P/Proceed."""
+    while True:
+        print("Proceed [P] / Quit [Q]")
+        answer = read_choice(input_fn).lower()
+        if answer in {"p", "proceed"}:
+            return True
+        if answer in {"q", "quit"}:
+            return False
+        print("Enter P or Proceed to continue, or Q or Quit to cancel.")
+
+
+def print_stage(step: str) -> None:
+    """Show one BENEDICT stage message when the named step actually starts."""
+    print(f"[STAGE] {step}...", flush=True)
+
+
+FAILURE_STEP_NAMES = {
+    "metadata_preflight": "metadata preflight",
+    "resume_preflight": "resume preflight",
+    "pre_transfer": "preflight",
+    "transfer": "expression transfer",
+    "validation": "source validation",
+    "publication": "publication",
+    "repair_preflight": "repair preflight",
+    "repair_transfer": "repair transfer",
+    "repair_validation": "repair validation",
+    "repair_publication": "repair publication",
+}
+
+
+def failure_evidence_path(home: Path, project_id: str, run_id: str, state: str) -> Path:
+    return home / "Lab_Project" / "Public_GDC" / "_run_records" / f"{project_id}_{run_id}_{state}"
+
+
+def print_failure(step: str, state: str, error_code: str, message: str, *, evidence: Path | None) -> None:
+    """Report a stopped or failed task with its state, cause, and safe next action."""
+    print(f"[FAIL] {PRODUCT_NAME} stopped during {step}.", file=sys.stderr)
+    print(f"State: {state}; {error_code}", file=sys.stderr)
+    print(f"Reason: {message}", file=sys.stderr)
+    if evidence is not None:
+        print(f"Evidence: {evidence}", file=sys.stderr)
+    else:
+        print("Evidence: no run evidence was retained for this early stop.", file=sys.stderr)
+    print("For more information, run from Home:", file=sys.stderr)
+    print("  cd ~", file=sys.stderr)
+    print(f"  {PRODUCT_NAME} --doctor", file=sys.stderr)
+
+
+def print_cancelled(*, repair: bool = False) -> None:
+    """Report a user cancellation without inventing a scientific failure."""
+    print(f"[FAIL] {PRODUCT_NAME} cancelled before execution.", file=sys.stderr)
+    print("State: STOPPED_FOR_REVIEW; user_quit", file=sys.stderr)
+    if repair:
+        print("Reason: cancelled by the user; the accepted PARTIAL result remains unchanged.", file=sys.stderr)
+    else:
+        print("Reason: cancelled by the user; the formal action was not started and no expression data were downloaded.", file=sys.stderr)
+    print("Evidence: no run evidence was retained because execution did not start.", file=sys.stderr)
+    print("For more information, run from Home:", file=sys.stderr)
+    print("  cd ~", file=sys.stderr)
+    print(f"  {PRODUCT_NAME} --doctor", file=sys.stderr)
+
+
+def print_success_results(root: Path, status_value: str, delivered: int, planned: int) -> None:
+    print(f"[SUCCESS] {PRODUCT_NAME} completed.")
+    if status_value == "PARTIAL":
+        print(f"Status: PARTIAL; delivered {delivered}/{planned} samples. Failed samples are omitted and recorded in 08_manifest.")
+    else:
+        print(f"Status: COMPLETE; delivered {delivered}/{planned} samples.")
+    print(f"Results: {root}")
 
 
 def source_universe_payload(metadata: MetadataRun) -> dict[str, Any]:
@@ -1696,7 +1854,7 @@ def load_accepted_plan(root: Path, project_id: str) -> dict[str, Any]:
     if not root.is_dir():
         raise ReviewError("accepted project root is not a directory", error_code="accepted_identity")
     manifest = _read_json_object(root / "08_manifest" / "run_manifest.json", "accepted_identity")
-    if manifest.get("sop_version") not in {"0.3.0", VERSION} or manifest.get("schema_version") not in {"0.3.0", VERSION}:
+    if manifest.get("sop_version") not in ACCEPTED_RESULT_VERSIONS or manifest.get("schema_version") not in ACCEPTED_RESULT_VERSIONS:
         raise ReviewError("accepted result is not a supported legacy or current record", error_code="accepted_identity")
     if manifest.get("project_id") != project_id or not text(manifest.get("run_id")):
         raise ReviewError("accepted result project or run identity is invalid", error_code="accepted_identity")
@@ -2051,20 +2209,171 @@ def validation_rows(metadata: MetadataRun, delivered: Sequence[Mapping[str, str]
     ]
 
 
-def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[str, str]], scope: str, gene_type: str, status: str, paths: Mapping[str, Path]) -> None:
-    prefix = f"TCGA_{project_code(metadata.project_id)}"
-    text_value = "\n".join(
-        (
-            f"# SOP-GDC-001 result: {metadata.project_id}", "", f"Status: {status}",
-            f"GDC Data Release: {metadata.state['data_release_version']} ({metadata.state['data_release_date']})",
-            f"Delivered samples: {len(delivered)}; selected scope: {scope}; selected gene type: {gene_type}", "",
-            "## File guide", "This project tree is the single accepted project tree. Machine authority is in 08_manifest; reports explain the run and logs preserve event history.",
-            "", "## Methods", "The exact TCGA project was confirmed from GDC project metadata. Expression candidates were released, open, harmonized RNA-Seq STAR - Counts TSV Gene Expression Quantification objects. DNU, Center QC failed and Redaction annotations exclude only their entity lineage; other annotations are recorded.",
-            "Each matrix column is one unique GDC sample and is named by exact sample.submitter_id. Aliquot/file replicates use Broad GDAC RNA precedence H > R > T, then later plate and full aliquot barcode. The product-owned GENCODE v36 five-column axis has 60,660 genes and excludes the four STAR technical rows.",
-            "Canonical raw counts are unstranded counts. Canonical display values are log2(FPKM-UQ + 1) from values present in the source file. Missing genes/values/annotations are NA; zero remains 0. No filtering, normalization or downstream analysis is performed.",
-            "", "## Limitations", "A PARTIAL result records permanently failed files and omits their samples rather than creating all-NA columns. Downstream analyses and production installation are outside this release.", "",
-        )
+def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[str, str]], scope: str, gene_type: str, status: str, paths: Mapping[str, Path], derived_paths: Sequence[Path], checks: Sequence[Mapping[str, str]], genes: Sequence[Mapping[str, str]]) -> None:
+    """Generate the researcher-facing Run README.
+
+    The seven sections follow the agreed BENEDICT Run README order and use only
+    facts already owned by the run (status, counts, selected scope, matrix
+    paths, checks).  Machine traceability stays in 08_manifest; this report
+    never introduces a competing authority.
+    """
+    project_id = metadata.project_id
+    prefix = f"TCGA_{project_code(project_id)}"
+    planned = len(metadata.selected_files)
+    delivered_count = len(delivered)
+    failed_count = planned - delivered_count
+    accepted_count = sum(1 for row in metadata.sample_rows if row["disposition"] == "ACCEPTED")
+    excluded_count = sum(1 for row in metadata.sample_rows if row["disposition"] in {"EXCLUDED", "UNSUPPORTED"})
+    release = metadata.state["data_release_version"]
+    release_date = metadata.state["data_release_date"]
+    derived_row_count = len([gene for gene in genes if gene_type == "ALL" or gene["gene_type"] == gene_type]) if derived_paths else 0
+
+    def rel(path: Path) -> str:
+        return path.relative_to(root).as_posix()
+
+    def link(label: str, path: Path) -> str:
+        return f"[{label}]({rel(path)})"
+
+    if status == "COMPLETE":
+        outcome = "COMPLETE — all planned samples were delivered and validated."
+    else:
+        outcome = f"PARTIAL — {delivered_count} of {planned} planned samples were delivered; {failed_count} permanently failed samples are omitted."
+    if failed_count:
+        main_limitation = f"{failed_count} of {planned} planned samples permanently failed transfer and are omitted from the matrices; the accepted tree remains repairable under its frozen plan."
+    elif gene_type in SMALL_RNA_GENE_TYPES:
+        main_limitation = f"The {gene_type} derived output is an annotation-row extraction from standard RNA-seq and is not equivalent to a dedicated mature small-RNA quantification."
+    else:
+        main_limitation = "No run-specific limitation was recorded beyond the documented product boundaries."
+    if derived_paths:
+        delivered_line = f"{delivered_count} of {planned} planned samples (one matrix column each); derived {gene_type} matrices cover the selected scope."
+        coverage_line = f"{scope} scope selected; canonical matrices always cover all delivered samples and all genes; the derived pair reflects the requested scope and gene type."
+    else:
+        delivered_line = f"{delivered_count} of {planned} planned samples (one matrix column each); default selection, no separate derived pair."
+        coverage_line = "All samples and all genes; canonical matrices cover every delivered sample and the full GENCODE v36 axis."
+    methods = (
+        f"Released open harmonized TCGA RNA-seq gene expression quantification files (STAR - Counts, TSV) for {project_id} were selected from GDC data release {release}, "
+        "excluding DNU, Center QC failed, and Redaction lineages and resolving sample file replicates with Broad GDAC RNA precedence H > R > T. "
+        "Unstranded raw counts and log2(FPKM-UQ + 1) display values were organized on the GENCODE v36 gene axis (60,660 genes); missing values are recorded as NA and source zeros remain 0."
     )
+    if failed_count:
+        methods += f" This draft covers only the {delivered_count} samples that passed transfer validation; failed samples are recorded in the manifest and omitted from the matrices."
+
+    output_rows = [
+        ("Canonical raw counts", paths["canonical_raw"], f"Unstranded counts for all delivered samples and the full GENCODE v36 axis ({len(genes)} genes)", "Primary matrix for count-based analysis; values are source counts without normalization."),
+        ("Canonical display values", paths["canonical_display"], f"log2(FPKM-UQ + 1) values for the same samples and gene axis", "Display-scale companion of the canonical raw matrix for the same samples."),
+    ]
+    if derived_paths:
+        output_rows.append(("Derived raw counts", derived_paths[0], f"Unstranded counts restricted to {gene_type} genes ({derived_row_count} rows) for the {scope} scope", "Count matrix for the requested scope and gene type."))
+        output_rows.append(("Derived display values", derived_paths[1], "log2(FPKM-UQ + 1) for the same derived selection", "Display-scale companion of the derived raw matrix."))
+    output_table = "\n".join(
+        f"| {label} | {link(path.name, path)} | {contents} | {use} |" for label, path, contents, use in output_rows
+    )
+    checks_table = "\n".join(f"| {text(row.get('check_id'))} | {text(row.get('status'))} | {text(row.get('detail'))} |" for row in checks)
+    limitations: list[str] = []
+    if failed_count:
+        limitations.append(f"{failed_count} of {planned} planned samples permanently failed transfer and are omitted from the matrices; the accepted tree remains repairable under its frozen plan.")
+    if gene_type in SMALL_RNA_GENE_TYPES:
+        limitations.append(f"The {gene_type} derived output is an annotation-row extraction from standard RNA-seq and is not equivalent to a dedicated mature small-RNA quantification.")
+        if gene_type == "miRNA":
+            limitations.append("For mature miRNA studies, independent GDC miRNA-seq data are recommended instead of this annotation-row extraction.")
+    if not limitations:
+        limitations.append("No run-specific limitation was recorded beyond the documented product boundaries.")
+    limitations.append("Normalization, batch correction, statistics, and downstream interpretation are outside this SOP and were not performed.")
+    limitations_text = "\n".join(f"- {item}" for item in limitations)
+    next_steps = [
+        f"Confirm the delivered set and integrity values in [08_manifest/run_manifest.json]({rel(paths['run_manifest'])}) and [{rel(paths['inventory'])}]({rel(paths['inventory'])}).",
+        "Use the canonical raw or display matrix as the starting point for downstream analysis; the derived pair, when present, keeps the same gene and sample identity rules for the requested selection.",
+    ]
+    if failed_count:
+        next_steps.append(f"Re-run `SOP-GDC-001 {project_id}` from Home to attempt repair of the remaining {failed_count} samples; the accepted tree remains unchanged if repair is declined or fails.")
+    else:
+        next_steps.append("No recovery action is required for this result.")
+    next_steps_text = "\n".join(f"{index}. {item}" for index, item in enumerate(next_steps, 1))
+    text_value = "\n".join((
+        f"# {project_id} — Run report",
+        "",
+        f"**SOP:** {PRODUCT_NAME} {VERSION}  ",
+        f"**Run:** {rel(paths['run_manifest'])} · **Date:** {utc_now()}",
+        "",
+        "## 1. Run summary",
+        "",
+        f"**Outcome: {outcome}**",
+        "",
+        f"Released open harmonized TCGA RNA-seq expression data for {project_id} (GDC data release {release}, {release_date}) were selected, transferred, and organized into canonical all-samples/all-genes matrices.",
+        "",
+        f"- **Delivered:** {delivered_line}",
+        f"- **Coverage:** {coverage_line}",
+        f"- **Main limitation:** {main_limitation}",
+        f"- **Start here:** {link('Canonical raw counts', paths['canonical_raw'])}",
+        "",
+        "## 2. Methods draft",
+        "",
+        "*Suggested wording for researcher review and adaptation.*",
+        "",
+        methods,
+        "",
+        "## 3. Key outputs",
+        "",
+        "The canonical raw matrix is the recommended first file for count-based analysis; the display matrix carries the same sample and gene identity on the log2(FPKM-UQ + 1) scale.",
+        "",
+        "| Output | File | Contents | Intended use |",
+        "| --- | --- | --- | --- |",
+        output_table,
+        "",
+        "## 4. Next steps",
+        "",
+        next_steps_text,
+        "",
+        "## 5. Inputs and task scope",
+        "",
+        f"- **Data source and input:** GDC project {project_id} ({text(metadata.project.get('name'))}), released open harmonized RNA-Seq STAR - Counts TSV expression files.",
+        "- **Organism:** Homo sapiens (TCGA program).",
+        f"- **Selected task:** Canonical all samples + all genes; requested derived selection: {scope} + {gene_type}.",
+        "- **Analysis or delivery unit:** One unique GDC sample per matrix column, named by the exact sample.submitter_id.",
+        "",
+        "| Scope | Count and unit | Meaning |",
+        "| --- | --- | --- |",
+        f"| Selected for this task | {accepted_count} samples | Samples with accepted expression files after annotation exclusions and eligibility checks. |",
+        f"| Expected delivery | {planned} canonical sample columns" + (f" plus {derived_row_count} derived gene rows" if derived_paths else "") + " | Canonical matrices always cover all delivered samples and genes; the derived pair reflects the requested selection. |",
+        f"| Accepted or delivered | {delivered_count} samples | Samples whose selected file passed size and MD5 verification and is present in the matrices. |",
+        f"| Excluded before selection | {excluded_count} samples | Samples excluded by DNU, Center QC failed, Redaction, or unsupported-file eligibility; recorded in 01_metadata. |",
+        f"| Not completed | {failed_count} samples | Planned samples whose transfer permanently failed; recorded in 08_manifest. |",
+        "| Unresolved scope | None | The selection basis was fully resolved from the GDC release recorded for this run. |",
+        "",
+        "## 6. Processing and interpretation",
+        "",
+        "GDC provided the source expression values; this SOP performed selection, exclusion, replicate resolution, matrix organization, and derived filtering.",
+        "",
+        "| Operation performed in this run | Actual method or choice | Effect on the delivered result |",
+        "| --- | --- | --- |",
+        "| Project metadata confirmation | Released/open TCGA project record | Confirms the exact project identity and release context. |",
+        "| Expression file selection | Released open harmonized RNA-Seq STAR - Counts TSV Gene Expression Quantification | Defines the candidate source files. |",
+        "| Annotation exclusions | DNU, Center QC failed, Redaction lineages only | Removes affected sample lineages; other annotations remain recorded. |",
+        "| Replicate resolution | Broad GDAC RNA precedence H > R > T, then later plate, then full aliquot barcode | Selects exactly one source file per sample. |",
+        "| Canonical matrix construction | GENCODE v36 five-column gene axis; 60,660 genes; four STAR technical rows excluded | Produces the canonical raw/display pair. |",
+        ("| Derived selection | Exact gene_type and sample-scope filter | Produces the requested derived raw/display pair. |" if derived_paths else "| Derived selection | Not requested (default All samples + ALL) | No separate derived pair is produced. |"),
+        "",
+        "- **Reference used:** GENCODE v36 (GRCh38.p13), five-column gene table including gdc_gene_id, official symbol, Entrez, Ensembl, and gene_type.",
+        "- **Data organization:** Matrix rows follow the GENCODE v36 axis order; columns are delivered samples named by sample.submitter_id in C-locale byte order.",
+        "- **Values and scale:** Raw matrices contain unstranded counts; display matrices contain log2(FPKM-UQ + 1). Missing genes or values are NA; a source zero remains 0.",
+        "- **Relationship between outputs:** The canonical pair always covers all delivered samples and all genes; the derived pair is an exact scope/gene-type subset of the same identity rules.",
+        "- **Outside this run's scope:** Normalization, batch correction, differential expression, statistical testing, clinical interpretation, and cross-project integration were not performed.",
+        "",
+        "## 7. Checks and limitations",
+        "",
+        "| Check | Observed outcome | Detail |",
+        "| --- | --- | --- |",
+        checks_table,
+        "",
+        "**Limitations affecting use**",
+        "",
+        limitations_text,
+        "",
+        "Machine-readable details for this run: 08_manifest/run_manifest.json, 08_manifest/validation_checks.tsv, and 08_manifest/artifact_inventory.tsv.",
+        "",
+        f"Status: {status}.",
+        "",
+    ))
     (root / "README.md").write_text(text_value, encoding="utf-8", newline="\n")
 
 
@@ -2329,11 +2638,13 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
     }
     try:
         if dispatch.outcome == "NEW":
+            print_stage("Checking project metadata")
             metadata = discover_metadata(api_client, project_id)
             for line in preflight_lines(metadata, root):
                 print(line)
             selection = choose_scope_and_gene(metadata, input_fn)
             if selection is None:
+                print_cancelled()
                 return 3
             scope, gene_type = selection
             failure_context.update({
@@ -2342,9 +2653,8 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
                 "request_fingerprint": request_fingerprint(project_id, scope, gene_type),
                 "failure_stage": "pre_transfer",
             })
-            print("Proceed [P] / Quit [Q]")
-            if read_choice(input_fn).upper() != "P":
-                print("STOPPED_FOR_REVIEW: user_quit; no expression data were downloaded.")
+            if not confirm_proceed(input_fn):
+                print_cancelled()
                 return 3
             dtt_path, dtt_version, dtt_arch = resolve_dtt()
             status_response, status_transport = api_client.status()
@@ -2367,6 +2677,7 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
                 "failure_stage": "transfer",
             })
         else:
+            print_stage("Checking resume state")
             resume = load_resume_staging(dispatch.staging, project_id) if dispatch.staging else None
             if resume is None:
                 raise ReviewError("unfinished staging is missing", error_code="staging_identity")
@@ -2385,9 +2696,8 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
                 "failure_stage": "transfer",
             })
             print(f"Resuming exact staging for {project_id}: {scope} + {gene_type}")
-            print("Proceed [P] / Quit [Q]")
-            if read_choice(input_fn).upper() != "P":
-                print("STOPPED_FOR_REVIEW: user_quit; no expression data were downloaded.")
+            if not confirm_proceed(input_fn):
+                print_cancelled()
                 return 3
             dtt_path, actual_version, actual_arch = resolve_dtt()
             if (actual_version, actual_arch) != (dtt_version, dtt_arch) or fingerprint(metadata, scope, gene_type, actual_version, actual_arch) != fingerprint_value:
@@ -2399,13 +2709,16 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
                 raise ReviewError("GDC status changed before exact staging resume", error_code="gdc_state_changed")
         log_lines = [f"[STAGE] project={project_id}", f"[STAGE] selected scope={scope} gene_type={gene_type}"]
         failure_context["failure_stage"] = "transfer"
+        print_stage("Downloading expression data")
         source_paths, attempts, dtt_path, dtt_version, dtt_arch = transfer_files(staging, metadata.selected_files, log_lines)
         delivered = update_transfer_records(metadata, source_paths, attempts)
         if not delivered:
             raise TechnicalError("no sample survived transfer validation; accepted tree will not be published", error_code="no_publishable_sample")
         failure_context["failure_stage"] = "validation"
+        print_stage("Verifying source files")
         genes = load_gene_table()
         verify_sources(source_paths, {file_id: metadata.selected_files[file_id] for file_id in source_paths}, genes)
+        print_stage("Building and integrating matrices")
         make_tree(staging)
         paths = output_paths(staging, project_id)
         build_matrix(paths["canonical_raw"], source_paths, delivered, genes, False)
@@ -2429,6 +2742,7 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
         write_tsv(paths["entity_annotations"], ANNOTATION_OUTPUT_FIELDS, metadata.annotation_rows)
         write_tsv(paths["status"], STATUS_FIELDS, status_tsv_rows(metadata.status_records, metadata.state))
         write_tsv(paths["source_manifest"], SOURCE_MANIFEST_FIELDS, source_manifest_rows(metadata))
+        print_stage("Validating and publishing results")
         expected_sample_headers = [row["sample_submitter_id"] for row in delivered]
         raw_header, raw_gene_ids = validate_matrix(paths["canonical_raw"], genes, expected_sample_headers, False)
         display_header, display_gene_ids = validate_matrix(paths["canonical_display"], genes, expected_sample_headers, True)
@@ -2445,9 +2759,10 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
         for temporary in staging.glob("chunk_*.tsv"):
             temporary.unlink(missing_ok=True)
         source_cleanup = "PASS" if not (staging / "verified_sources").exists() and not list(staging.glob("download_attempt_*")) else "FAIL"
-        write_readme(staging, metadata, delivered, scope, gene_type, status_value, paths)
+        checks = validation_rows(metadata, delivered, genes, scope, gene_type, dtt_path, source_cleanup)
+        write_readme(staging, metadata, delivered, scope, gene_type, status_value, paths, derived_paths, checks, genes)
         write_report(staging, metadata, delivered, scope, gene_type, status_value, attempts)
-        write_tsv(paths["validation"], VALIDATION_FIELDS, validation_rows(metadata, delivered, genes, scope, gene_type, dtt_path, source_cleanup))
+        write_tsv(paths["validation"], VALIDATION_FIELDS, checks)
         json_dump(paths["run_manifest"], {
             "schema_version": VERSION, "sop_name": PRODUCT_NAME, "sop_version": VERSION, "run_id": run_id, "candidate_id": run_id, "repair": None,
             "request_fingerprint": failure_context["request_fingerprint"],
@@ -2480,21 +2795,22 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
         staging = None
         verify_published(root, project_id)
         print(f"PASS: {PRODUCT_NAME} {VERSION} published {root} ({status_value})")
+        print_success_results(root, status_value, len(delivered), len(metadata.selected_files))
         return 0
     except CLIError:
         raise
     except KeyboardInterrupt:
         error = ReviewError("run interrupted before delivery publication", error_code="keyboard_interrupt")
         write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
-        print(f"STOPPED_FOR_REVIEW: {error.error_code}; {error}", file=sys.stderr)
+        print_failure(FAILURE_STEP_NAMES.get(text(failure_context.get("failure_stage")), "execution"), error.state, error.error_code, str(error), evidence=failure_evidence_path(Path.home(), project_id, run_id, error.state))
         return 3
     except ReviewError as error:
         write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
-        print(f"STOPPED_FOR_REVIEW: {error.error_code}; {error}", file=sys.stderr)
+        print_failure(FAILURE_STEP_NAMES.get(text(failure_context.get("failure_stage")), "execution"), error.state, error.error_code, str(error), evidence=failure_evidence_path(Path.home(), project_id, run_id, error.state))
         return 3
     except SOPError as error:
         write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
-        print(f"FAILED: {error.error_code}; {error}", file=sys.stderr)
+        print_failure(FAILURE_STEP_NAMES.get(text(failure_context.get("failure_stage")), "execution"), error.state, error.error_code, str(error), evidence=failure_evidence_path(Path.home(), project_id, run_id, error.state))
         return 1
 
 
@@ -2516,6 +2832,7 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         "resume_eligibility": "NOT_APPLICABLE",
     }
     try:
+        print_stage("Checking accepted result")
         print("Accepted PARTIAL result found.")
         print(f"Completed samples: {len(plan['successful_sample_ids'])}")
         print(f"Samples remaining: {len(plan['failed_sample_ids'])}")
@@ -2524,9 +2841,8 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         current_state = add_status([], "R0", status_response)
         target_file_ids = [plan["selected_by_sample"][sample_id]["file_id"] for sample_id in plan["failed_sample_ids"]]
         available, target_calls = frozen_target_files(api_client, plan, target_file_ids)
-        print("Proceed [P] / Quit [Q]")
-        if read_choice(input_fn).upper() != "P":
-            print("STOPPED_FOR_REVIEW: user_quit; accepted PARTIAL remains unchanged.")
+        if not confirm_proceed(input_fn):
+            print_cancelled(repair=True)
             return 3
         if staging is None:
             staging = root.parent / f".SOP-GDC-001_TCGA_{project_code(project_id)}_{run_id}.staging"
@@ -2556,16 +2872,19 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         attempts: list[dict[str, Any]] = []
         dtt_path: Path | None = None
         dtt_version, dtt_arch = "", ""
+        print_stage("Downloading remaining samples")
         if selected_for_transfer:
             source_paths, attempts, dtt_path, dtt_version, dtt_arch = transfer_files(staging, selected_for_transfer, log_lines)
         new_source_ids = set(source_paths) - {plan["selected_by_sample"][sample_id]["file_id"] for sample_id in plan["successful_sample_ids"]}
         if not new_source_ids:
-            print("FAILED: no additional sample succeeded; accepted PARTIAL remains unchanged.", file=sys.stderr)
+            print_failure("repair transfer", "FAILED", "no_additional_sample", "no additional sample succeeded; accepted PARTIAL remains unchanged.", evidence=staging)
             return 1
         failure_context["failure_stage"] = "repair_validation"
+        print_stage("Verifying source files")
         genes = load_gene_table()
         verify_sources(source_paths, {file_id: plan["selected_files"][file_id] for file_id in new_source_ids}, genes)
         new_rows = [plan["selected_by_sample"][sample_id] for sample_id in plan["failed_sample_ids"] if plan["selected_by_sample"][sample_id]["file_id"] in new_source_ids]
+        print_stage("Building and integrating matrices")
         shutil.copytree(root, staging, dirs_exist_ok=True)
         paths = output_paths(staging, project_id)
         old_paths = output_paths(root, project_id)
@@ -2591,6 +2910,7 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         write_tsv(paths["mapping"], MAPPING_FIELDS, mapping_rows)
         write_tsv(paths["status"], STATUS_FIELDS, status_tsv_rows(current_status_records, current_state))
         write_tsv(paths["source_manifest"], SOURCE_MANIFEST_FIELDS, source_manifest_rows_frozen(plan))
+        print_stage("Validating and publishing results")
         expected_sample_headers = [row["sample_submitter_id"] for row in delivered]
         raw_header, raw_gene_ids = validate_matrix(paths["canonical_raw"], genes, expected_sample_headers, False)
         display_header, display_gene_ids = validate_matrix(paths["canonical_display"], genes, expected_sample_headers, True)
@@ -2606,9 +2926,10 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         for temporary in staging.glob("chunk_*.tsv"):
             temporary.unlink(missing_ok=True)
         status_cleanup = "PASS"
-        write_readme(staging, metadata, delivered, plan["scope"], plan["gene_type"], status_value, paths)
+        checks = validation_rows(metadata, delivered, genes, plan["scope"], plan["gene_type"], dtt_path or Path("repair-local-source"), status_cleanup)
+        write_readme(staging, metadata, delivered, plan["scope"], plan["gene_type"], status_value, paths, derived_paths, checks, genes)
         write_repair_report(staging, plan, current_state["data_release_version"], delivered, attempts, status_value)
-        write_tsv(paths["validation"], VALIDATION_FIELDS, validation_rows(metadata, delivered, genes, plan["scope"], plan["gene_type"], dtt_path or Path("repair-local-source"), status_cleanup))
+        write_tsv(paths["validation"], VALIDATION_FIELDS, checks)
         new_run_manifest = {
             "schema_version": VERSION, "sop_name": PRODUCT_NAME, "sop_version": VERSION, "run_id": run_id, "candidate_id": run_id,
             "request_fingerprint": failure_context["request_fingerprint"],
@@ -2635,19 +2956,20 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         promote_repair(root, staging, plan, run_id)
         staging = None
         print(f"PASS: {PRODUCT_NAME} {VERSION} repaired {root} ({status_value})")
+        print_success_results(root, status_value, len(delivered), len(plan["planned_sample_ids"]))
         return 0
     except KeyboardInterrupt:
         error = ReviewError("repair interrupted before delivery publication", error_code="keyboard_interrupt")
         write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
-        print(f"STOPPED_FOR_REVIEW: {error.error_code}; {error}", file=sys.stderr)
+        print_failure(FAILURE_STEP_NAMES.get(text(failure_context.get("failure_stage")), "execution"), error.state, error.error_code, str(error), evidence=failure_evidence_path(Path.home(), project_id, run_id, error.state))
         return 3
     except ReviewError as error:
         write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
-        print(f"STOPPED_FOR_REVIEW: {error.error_code}; {error}", file=sys.stderr)
+        print_failure(FAILURE_STEP_NAMES.get(text(failure_context.get("failure_stage")), "execution"), error.state, error.error_code, str(error), evidence=failure_evidence_path(Path.home(), project_id, run_id, error.state))
         return 3
     except SOPError as error:
         write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
-        print(f"FAILED: {error.error_code}; {error}", file=sys.stderr)
+        print_failure(FAILURE_STEP_NAMES.get(text(failure_context.get("failure_stage")), "execution"), error.state, error.error_code, str(error), evidence=failure_evidence_path(Path.home(), project_id, run_id, error.state))
         return 1
 
 
@@ -2666,10 +2988,10 @@ def execute_run(project_id: str, input_fn: Callable[[], str] | None = None, clie
     root = output_root(home, project_id)
     dispatch = classify_local_state(root.parent, project_id)
     if dispatch.outcome == "COMPLETE_REFUSE":
-        print("COMPLETE_REFUSE: accepted COMPLETE result is protected; no network or mutation.", file=sys.stderr)
+        print_failure("preflight", "COMPLETE_REFUSE", "complete_result_protected", "accepted COMPLETE result is protected; no network or mutation.", evidence=None)
         return 3
     if dispatch.outcome == "UNSAFE_REFUSE":
-        print(f"UNSAFE_REFUSE: {dispatch.reason}; no network or mutation.", file=sys.stderr)
+        print_failure("preflight", "UNSAFE_REFUSE", "unsafe_existing_state", f"{dispatch.reason}; no network or mutation.", evidence=None)
         return 3
     started, run_id = utc_now(), new_run_id()
     api_client = client or GDCClient()
@@ -2678,7 +3000,7 @@ def execute_run(project_id: str, input_fn: Callable[[], str] | None = None, clie
     return execute_initial(project_id, dispatch, input_fn, api_client, root, started, run_id)
 
 
-HELP_TEXT = """SOP-GDC-001 1.0.0
+HELP_TEXT = f"""SOP-GDC-001 {VERSION}
 
 Purpose and supported scope:
   Retrieve and organize released TCGA RNA-seq STAR - Counts expression data
@@ -2694,6 +3016,7 @@ Usage and command roles:
   SOP-GDC-001 --doctor
   SOP-GDC-001 --maintain
   SOP-GDC-001 --status
+  SOP-GDC-001 --upgrade [--from <archive.tar.gz>]
   SOP-GDC-001 --rollback
   SOP-GDC-001 --uninstall
 
@@ -2703,32 +3026,43 @@ Home-only management commands:
 
 Routine TCGA project run:
   Use one exact ID such as SOP-GDC-001 TCGA-BRCA.
-  The run performs metadata preflight, asks for scope and gene type, then
-  asks Proceed [P] / Quit [Q] before expression data are downloaded.
+  The run performs metadata preflight, asks for a sample scope and a gene type
+  through numbered menus (Q or Quit cancels; exact GENCODE v36 gene_type
+  strings remain accepted), then asks Proceed [P] / Quit [Q] before expression
+  data are downloaded.
   Canonical all-samples/all-genes raw and display matrices are always made;
   a non-default selection adds its corresponding derived raw/display pair.
+  Stages are shown as [STAGE] lines and transfer progress as
+  "Downloaded: n/m samples" at a 50-sample interval plus the final count.
 
 Run outcomes and next actions:
   COMPLETE  A complete project tree was published.
   PARTIAL   Permanently failed files are recorded and their samples are omitted;
             the accepted tree remains repairable under its frozen plan.
+  A completed task ends with [SUCCESS] and the result path; a stop ends with
+  [FAIL], a short reason, and the --doctor command to inspect retained evidence.
   COMPLETE_REFUSE / no-clobber refusal protects an existing accepted result.
-  FAILED or STOPPED_FOR_REVIEW leaves the existing accepted result unchanged;
-            run SOP-GDC-001 --doctor from HOME to inspect preserved evidence.
+  FAILED or STOPPED_FOR_REVIEW leaves the existing accepted result unchanged.
 
 Default result location:
   ~/Lab_Project/Public_GDC/TCGA_<CODE>/
-  Read README.md and 08_manifest/ after a published result. Machine authority
-  is in 08_manifest; reports and logs explain the execution.
+  Read README.md (the seven-section Run report) and 08_manifest/ after a
+  published result. Machine authority is in 08_manifest; reports and logs
+  explain the execution.
 
 Lifecycle:
   ./SOP-GDC-001 --install    Install this extracted bundle.
-  ./SOP-GDC-001 --upgrade    Upgrade from this extracted bundle.
+  ./SOP-GDC-001 --upgrade    Upgrade from this extracted bundle (use this route
+                             for the first upgrade from an installed v1.0.0).
+  SOP-GDC-001 --upgrade [--from <archive.tar.gz>]
+                             Installed command: upgrade from one released archive
+                             in HOME (or an exact --from path) with its .sha256.
   SOP-GDC-001 --status       Read the installed active/available release state.
   SOP-GDC-001 --rollback     Switch to the one verified previous release.
-  SOP-GDC-001 --uninstall    Remove only the verified active installation.
-  Install and upgrade are bundle-root commands. Management commands use the
-  installed launcher from HOME. User project data and reports are preserved.
+  SOP-GDC-001 --uninstall    Remove only the verified active installation;
+                             the confirmation prompt is Continue uninstall? [Y/N].
+  Install, upgrade, status, rollback and uninstall use the installed launcher
+  from HOME; user project data and reports are preserved.
 
 Doctor and Maintain:
   --doctor   Read the latest uncompleted or failed delivery evidence only.
@@ -2742,6 +3076,7 @@ Examples:
   SOP-GDC-001 --version
   SOP-GDC-001 --list
   SOP-GDC-001 TCGA-BRCA
+  SOP-GDC-001 --upgrade --from ~/Downloads/SOP-GDC-001-v1.1.0.tar.gz
 
 Boundaries:
   Supported runtimes are WSL2 x86_64 and native macOS arm64 (macOS >=14).

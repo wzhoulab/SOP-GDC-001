@@ -1,0 +1,63 @@
+# Validation evidence
+
+This directory holds the SOP-GDC-001 qualification, acceptance, and stage evidence.
+It was moved from the former `reports/` directory during the v1.1.0 alignment work;
+all evidence files keep their original bytes and identities, and the historical
+reports still contain their original `reports/...` path text.
+
+## Location mapping
+
+| Former location | Current location |
+| --- | --- |
+| `reports/stage4/` | `validation/stage4/` |
+| `reports/stage5/` | `validation/stage5/` |
+| `reports/post-stage5/` | `validation/post-stage5/` |
+| `reports/stage6-final/` | `validation/stage6-final/` |
+| `reports/stage6-mac/` | `validation/stage6-mac/` |
+| `reports/stage6-wsl/` | `validation/stage6-wsl/` |
+| `reports/stage7-final/` | `validation/stage7-final/` |
+| `reports/stage7-mac/` | `validation/stage7-mac/` |
+| `reports/stage7-wsl/` | `validation/stage7-wsl/` |
+| `reports/stage8-final/` | `validation/stage8-final/` |
+| `reports/stage8-mac/` | `validation/stage8-mac/` |
+| `reports/stage8-wsl/` | `validation/stage8-wsl/` |
+
+## Checksum coverage and verification
+
+The per-directory `checksums.sha256` files use two schemes introduced at
+different stages:
+
+- Stages 7 and 8 record paths relative to their own directory. Verify in place:
+  `cd validation/stage8-final && sha256sum --check --strict checksums.sha256`.
+- Stages 4 through 6 and post-stage5 record paths relative to the repository
+  root as they existed at that stage (`reports/<stage>/...`). After the move,
+  map the prefix to verify the unchanged evidence bytes, for example:
+  `sed 's|  reports/|  validation/|' validation/stage6-wsl/checksums.sha256 > /tmp/check.sha256 && sha256sum --check --strict /tmp/check.sha256`.
+  The stage4 and stage5 records additionally cover historical source-tree
+  snapshots (v0.5.0 and v0.6.0). Entries for the historical engine, launcher,
+  tests, and build files describe those earlier objects and are not expected to
+  match the current tree; entries for unchanged resources still verify.
+
+The move itself did not change any evidence file byte. The Stage B verification
+re-checked every directory: stages 7-8 verified in place, and stages 4-6 plus
+post-stage5 verified through the prefix mapping above.
+
+## Evidence scope
+
+| Evidence | Product state | Scope |
+| --- | --- | --- |
+| `stage4/`, `stage5/`, `post-stage5/` | v0.5.0-v0.7.0 | lifecycle, CLI, and post-Stage-5 maturity evidence |
+| `stage6-wsl/`, `stage6-mac/`, `stage6-final/` | v0.8.0 | platform qualification and scientific parity readback |
+| `stage7-wsl/`, `stage7-mac/`, `stage7-final/` | v0.9.0 | release-candidate and management evidence |
+| `stage8-wsl/`, `stage8-mac/`, `stage8-final/` | v1.0.0 | exact-candidate cross-platform qualification and closure |
+
+Stage evidence records what was evaluated for the identified version and
+conditions. It does not by itself establish the current release state.
+
+## Stage B evidence
+
+`stage-b/` holds the v1.1.0 revision evidence: the local source commit,
+candidate archive identity, isolated lifecycle/upgrade verification, and the
+focused real-project run summary used for the Stage B review. The authoritative
+run records remain in the corresponding project result trees; this directory
+keeps only the summary and identity records.

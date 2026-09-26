@@ -33,15 +33,36 @@ fi
 product_root="${HOME}/.local/share/SOP-GDC-001"
 lifecycle="$product_root/lifecycle/sop_gdc_lifecycle.py"
 
+require_home() {
+    local home_root
+    home_root="$(CDPATH= cd -- "$HOME" 2>/dev/null && pwd -P)"
+    if [[ -z "${home_root:-}" || "$(pwd -P)" != "$home_root" ]]; then
+        printf 'HOME_ONLY_REFUSE: run this command from Home: cd ~ and retry\n' >&2
+        exit 2
+    fi
+}
+
 if [[ "${1-}" == "--uninstall" || "${1-}" == "--status" || "${1-}" == "--rollback" ]]; then
     if [[ "$#" -ne 1 ]]; then
         printf 'CLI_MISUSE: lifecycle actions are independent top-level modes\n' >&2
         exit 2
     fi
+    require_home
     exec "$python" -B "$lifecycle" "${1#--}" --product-root ".local/share/SOP-GDC-001"
 fi
-if [[ "${1-}" == "--install" || "${1-}" == "--upgrade" ]]; then
-    printf 'CLI_MISUSE: extract the v1.0.0 bundle and run ./SOP-GDC-001 %s\n' "$1" >&2
+if [[ "${1-}" == "--upgrade" ]]; then
+    require_home
+    if [[ "$#" -eq 1 ]]; then
+        exec "$python" -B "$lifecycle" upgrade --product-root ".local/share/SOP-GDC-001"
+    fi
+    if [[ "$#" -eq 3 && "${2-}" == "--from" ]]; then
+        exec "$python" -B "$lifecycle" upgrade --product-root ".local/share/SOP-GDC-001" --from "$3"
+    fi
+    printf 'CLI_MISUSE: use --upgrade or --upgrade --from <archive.tar.gz> from Home\n' >&2
+    exit 2
+fi
+if [[ "${1-}" == "--install" ]]; then
+    printf 'CLI_MISUSE: extract the bundle and run ./SOP-GDC-001 --install from the extracted bundle root\n' >&2
     exit 2
 fi
 install_manifest="$product_root/INSTALL_MANIFEST.json"

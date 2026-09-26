@@ -25,7 +25,7 @@ def load_module(name, path):
     return module
 
 
-sop = load_module("sop_gdc_001_v1_0_0_management", ROOT / "SOP_GDC_001_v1.0.0.py")
+sop = load_module("sop_gdc_001_v1_1_0_management", ROOT / "SOP_GDC_001_v1.1.0.py")
 doctor = load_module("sop_gdc_001_doctor", ROOT / "python" / "doctor.py")
 maintenance = load_module("sop_gdc_001_maintenance", ROOT / "python" / "maintenance.py")
 
@@ -135,7 +135,7 @@ class Stage7ManagementTests(unittest.TestCase):
             with contextlib.redirect_stdout(stdout):
                 self.assertEqual(doctor.run(home, sop), 0)
             self.assertIn("DOCTOR: PASS", stdout.getvalue())
-            self.assertEqual(list(home.glob("SOP-GDC-001-v1.0.0-doctor-report-*.md")), [])
+            self.assertEqual(list(home.glob(f"SOP-GDC-001-v{sop.VERSION}-doctor-report-*.md")), [])
 
     def test_doctor_reports_latest_failure_and_preserved_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -151,7 +151,7 @@ class Stage7ManagementTests(unittest.TestCase):
             stdout = io.StringIO()
             with contextlib.redirect_stdout(stdout):
                 self.assertEqual(doctor.run(home, sop), 0)
-            reports = list(home.glob("SOP-GDC-001-v1.0.0-doctor-report-*.md"))
+            reports = list(home.glob(f"SOP-GDC-001-v{sop.VERSION}-doctor-report-*.md"))
             self.assertEqual(len(reports), 1)
             report = reports[0].read_text(encoding="utf-8")
             self.assertIn("latest", report)
@@ -168,21 +168,21 @@ class Stage7ManagementTests(unittest.TestCase):
             with contextlib.redirect_stdout(stdout):
                 self.assertEqual(doctor.run(home, sop), 0)
             self.assertIn("DOCTOR: PASS", stdout.getvalue())
-            self.assertEqual(list(home.glob("SOP-GDC-001-v1.0.0-doctor-report-*.md")), [])
+            self.assertEqual(list(home.glob(f"SOP-GDC-001-v{sop.VERSION}-doctor-report-*.md")), [])
 
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory) / "home"
             self.write_record(home, fingerprint=sop.request_fingerprint("TCGA-CHOL", "Primary", "protein_coding"))
             self.write_result_manifest(home, fingerprint=sop.request_fingerprint("TCGA-CHOL", "Normal", "protein_coding"))
             self.assertEqual(doctor.run(home, sop), 0)
-            self.assertEqual(len(list(home.glob("SOP-GDC-001-v1.0.0-doctor-report-*.md"))), 1)
+            self.assertEqual(len(list(home.glob(f"SOP-GDC-001-v{sop.VERSION}-doctor-report-*.md"))), 1)
 
     def test_doctor_reports_published_partial_as_incomplete_delivery(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory) / "home"
             self.write_result_manifest(home, status="PARTIAL", completed="2026-08-30T11:00:00Z")
             self.assertEqual(doctor.run(home, sop), 0)
-            report = next(home.glob("SOP-GDC-001-v1.0.0-doctor-report-*.md")).read_text(encoding="utf-8")
+            report = next(home.glob(f"SOP-GDC-001-v{sop.VERSION}-doctor-report-*.md")).read_text(encoding="utf-8")
             self.assertIn("published PARTIAL delivery", report)
             self.assertIn("PARTIAL_REPAIR", report)
 
@@ -229,7 +229,7 @@ class Stage7ManagementTests(unittest.TestCase):
             official = {"status": "PASS", "url": maintenance.DTT_OFFICIAL_PAGE}
             with patch.object(maintenance, "_baseline", return_value=baseline), patch.object(maintenance, "_official_dtt_check", return_value=official):
                 self.assertEqual(maintenance.run(home, sop, client=self.fake_client()), 0)
-            reports = list(home.glob("SOP-GDC-001-v1.0.0-maintenance-report-*.md"))
+            reports = list(home.glob(f"SOP-GDC-001-v{sop.VERSION}-maintenance-report-*.md"))
             self.assertEqual(len(reports), 1)
             report = reports[0].read_text(encoding="utf-8")
             self.assertIn("NO_REVISION_NEEDED", report)
@@ -280,7 +280,7 @@ class Stage7ManagementTests(unittest.TestCase):
             baseline = {"manifest": "PASS", "core": "PASS", "dtt": "PASS", "gencode": "PASS", "python": "3.11", "bash": "GNU bash", "details": [], "dtt_version": "2.3", "dtt_sha256": "frozen"}
             with patch.object(maintenance, "_baseline", return_value=baseline), patch.object(maintenance, "_official_dtt_check", return_value={"status": "PASS", "url": maintenance.DTT_OFFICIAL_PAGE}):
                 self.assertEqual(maintenance.run(home, sop, client=DriftClient()), 0)
-            report = next(home.glob("SOP-GDC-001-v1.0.0-maintenance-report-*.md")).read_text(encoding="utf-8")
+            report = next(home.glob(f"SOP-GDC-001-v{sop.VERSION}-maintenance-report-*.md")).read_text(encoding="utf-8")
             self.assertIn("REVISION_REQUIRED", report)
             self.assertIn("released TCGA project", report)
 
