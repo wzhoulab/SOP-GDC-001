@@ -1,22 +1,18 @@
-== R1-R4 post-fix lifecycle verification ==
-candidate (fix commit e69f4df): sha256 7fbe0c754adb633a04d72f8e044ce95b349f515dcf8f0da086eb5912a8eac1b6
-date: 2026-09-26T20:39:04Z
+== R1-R4 post-fix lifecycle verification (final code commit ee435c7) ==
+candidate sha256: cf5d2b4e5c82c9212aacd4e01f722eb6f7f039dd2a364fe58efef8828c0a9eb6
+date: 2026-09-26T20:41:20Z
 
 ### 1. install formal v1.0.0
 Installed: SOP-GDC-001 1.0.0
 Command: /tmp/opencode/stage-b-home-r14/.local/bin/SOP-GDC-001
 exit=0
-
 ### 2. candidate bundle-root first upgrade
 Upgraded: SOP-GDC-001 1.0.0 -> 1.1.0
 exit=0
 installed sop_version 1.1.0 active 1.1.0 previous ['1.0.0']
-
-### 3. P4 re-bind: installed candidate --version / metadata-only --list
-$ cd $HOME && SOP-GDC-001 --version
+### 3. installed --version / metadata-only --list
 SOP-GDC-001 1.1.0
 exit=0
-$ cd $HOME && SOP-GDC-001 --list
 Current TCGA projects: 33
 GDC release: 46.0
 
@@ -25,56 +21,20 @@ TCGA-ACC    Adrenocortical Carcinoma
 TCGA-BLCA   Bladder Urothelial Carcinoma
 TCGA-BRCA   Breast Invasive Carcinoma
 TCGA-CESC   Cervical Squamous Cell Carcinoma and Endocervical Adenocarcinoma
-TCGA-CHOL   Cholangiocarcinoma
-TCGA-COAD   Colon Adenocarcinoma
-TCGA-DLBC   Lymphoid Neoplasm Diffuse Large B-cell Lymphoma
-TCGA-ESCA   Esophageal Carcinoma
-TCGA-GBM    Glioblastoma Multiforme
-TCGA-HNSC   Head and Neck Squamous Cell Carcinoma
-TCGA-KICH   Kidney Chromophobe
-TCGA-KIRC   Kidney Renal Clear Cell Carcinoma
-TCGA-KIRP   Kidney Renal Papillary Cell Carcinoma
-TCGA-LAML   Acute Myeloid Leukemia
-TCGA-LGG    Brain Lower Grade Glioma
-TCGA-LIHC   Liver Hepatocellular Carcinoma
-TCGA-LUAD   Lung Adenocarcinoma
-TCGA-LUSC   Lung Squamous Cell Carcinoma
-TCGA-MESO   Mesothelioma
-TCGA-OV     Ovarian Serous Cystadenocarcinoma
-TCGA-PAAD   Pancreatic Adenocarcinoma
-TCGA-PCPG   Pheochromocytoma and Paraganglioma
-TCGA-PRAD   Prostate Adenocarcinoma
-TCGA-READ   Rectum Adenocarcinoma
-TCGA-SARC   Sarcoma
-TCGA-SKCM   Skin Cutaneous Melanoma
-TCGA-STAD   Stomach Adenocarcinoma
-TCGA-TGCT   Testicular Germ Cell Tumors
-TCGA-THCA   Thyroid Carcinoma
-TCGA-THYM   Thymoma
-TCGA-UCEC   Uterine Corpus Endometrial Carcinoma
-TCGA-UCS    Uterine Carcinosarcoma
-TCGA-UVM    Uveal Melanoma
-
-Run a project with:
-SOP-GDC-001 TCGA-OV
-exit=0
-
+list_exit=0
 ### 4. identical archive reports ALREADY_CURRENT
 ALREADY_CURRENT: SOP-GDC-001 1.1.0 is already the active release; no files were changed.
 exit=0
-
 ### 5. same-version different-content archive is refused
 LIFECYCLE_ERROR: same-version candidate identity does not match the active SOP-GDC-001 1.1.0 release; refusing to replace it
 exit=1
 after refusal active 1.1.0 sop_version 1.1.0
-
 ### 6. lower-version archive is refused
 LIFECYCLE_ERROR: candidate 0.9.0 is older than the active release 1.1.0; use the installed --rollback to return to the retained predecessor when that is intended
 exit=1
 1.0.0
 1.1.0
-
-### 7. test-only v1.1.1 archive upgrade, rollback, uninstall
+### 7. test-only v1.1.1 upgrade, rollback, uninstall
 Upgraded: SOP-GDC-001 1.1.0 -> 1.1.1
 exit=0
 SOP-GDC-001 1.1.1
@@ -86,7 +46,6 @@ Product-owned program files are removed; user project data, reports, archives, a
 Continue uninstall? [Y/N]
 Uninstalled: SOP-GDC-001
 exit=0
-
 ### 8. preservation checks
 user data
 2

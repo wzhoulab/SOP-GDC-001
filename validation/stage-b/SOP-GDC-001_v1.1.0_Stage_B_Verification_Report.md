@@ -154,11 +154,15 @@ New installed-candidate verification (evidence: `p4-list-verification.log`):
 
 ## Post-review addendum 2: R1-R4 fixes and re-verification
 
-Fix commit: `e69f4dfcb4d5c9b0839cf79c841075996a3adaa2`. Rebuilt candidate:
+Fix commit: `ee435c7850ba96612ad6f152965fc7f6f809b95c` (R1-R4 code, tests,
+and docs; it also carries the first evidence bundle). Final candidate:
 `SOP-GDC-001-v1.1.0.tar.gz`, SHA-256
-`7fbe0c754adb633a04d72f8e044ce95b349f515dcf8f0da086eb5912a8eac1b6`, built from
-that commit. The previous candidate `aa9c0a68...` remains the historical
-identity of the earlier commit and is not relabeled.
+`cf5d2b4e5c82c9212aacd4e01f722eb6f7f039dd2a364fe58efef8828c0a9eb6`, rebuilt
+from that commit after a final wording refinement; the intermediate build
+`7fbe0c75...` from `e69f4df` was superseded and is not used for the final
+mapping. The earlier Stage B candidate `aa9c0a68...` (from `1014886`) remains
+the historical identity of that submission. The verification logs in this
+directory record the final candidate run.
 
 ### R1 - upgrade identity and version ordering
 

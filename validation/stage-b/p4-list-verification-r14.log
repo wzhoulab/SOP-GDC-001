@@ -1,7 +1,7 @@
 == P4 re-verification on the R1-R4 revised candidate ==
-candidate archive sha256: 7fbe0c754adb633a04d72f8e044ce95b349f515dcf8f0da086eb5912a8eac1b6
-installed core sha256: d05e670a31091ce8e08f6ea8c412ec0a9c8c30f72de3abf831b296e892491b57
-date: 2026-09-26T20:40:03Z
+candidate archive sha256: cf5d2b4e5c82c9212aacd4e01f722eb6f7f039dd2a364fe58efef8828c0a9eb6
+installed core sha256: 4ceb88b6dcf2067e9f6bd07305c7e260b76c55ee902b0cf746bcd8b0dd184833
+date: 2026-09-26T20:41:44Z
 
 $ cd $HOME && SOP-GDC-001 --version
 SOP-GDC-001 1.1.0
@@ -57,3 +57,14 @@ aligned_names_and_two_space_padding: True
 sorted_by_project_id: True
 exact_id_set_and_count_vs_api: True count: 33
 == end ==
+methods sentences: 2
+next steps machine-record burden: False
+trailing machine-record sentence: False
+count_line: Current TCGA projects: 33
+aligned_names_and_two_space_padding: True
+sorted_by_project_id: True
+exact_id_set_and_count_vs_api: True count: 33
+== end ==
+methods sentences: 2
+next steps machine-record burden: False
+trailing machine-record sentence: False
