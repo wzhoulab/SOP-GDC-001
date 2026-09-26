@@ -949,10 +949,10 @@ class ContractTests(unittest.TestCase):
             tumor_delivered = [{"sample_submitter_id": "TCGA-X-01A", "tissue_type": "Tumor"}, {"sample_submitter_id": "TCGA-X-02A", "tissue_type": "Tumor"}]
             sop.write_readme(root, derived_metadata, tumor_delivered, "All tumors", "miRNA", "COMPLETE", paths, derived, checks, genes)
             text = (root / "README.md").read_text(encoding="utf-8")
-            self.assertIn("derived miRNA pair covers 2 of 2 planned All tumors samples", text)
+            self.assertIn("derived miRNA pair covers 2 of 2 planned sample columns in the All tumors scope", text)
             sop.write_readme(root, derived_metadata, tumor_delivered, "Normal", "miRNA", "COMPLETE", paths, derived, checks, genes)
             text = (root / "README.md").read_text(encoding="utf-8")
-            self.assertIn("derived miRNA pair covers 0 of 0 planned Normal samples", text)
+            self.assertIn("derived miRNA pair covers 0 of 0 planned sample columns in the Normal scope", text)
             self.assertIn("(no derived sample columns)", text)
 
     def test_v10_unfinished_staging_is_refused_without_deletion(self):

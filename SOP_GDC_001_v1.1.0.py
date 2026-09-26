@@ -2247,7 +2247,7 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
     if derived_paths:
         derived_note = "" if scope_delivered else " (no derived sample columns)"
         delivered_line = (f"{delivered_count} of {planned} planned samples (one matrix column each); derived {gene_type} pair covers "
-                          f"{scope_delivered} of {scope_planned} planned {scope} samples and {derived_row_count} gene rows{derived_note}.")
+                          f"{scope_delivered} of {scope_planned} planned sample columns in the {scope} scope and {derived_row_count} gene rows{derived_note}.")
         coverage_line = (f"{scope} scope selected; canonical matrices cover all delivered samples and all genes; the derived pair carries its own "
                          f"sample columns for the requested scope and gene type.")
     else:

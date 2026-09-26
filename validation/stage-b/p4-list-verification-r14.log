@@ -1,0 +1,59 @@
+== P4 re-verification on the R1-R4 revised candidate ==
+candidate archive sha256: 7fbe0c754adb633a04d72f8e044ce95b349f515dcf8f0da086eb5912a8eac1b6
+installed core sha256: d05e670a31091ce8e08f6ea8c412ec0a9c8c30f72de3abf831b296e892491b57
+date: 2026-09-26T20:40:03Z
+
+$ cd $HOME && SOP-GDC-001 --version
+SOP-GDC-001 1.1.0
+exit=0
+
+$ cd $HOME && SOP-GDC-001 --list
+Current TCGA projects: 33
+GDC release: 46.0
+
+PROJECT ID  PROJECT NAME
+TCGA-ACC    Adrenocortical Carcinoma
+TCGA-BLCA   Bladder Urothelial Carcinoma
+TCGA-BRCA   Breast Invasive Carcinoma
+TCGA-CESC   Cervical Squamous Cell Carcinoma and Endocervical Adenocarcinoma
+TCGA-CHOL   Cholangiocarcinoma
+TCGA-COAD   Colon Adenocarcinoma
+TCGA-DLBC   Lymphoid Neoplasm Diffuse Large B-cell Lymphoma
+TCGA-ESCA   Esophageal Carcinoma
+TCGA-GBM    Glioblastoma Multiforme
+TCGA-HNSC   Head and Neck Squamous Cell Carcinoma
+TCGA-KICH   Kidney Chromophobe
+TCGA-KIRC   Kidney Renal Clear Cell Carcinoma
+TCGA-KIRP   Kidney Renal Papillary Cell Carcinoma
+TCGA-LAML   Acute Myeloid Leukemia
+TCGA-LGG    Brain Lower Grade Glioma
+TCGA-LIHC   Liver Hepatocellular Carcinoma
+TCGA-LUAD   Lung Adenocarcinoma
+TCGA-LUSC   Lung Squamous Cell Carcinoma
+TCGA-MESO   Mesothelioma
+TCGA-OV     Ovarian Serous Cystadenocarcinoma
+TCGA-PAAD   Pancreatic Adenocarcinoma
+TCGA-PCPG   Pheochromocytoma and Paraganglioma
+TCGA-PRAD   Prostate Adenocarcinoma
+TCGA-READ   Rectum Adenocarcinoma
+TCGA-SARC   Sarcoma
+TCGA-SKCM   Skin Cutaneous Melanoma
+TCGA-STAD   Stomach Adenocarcinoma
+TCGA-TGCT   Testicular Germ Cell Tumors
+TCGA-THCA   Thyroid Carcinoma
+TCGA-THYM   Thymoma
+TCGA-UCEC   Uterine Corpus Endometrial Carcinoma
+TCGA-UCS    Uterine Carcinosarcoma
+TCGA-UVM    Uveal Melanoma
+
+Run a project with:
+SOP-GDC-001 TCGA-OV
+exit=0
+
+exit_code: 0
+release_line: GDC release: 46.0
+count_line: Current TCGA projects: 33
+aligned_names_and_two_space_padding: True
+sorted_by_project_id: True
+exact_id_set_and_count_vs_api: True count: 33
+== end ==

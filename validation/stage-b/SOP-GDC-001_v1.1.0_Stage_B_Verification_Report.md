@@ -151,3 +151,83 @@ New installed-candidate verification (evidence: `p4-list-verification.log`):
   project ID and no identifier or name is truncated.
 - Result: P4 is verified for the v1.1.0 candidate installed entry. This
   addendum corrects the earlier cross-version evidence attribution.
+
+## Post-review addendum 2: R1-R4 fixes and re-verification
+
+Fix commit: `e69f4dfcb4d5c9b0839cf79c841075996a3adaa2`. Rebuilt candidate:
+`SOP-GDC-001-v1.1.0.tar.gz`, SHA-256
+`7fbe0c754adb633a04d72f8e044ce95b349f515dcf8f0da086eb5912a8eac1b6`, built from
+that commit. The previous candidate `aa9c0a68...` remains the historical
+identity of the earlier commit and is not relabeled.
+
+### R1 - upgrade identity and version ordering
+
+- Same-version archives are accepted as `ALREADY_CURRENT` only when the
+  candidate content identity matches the active release. The comparison reuses
+  the existing bundle-to-install path mapping and ownership records; retained
+  predecessor releases are outside the active identity.
+- Ordinary upgrades require a strictly newer candidate; an older archive is
+  refused before any staging. Rollback and exact reactivation semantics are
+  unchanged.
+- Real-chain evidence (`r1-r4-lifecycle-verification.log`): identical archive
+  returns `ALREADY_CURRENT`; a same-version archive with altered content is
+  refused (`same-version candidate identity does not match`); a v0.9.0 archive
+  is refused (`older than the active release`); the installed release list is
+  unchanged after both refusals; user data is preserved.
+
+### R2 - declaration trust boundary and archive verification
+
+- Payload paths, modes, hashes, and internal checksums are validated before any
+  runtime is consulted. The archive route passes the installed release's
+  platform runtime and never imports candidate Python; the bundle-root route
+  loads its own sibling runtime only after the integrity checks.
+- Checksum verification, namespace validation, and extraction now share one
+  open archive object. Disallowed file modes (not 0644/0755), directory modes
+  (not 0755), sparse members, links, and special members are rejected before
+  extraction.
+- Focused regressions: a candidate whose `platform_runtime.py` writes a
+  sentinel is refused without creating the sentinel; mode-violating archives
+  are rejected and leave the installation unchanged; the sidecar/checksum and
+  namespace failure paths preserve the installation.
+
+### R3 - observable counts on interruption and reuse
+
+- The transfer finally-boundary reports the known verified count when a
+  catchable interruption or failure propagates, without forcing m/m and
+  without repeating an already printed final line.
+- Reused verified sources are explained on the terminal separately from
+  downloaded samples (`Reused: n/m ...`), and retries do not double count.
+- Focused regressions cover a reused sample followed by an interrupt
+  (`Downloaded: 1/2 samples`), a permanent failure (`Downloaded: 0/1
+  samples`), and a first-round failure repaired by retry (single `2/2` line).
+
+### R4 - researcher interaction and Run README
+
+- The accepted sample scope is echoed immediately, before the gene-type menu.
+- A pre-execution cancellation reports `Cancelled: ... did not start` with the
+  existing `STOPPED_FOR_REVIEW` state and no failure marker or Doctor
+  troubleshooting guidance.
+- Preflight no longer prints the full 40-type gene expansion; the seven-item
+  menu plus the exact-input hint remains, and exact gene_type strings stay
+  accepted.
+- The Run README Next steps no longer require the researcher to inspect
+  machine records; the trailing machine-record sentence was removed. Canonical
+  and derived counts are reported separately (derived sample columns and gene
+  rows), including zero-sample derived selections.
+- Regeneration from the published TCGA-CHOL run facts with the fixed generator
+  (`readme-regeneration-check.txt`, no download): delivered 44/44, derived
+  miRNA covers 44/44 planned sample columns in the All samples scope and 1,881
+  gene rows; seven sections in order; Methods two sentences; no machine-record
+  burden. CHOL matrix evidence is inherited because the matrix logic is
+  unchanged.
+
+### Re-verification scope and remaining limits
+
+- Candidate rebuilt from the fix commit and internally reverified; the
+  installed-candidate `--version`/metadata-only `--list` re-check passed on the
+  revised candidate (`p4-list-verification-r14.log`): 33 projects, GDC release
+  46.0, aligned columns, exact API set.
+- The test-only v1.1.1 archive upgrade, rollback, and uninstall still pass with
+  the fixed implementation.
+- macOS arm64 remains unverified in this environment; P6 has not started; the
+  TCGA-CHOL run was not repeated (no new download).
