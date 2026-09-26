@@ -1,0 +1,47 @@
+### 1. install formal v1.0.0
+Installed: SOP-GDC-001 1.0.0
+Command: /tmp/opencode/stage-b-home-life/.local/bin/SOP-GDC-001
+exit=0
+### 2. v1.0.0 installed command rejects --upgrade
+CLI_MISUSE: extract the v1.0.0 bundle and run ./SOP-GDC-001 --upgrade
+exit=2
+### user sentinel
+### 3. extract candidate and run bundle-root first upgrade
+Upgraded: SOP-GDC-001 1.0.0 -> 1.1.0
+exit=0
+### 4. installed identity and version
+sop_version 1.1.0 active 1.1.0 previous ['1.0.0']
+SOP-GDC-001 1.1.0
+Product: SOP-GDC-001
+Active release: 1.1.0
+Available releases: 1.1.0, 1.0.0
+Platform: wsl2-x86_64
+State: HEALTHY
+### 5. archive route ALREADY_CURRENT (Home discovery)
+ALREADY_CURRENT: SOP-GDC-001 1.1.0 is already the active release; no files were changed.
+exit=0
+### 6. archive route explicit --from
+ALREADY_CURRENT: SOP-GDC-001 1.1.0 is already the active release; no files were changed.
+exit=0
+### 7. Home-only refusal from subdirectory
+HOME_ONLY_REFUSE: run this command from Home: cd ~ and retry
+exit=2
+### 8. test-only v1.1.1 archive upgrade
+Upgraded: SOP-GDC-001 1.1.0 -> 1.1.1
+exit=0
+sop_version 1.1.1 active 1.1.1 previous ['1.1.0']
+SOP-GDC-001 1.1.1
+### 9. rollback to 1.1.0
+Rolled back: SOP-GDC-001 1.1.1 -> 1.1.0
+exit=0
+SOP-GDC-001 1.1.0
+### 10. uninstall
+Uninstall SOP-GDC-001 1.1.1 from /tmp/opencode/stage-b-home-life/.local/share/SOP-GDC-001
+Product-owned program files are removed; user project data, reports, archives, and unrelated content are preserved.
+Continue uninstall? [Y/N]
+Uninstalled: SOP-GDC-001
+exit=0
+### 11. user data and archive preserved
+user data
+2
+ls: cannot access '/tmp/opencode/stage-b-home-life/.local/share/SOP-GDC-001': No such file or directory

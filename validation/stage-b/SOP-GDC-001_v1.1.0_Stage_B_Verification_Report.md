@@ -1,0 +1,126 @@
+# SOP-GDC-001 v1.1.0 Stage B Verification Report
+
+## Scope and authority
+
+This record documents the Stage B revision implementation and verification for
+the SOP-GDC-001 v1.1.0 candidate under
+[issue #2](https://github.com/wzhoulab/SOP-GDC-001/issues/2). It does not create
+a Formal release, a tag, a GitHub Release, or a Current Formal designation.
+v1.0.0 remains the Current Formal release.
+
+## Source identity
+
+- Base: `4fcef41ac38958d6ab692d9e7ba9f5223b1d9cbd` (v1.0.0).
+- Stage branch: `work/v1.1.0-stage-b` (local; not pushed).
+- Implementation commit: `ad57e89` (P1-P5, lifecycle, repository alignment).
+- Archive-route correction commit: `1014886` (validate a newer candidate by its
+  own version instead of the running module's version).
+- Working tree at verification: clean.
+- Adopted BENEDICT revision: `3081ead99eb349053aca5753caf92fc9a294c239`.
+
+## Candidate identity
+
+- Archive: `SOP-GDC-001-v1.1.0.tar.gz`, 33,180,891 bytes, SHA-256
+  `aa9c0a689d58c13001d60baa7620c7c5a4b8e2b3d3530f14a578cb9a83543e7a`.
+- Built twice from the committed tree through `scripts/build_bundle.py` with the
+  formal v1.0.0 bundle's frozen DTT 2.3 binaries; both builds produced the same
+  SHA-256.
+- External sidecar verified; internal `SHA256SUMS` verified for every declared
+  file; `RELEASE_MANIFEST.json` format 2 declares 20 file members including
+  `config/product_dependencies.tsv`; bundle payloads are byte-identical to the
+  committed source files.
+
+## Source and focused tests
+
+- 79 focused tests pass on WSL2 x86_64 with `/usr/bin/python3` 3.14.4:
+  contract/P1-P5 `35`, lifecycle `24`, platform `7`, management `13`.
+- New coverage includes 50-sample progress counts (including <50, exact
+  multiples, and resumed verified sources), menu mapping/quit/retry, legacy
+  exact gene_type acceptance (including `misc_RNA` and `TEC`), the seven-section
+  Run README with Methods length and small-RNA limitations, v1.0.0 accepted
+  result recognition and repair, v1.0.0 staging refusal, the exact uninstall
+  prompt, archive upgrade discovery/sidecar/ALREADY_CURRENT failures, and the
+  candidate declaration parameterization.
+
+## Lifecycle verification (isolated HOME, WSL2 x86_64)
+
+Evidence: `lifecycle-verification.log`.
+
+1. Formal v1.0.0 installed from its published bundle: `SOP-GDC-001 1.0.0`.
+2. The installed v1.0.0 command rejects `--upgrade` (`CLI_MISUSE`, exit 2), as
+   documented.
+3. Candidate bundle-root first upgrade: `Upgraded: SOP-GDC-001 1.0.0 -> 1.1.0`,
+   exit 0. Installed manifest: `sop_version 1.1.0`, `active_release 1.1.0`,
+   `previous_releases ['1.0.0']`; `--version` 1.1.0; `--status` HEALTHY;
+   v1.0.0 release retained for rollback; user sentinel preserved.
+4. Installed-command archive route: `--upgrade` with the single archive in Home
+   and `--upgrade --from <archive>` both report `ALREADY_CURRENT` (exit 0).
+5. Home-only enforcement: invoking `--upgrade` from a Home subdirectory returns
+   `HOME_ONLY_REFUSE` (exit 2).
+6. Future-version archive route exercised with a clearly test-only v1.1.1
+   candidate built from the same source (SHA-256
+   `249b9e437df09397e6ab65a483fda933ee9daa6d91ced0a529f00e97a33777ad`):
+   `Upgraded: SOP-GDC-001 1.1.0 -> 1.1.1`, manifest active 1.1.1, previous
+   `['1.1.0']`; rollback returned to 1.1.0; uninstall with the exact
+   `Continue uninstall? [Y/N]` prompt removed only product-owned objects.
+7. User data and archives were preserved through upgrade, rollback, and
+   uninstall; the product root was removed cleanly.
+
+## Real project verification (candidate installed entry, WSL2 x86_64)
+
+Evidence: `tcga-chol-real-run.log`, `real-run-verification.txt`.
+
+- Project: TCGA-CHOL at GDC release 46.0 (2026-08-10); scope All samples; gene
+  type miRNA; 44 selected source files (185,940,909 estimated source bytes).
+- Entry: installed `SOP-GDC-001 TCGA-CHOL` from an isolated Home; exit 0;
+  status COMPLETE; 44/44 samples delivered; derived miRNA raw/display pair
+  produced.
+- Terminal behavior: `[STAGE]` lines for metadata, download, verification,
+  matrix building, and validation/publication; `Downloaded: 44/44 samples`;
+  `[SUCCESS]` with the result path.
+- Canonical matrices: 60,660 gene rows x 44 sample columns; derived miRNA:
+  1,881 rows. All 10 `validation_checks.tsv` entries are PASS.
+- Six-type focused check against the real canonical raw matrix: protein_coding
+  19,962, lncRNA 16,901, miRNA 1,881, snRNA 1,901, snoRNA 943, rRNA 47 rows,
+  matching the GENCODE v36 reference counts; gene-ID sets and order, values,
+  and sample-column order are preserved; the shipped derived miRNA file is
+  byte-identical to a fresh derivation from the canonical raw matrix.
+- Generated README: seven sections in order; Methods draft two sentences;
+  small-RNA limitation present.
+- Protection behavior on the same installed product: a repeated run on the
+  accepted COMPLETE result ends with `[FAIL]`/`COMPLETE_REFUSE` (exit 3) and no
+  network or mutation; `--list` outside Home ends with `HOME_ONLY_REFUSE`
+  (exit 2); no staging or verified-source residue remains.
+
+## Version-boundary behavior
+
+- A v1.0.0 accepted COMPLETE result keeps its no-clobber protection; a v1.0.0
+  accepted PARTIAL result is still recognized and repairable under its frozen
+  plan (focused tests).
+- A v1.0.0 unfinished initial staging area is refused as an identity mismatch
+  without deleting anything (focused test and CHANGELOG note).
+- `reports/` evidence moved to `validation/` with original bytes; stage 7-8
+  checksums verify in place and stages 4-6 plus post-stage5 verify through the
+  documented prefix mapping.
+
+## Limitations and pending verification
+
+- macOS arm64 was not available in this session. Its lifecycle behaviors and
+  the affected menu/progress/terminal paths are not verified here; the
+  conditional platform re-verification remains open for Stage B review.
+- The real transfer used one small project (TCGA-CHOL) only; it does not
+  constitute the P6 full TCGA coverage claim.
+- The future-version archive route was verified with a test-only candidate and
+  does not create any release identity for it.
+
+## P6 handoff notes
+
+- GDC release and project list must be re-queried at execution time; the Stage A
+  snapshot (33 projects, 11,505 candidate files, 11,370 samples, 45.40 GiB at
+  2026-09-26T19:21:01Z) is a candidate-source size, not a transfer ceiling.
+- Output calibration from this run: 41 MB result tree for 44 samples including
+  the derived miRNA pair (36 MB in `03_expression`), about 0.8-0.9 MB per
+  sample for canonical-plus-one-derived; an All samples + All full scan should
+  be smaller per sample and is roughly 9-11 GB across the current project set.
+- Use an isolated Home and the existing no-clobber contract for the full scan;
+  do not add a product batch capability.

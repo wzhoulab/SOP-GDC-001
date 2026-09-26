@@ -1,0 +1,42 @@
+[STAGE] Checking project metadata...
+Project: TCGA-CHOL
+Output: /tmp/opencode/stage-b-home-run/Lab_Project/Public_GDC/TCGA_CHOL
+GDC release: 46.0
+Expression-available samples: 44
+Scope counts: All samples=44, All tumors=35, Primary=35, Relapse and metastasis=0, Normal=9
+Exact gene types: ALL=60660; IG_C_gene=14, IG_C_pseudogene=9, IG_D_gene=37, IG_J_gene=18, IG_J_pseudogene=3, IG_V_gene=145, IG_V_pseudogene=187, IG_pseudogene=1, Mt_rRNA=2, Mt_tRNA=22, TEC=1057, TR_C_gene=6, TR_D_gene=4, TR_J_gene=79, TR_J_pseudogene=4, TR_V_gene=106, TR_V_pseudogene=33, lncRNA=16901, miRNA=1881, misc_RNA=2212, polymorphic_pseudogene=48, processed_pseudogene=10167, protein_coding=19962, pseudogene=18, rRNA=47, rRNA_pseudogene=497, ribozyme=8, sRNA=5, scRNA=1, scaRNA=49, snRNA=1901, snoRNA=943, transcribed_processed_pseudogene=500, transcribed_unitary_pseudogene=138, transcribed_unprocessed_pseudogene=939, translated_processed_pseudogene=2, translated_unprocessed_pseudogene=1, unitary_pseudogene=98, unprocessed_pseudogene=2614, vault_RNA=1
+Selected source files: 44; estimated bytes: 185940909
+Canonical all-samples × ALL-genes raw and display matrices are always generated.
+No expression data have been downloaded before Proceed [P].
+Sample scope or Quit [Q]:
+  1. All samples
+  2. All tumors
+  3. Primary
+  4. Relapse and metastasis
+  5. Normal
+
+Selection:
+Gene type or Quit [Q]:
+  1. All
+  2. protein_coding
+  3. lncRNA
+  4. miRNA (GDC miRNA-seq recommended; backup only)
+  5. snRNA
+  6. snoRNA
+  7. rRNA
+  Or enter one exact gene_type from the current GENCODE v36 reference.
+
+Selection:
+Selected sample scope: All samples
+Selected gene type: miRNA
+Canonical all-samples/all-genes raw and display matrices are always generated; this selection adds its corresponding derived raw/display pair.
+Proceed [P] / Quit [Q]
+[STAGE] Downloading expression data...
+Downloaded: 44/44 samples
+[STAGE] Verifying source files...
+[STAGE] Building and integrating matrices...
+[STAGE] Validating and publishing results...
+PASS: SOP-GDC-001 1.1.0 published /tmp/opencode/stage-b-home-run/Lab_Project/Public_GDC/TCGA_CHOL (COMPLETE)
+[SUCCESS] SOP-GDC-001 completed.
+Status: COMPLETE; delivered 44/44 samples.
+Results: /tmp/opencode/stage-b-home-run/Lab_Project/Public_GDC/TCGA_CHOL

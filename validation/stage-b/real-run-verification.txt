@@ -1,0 +1,22 @@
+status: COMPLETE | scope: All samples gene_type: miRNA
+selected_file_count: 44 delivered: 44 failed: 0
+chunk_size: 50 | gencode_table_sha256 match: True
+canonical_gene_rows: 60660 canonical_sample_columns: 44
+derived_artifacts: ['03_expression/TCGA_CHOL_all_samples_miRNA_log2_fpkm_uq_plus_1.tsv', '03_expression/TCGA_CHOL_all_samples_miRNA_unstranded_raw_counts.tsv']
+run_manifest sha256: 64efb1045baf8303f0f47c17bf9186d760ecb90d4ddee2d819767159bcf0db7b
+inventory sha256: ce85dac784fc949c6ba5b3403e323a359c7e5c216e8d7af12a2aebddeb93d5a9
+validation checks: 10 statuses: {'PASS'}
+canonical raw rows (data): 60660 columns: 49 header sample cols: ['TCGA-3X-AAV9-01A'] ... 44
+raw/display same axis: True
+derived miRNA rows: 1881 columns: 49
+protein_coding: rows=19962 expected=19962 ids_order=True values=True sample_columns=True
+lncRNA: rows=16901 expected=16901 ids_order=True values=True sample_columns=True
+miRNA: rows=1881 expected=1881 ids_order=True values=True sample_columns=True
+snRNA: rows=1901 expected=1901 ids_order=True values=True sample_columns=True
+snoRNA: rows=943 expected=943 ids_order=True values=True sample_columns=True
+rRNA: rows=47 expected=47 ids_order=True values=True sample_columns=True
+shipped derived miRNA matches canonical-derived: True
+README seven sections in order: True
+Methods sentences: 2
+small-RNA limitation present: True
+ALL_CHECKS_OK
