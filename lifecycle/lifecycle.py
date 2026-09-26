@@ -25,7 +25,7 @@ import sys
 import tarfile
 import tempfile
 import unicodedata
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
 
 PRODUCT = "SOP-GDC-001"
@@ -71,14 +71,13 @@ def safe_relative(value: Any) -> str:
     return parsed.as_posix()
 
 
-def validate_archive_members(archive: Path, expected_root: str = ARCHIVE_ROOT) -> list[tarfile.TarInfo]:
-    """Validate the complete tar namespace before any extraction."""
-    try:
-        bundle = tarfile.open(archive, mode="r:gz")
-    except (OSError, tarfile.TarError) as exc:
-        raise LifecycleError("candidate archive cannot be read") from exc
-    with bundle:
-        members = bundle.getmembers()
+def validate_members(members: Sequence[tarfile.TarInfo], expected_root: str) -> list[tarfile.TarInfo]:
+    """Validate a complete tar namespace before any extraction.
+
+    Only regular files with mode 0644/0755 and directories with mode 0755 are
+    accepted; links, devices, sparse members, and other special types are
+    rejected rather than normalized.
+    """
     if not members:
         raise LifecycleError("candidate archive is empty")
     normalized: set[str] = set()
@@ -99,39 +98,95 @@ def validate_archive_members(archive: Path, expected_root: str = ARCHIVE_ROOT) -
             raise LifecycleError(f"candidate archive contains a duplicate or filesystem-colliding path: {name}")
         normalized.add(canonical)
         folded.add(folded_name)
-        if not (member.isdir() or member.isreg()):
+        if member.isdir():
+            if member.mode != 0o755:
+                raise LifecycleError(f"candidate archive directory mode is not allowed: {name}")
+            continue
+        if not member.isreg() or member.issparse() or member.islnk() or member.issym() or member.isdev() or member.isfifo():
             raise LifecycleError(f"candidate archive contains an unsupported member type: {name}")
-        if member.islnk() or member.issym() or member.isdev() or member.isfifo():
-            raise LifecycleError(f"candidate archive contains a link or special member: {name}")
+        if member.mode not in {0o644, 0o755}:
+            raise LifecycleError(f"candidate archive file mode is not allowed: {name}")
     if members[0].name != expected_root or not members[0].isdir():
         raise LifecycleError(f"candidate archive must start with the unique {expected_root} directory")
-    return members
+    return list(members)
 
 
-def extract_archive_transaction(archive: Path, destination_parent: Path, expected_root: str = ARCHIVE_ROOT, expected_version: str = VERSION) -> Path:
-    members = validate_archive_members(archive, expected_root)
+def validate_archive_members(archive: Path, expected_root: str = ARCHIVE_ROOT) -> list[tarfile.TarInfo]:
+    """Path-based namespace validation wrapper used by focused tests."""
+    try:
+        bundle = tarfile.open(archive, mode="r:gz")
+    except (OSError, tarfile.TarError) as exc:
+        raise LifecycleError("candidate archive cannot be read") from exc
+    with bundle:
+        members = bundle.getmembers()
+    return validate_members(members, expected_root)
+
+
+def read_sidecar_digest(sidecar: Path, archive_name: str) -> str:
+    """Read the one standard sha256sum/shasum entry for the archive basename."""
+    if not regular_file(sidecar):
+        raise LifecycleError(f"archive checksum sidecar is missing: {sidecar.name}")
+    try:
+        lines = [line.strip() for line in sidecar.read_text(encoding="ascii").splitlines() if line.strip()]
+    except (OSError, UnicodeError) as exc:
+        raise LifecycleError("archive checksum sidecar cannot be read") from exc
+    if len(lines) != 1:
+        raise LifecycleError("archive checksum sidecar must contain exactly one entry")
+    match = re.fullmatch(r"([0-9a-fA-F]{64})  (.+)", lines[0])
+    if not match or match.group(2) != archive_name:
+        raise LifecycleError("archive checksum sidecar does not match the archive basename")
+    return match.group(1).lower()
+
+
+def open_candidate_archive(archive: Path, expected_root: str) -> tuple[Any, tarfile.TarFile, list[tarfile.TarInfo]]:
+    """Open, sidecar-verify, and namespace-validate one archive on one handle.
+
+    The checksum is computed over the same open object that is then listed and
+    extracted, so verified bytes and consumed bytes cannot diverge.
+    """
+    handle = archive.open("rb")
+    try:
+        digest = hashlib.sha256()
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+        if digest.hexdigest() != read_sidecar_digest(archive.with_name(f"{archive.name}.sha256"), archive.name):
+            raise LifecycleError("archive checksum does not match its sidecar")
+        handle.seek(0)
+        bundle = tarfile.open(fileobj=handle, mode="r:gz")
+    except Exception:
+        handle.close()
+        raise
+    try:
+        members = validate_members(bundle.getmembers(), expected_root)
+    except Exception:
+        bundle.close()
+        handle.close()
+        raise
+    return handle, bundle, members
+
+
+def extract_verified_archive(bundle: tarfile.TarFile, members: Sequence[tarfile.TarInfo], destination_parent: Path, expected_root: str) -> Path:
+    """Extract already-validated members from the same open archive object."""
     destination_parent = destination_parent.resolve()
     destination = destination_parent / expected_root
     if lexical_exists(destination):
         raise LifecycleError(f"refusing to replace existing extraction target: {destination}")
     transaction = Path(tempfile.mkdtemp(prefix=".SOP-GDC-001-extract-", dir=destination_parent))
     try:
-        with tarfile.open(archive, mode="r:gz") as bundle:
-            for member in members:
-                relative = PurePosixPath(member.name)
-                target = transaction.joinpath(*relative.parts)
-                if member.isdir():
-                    target.mkdir(mode=0o755, parents=True, exist_ok=False)
-                    continue
-                target.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
-                source = bundle.extractfile(member)
-                if source is None:
-                    raise LifecycleError(f"cannot read archive member: {member.name}")
-                with target.open("xb") as handle:
-                    shutil.copyfileobj(source, handle)
-                target.chmod(stat.S_IMODE(member.mode))
+        for member in members:
+            relative = PurePosixPath(member.name)
+            target = transaction.joinpath(*relative.parts)
+            if member.isdir():
+                target.mkdir(mode=0o755, parents=True, exist_ok=False)
+                continue
+            target.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+            source = bundle.extractfile(member)
+            if source is None:
+                raise LifecycleError(f"cannot read archive member: {member.name}")
+            with target.open("xb") as output:
+                shutil.copyfileobj(source, output)
+            target.chmod(stat.S_IMODE(member.mode))
         extracted = transaction / expected_root
-        validate_bundle_declaration(extracted, expected_root=expected_root, expected_version=expected_version)
         os.rename(extracted, destination)
         return destination
     except Exception:
@@ -352,13 +407,16 @@ def validate_manifest_entries(root: Path, manifest: Mapping[str, Any]) -> set[st
     return paths
 
 
-def validate_bundle_declaration(bundle_root: Path, *, expected_root: str, expected_version: str) -> dict[str, Any]:
+def validate_bundle_declaration(bundle_root: Path, *, expected_root: str, expected_version: str, runtime_factory: Callable[[], Any]) -> dict[str, Any]:
     """Validate one candidate bundle declaration without executing its code.
 
     ``expected_root`` and ``expected_version`` describe the candidate itself,
     so an installed release can validate a newer archive by reading only its
-    declaration.  Bundle-root install/upgrade call the wrapper below, which
-    requires the candidate to be this module's own version.
+    declaration.  Payload paths, modes, hashes, and internal checksums are
+    validated before ``runtime_factory`` is consulted for the trusted platform
+    logic; the archive route passes the installed runtime, so candidate Python
+    is never imported.  Bundle-root install/upgrade call the wrapper below,
+    which requires the candidate to be this module's own version.
     """
     bundle_root = bundle_root.resolve()
     if bundle_root.name != expected_root:
@@ -372,12 +430,6 @@ def validate_bundle_declaration(bundle_root: Path, *, expected_root: str, expect
         raise LifecycleError("candidate runtime identity is wrong")
     if any(field in manifest for field in ("architecture", "target_platform", "dtt")):
         raise LifecycleError("candidate retains an ambiguous legacy single-platform declaration")
-    runtime = bundle_runtime(bundle_root)
-    try:
-        validate_platform_records(runtime, manifest.get("supported_platforms"))
-        selected_platform = runtime.resolve_platform()
-    except runtime.PlatformError as exc:
-        raise LifecycleError(str(exc)) from exc
     paths = validate_manifest_entries(bundle_root, manifest)
     required = {
         "VERSION", "SOP-GDC-001", "bin/SOP-GDC-001", f"engine/SOP_GDC_001_v{expected_version}.py",
@@ -392,6 +444,12 @@ def validate_bundle_declaration(bundle_root: Path, *, expected_root: str, expect
     validate_internal_checksums(bundle_root, paths)
     if (bundle_root / "VERSION").read_text(encoding="utf-8") != expected_version + "\n":
         raise LifecycleError("candidate VERSION is wrong")
+    runtime = runtime_factory()
+    try:
+        validate_platform_records(runtime, manifest.get("supported_platforms"))
+        selected_platform = runtime.resolve_platform()
+    except runtime.PlatformError as exc:
+        raise LifecycleError(str(exc)) from exc
     for key, record in manifest["supported_platforms"].items():
         dtt_path = bundle_root / "engine" / Path(*PurePosixPath(record["dtt_relative_path"]).parts)
         validate_dtt_payload(dtt_path, key, execute_version=(key == selected_platform))
@@ -411,8 +469,13 @@ def validate_bundle_declaration(bundle_root: Path, *, expected_root: str, expect
 
 
 def validate_bundle(bundle_root: Path) -> dict[str, Any]:
-    """Validate a bundle-root candidate written by this module's own version."""
-    return validate_bundle_declaration(bundle_root, expected_root=ARCHIVE_ROOT, expected_version=VERSION)
+    """Validate a bundle-root candidate written by this module's own version.
+
+    This route executes the candidate's own lifecycle module, so its sibling
+    platform runtime is the trusted runtime for interpreting the declaration;
+    it is loaded only after the payload integrity checks above.
+    """
+    return validate_bundle_declaration(bundle_root, expected_root=ARCHIVE_ROOT, expected_version=VERSION, runtime_factory=lambda: bundle_runtime(bundle_root))
 
 
 def json_bytes(value: Mapping[str, Any]) -> bytes:
@@ -865,6 +928,38 @@ def validate_legacy_candidate(home: Path, bundle_root: Path) -> bool:
         return False
 
 
+def candidate_matches_active_release(home: Path, bundle_root: Path, bundle_manifest: Mapping[str, Any], current: Mapping[str, Any], version: str) -> bool:
+    """Compare a same-version candidate with the active release identity.
+
+    The comparison reuses the product's existing bundle-to-install path mapping
+    and ownership records. Retained predecessor releases are outside the active
+    release identity; the install manifest itself is generated, not payload.
+    """
+    mappings = candidate_files(bundle_root, bundle_manifest, version)
+    candidate_targets = {safe_relative(target) for _, target in mappings}
+    release_prefix = f"{PRODUCT_ROOT}/releases/{version}/"
+    active_paths: set[str] = set()
+    for entry in current.get("files", []):
+        if not isinstance(entry, Mapping):
+            return False
+        path = safe_relative(entry.get("path"))
+        if path == INSTALL_MANIFEST:
+            continue
+        if path.startswith(f"{PRODUCT_ROOT}/releases/") and not path.startswith(release_prefix):
+            continue
+        active_paths.add(path)
+    if candidate_targets != active_paths:
+        return False
+    for source, target in mappings:
+        installed = owned_path(home, target)
+        payload = under(bundle_root, source)
+        if not regular_file(installed) or mode_string(installed) != mode_string(payload):
+            return False
+        if sha256_file(installed) != sha256_file(payload):
+            return False
+    return True
+
+
 def parse_version(value: Any) -> tuple[int, ...]:
     if not isinstance(value, str) or not re.fullmatch(r"\d+(?:\.\d+)+", value):
         raise LifecycleError("installed version is malformed")
@@ -898,11 +993,15 @@ def upgrade(home: Path, bundle_root: Path, bundle_manifest: Mapping[str, Any], c
         # this candidate is a same-version refusal or a supported
         # reactivation.  candidate_version is supplied by the archive route
         # after it validates a newer candidate declaration.
-        installed_version = current.get("active_release")
+        installed_version = str(current.get("active_release"))
         if installed_version == candidate_version:
             raise LifecycleError(f"same-version upgrade is refused; {PRODUCT} {candidate_version} is already active")
+        candidate_order = parse_version(candidate_version)
+        installed_order = parse_version(installed_version)
+        if candidate_order < installed_order:
+            raise LifecycleError(f"candidate {candidate_version} is older than the active release {installed_version}; a downgrade is not an ordinary upgrade")
         if installed_version != VERSION and installed_version not in SUPPORTED_MANIFEST_PREDECESSORS:
-            raise LifecycleError("downgrade or unsupported installed version is refused")
+            raise LifecycleError("unsupported installed version is refused")
         if candidate_version in current.get("previous_releases", []):
             stage, new_manifest = stage_candidate(home, bundle_root, bundle_manifest, candidate_version)
             try:
@@ -1057,36 +1156,23 @@ def find_home_archive(home: Path) -> Path:
     return candidates[0]
 
 
-def verify_archive_sidecar(archive: Path) -> None:
-    """Require one standard sha256sum/shasum entry for the archive basename."""
-    sidecar = archive.with_name(f"{archive.name}.sha256")
-    if not regular_file(sidecar):
-        raise LifecycleError(f"archive checksum sidecar is missing: {sidecar.name}")
-    try:
-        lines = [line.strip() for line in sidecar.read_text(encoding="ascii").splitlines() if line.strip()]
-    except (OSError, UnicodeError) as exc:
-        raise LifecycleError("archive checksum sidecar cannot be read") from exc
-    if len(lines) != 1:
-        raise LifecycleError("archive checksum sidecar must contain exactly one entry")
-    match = re.fullmatch(r"([0-9a-fA-F]{64})  (.+)", lines[0])
-    if not match or match.group(2) != archive.name:
-        raise LifecycleError("archive checksum sidecar does not match the archive basename")
-    if sha256_file(archive) != match.group(1).lower():
-        raise LifecycleError("archive checksum does not match its sidecar")
-
-
 def upgrade_from_archive(home: Path, archive_value: str | None = None) -> int:
     """Upgrade from one released archive kept in Home or selected with --from.
 
-    The candidate bundle is only read and validated; its own installer and
-    lifecycle entry are never executed.  The archive is verified against its
-    sidecar, extracted into a private work directory under ~/.local/share, and
-    then passed through the same staging, ownership, and publication checks as
-    a bundle-root upgrade.
+    The candidate is read, sidecar-verified, and namespace-validated on one
+    open archive object; its declaration is interpreted with the installed
+    release's trusted platform logic and its Python is never imported.  A
+    same-version candidate is accepted only when its content identity matches
+    the active release; ordinary archive upgrades require a strictly newer
+    version and never downgrade (use rollback for a retained predecessor).
     """
-    state, _current = installed_status(home)
+    state, current = installed_status(home)
     if state == "NONE":
         raise LifecycleError(f"no installed {PRODUCT} release was found; run ./SOP-GDC-001 --install from the extracted bundle first")
+    if state != "MANIFEST" or current is None:
+        raise LifecycleError("archive upgrade requires an installed manifest-owned release; use ./SOP-GDC-001 --upgrade from the extracted bundle for a legacy layout")
+    active_version = str(current.get("active_release"))
+    runtime = installed_runtime(home, active_version)
     if archive_value is None:
         archive = find_home_archive(home)
     else:
@@ -1094,10 +1180,6 @@ def upgrade_from_archive(home: Path, archive_value: str | None = None) -> int:
         archive = candidate if candidate.is_absolute() else home / candidate
         if not regular_file(archive):
             raise LifecycleError(f"selected archive is not a regular file: {archive_value}")
-    verify_archive_sidecar(archive)
-    # The candidate version and root come from the archive name and the
-    # candidate's own VERSION file, not from this installed module, so a
-    # newer release archive can be validated by reading only its declaration.
     if not archive.name.endswith(".tar.gz"):
         raise LifecycleError("candidate archive name must end in .tar.gz")
     expected_root = archive.name[: -len(".tar.gz")]
@@ -1105,24 +1187,35 @@ def upgrade_from_archive(home: Path, archive_value: str | None = None) -> int:
     if not match:
         raise LifecycleError("candidate archive name does not identify a valid product version")
     candidate_version = match.group(1)
+    if parse_version(candidate_version) < parse_version(active_version):
+        raise LifecycleError(f"candidate {candidate_version} is older than the active release {active_version}; use the installed --rollback to return to the retained predecessor when that is intended")
     share_parent = home / ".local" / "share"
     share_parent.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=f".{PRODUCT}-upgrade-", dir=share_parent))
+    handle = None
+    bundle = None
     try:
-        try:
-            bundle_root = extract_archive_transaction(archive, work, expected_root, candidate_version)
-        except LifecycleError:
-            raise
-        except Exception as exc:
-            raise LifecycleError(f"candidate archive extraction failed: {exc}") from exc
-        bundle_manifest = validate_bundle_declaration(bundle_root, expected_root=expected_root, expected_version=candidate_version)
+        handle, bundle, members = open_candidate_archive(archive, expected_root)
+        bundle_root = extract_verified_archive(bundle, members, work, expected_root)
+        bundle_manifest = validate_bundle_declaration(
+            bundle_root, expected_root=expected_root, expected_version=candidate_version,
+            runtime_factory=lambda: runtime,
+        )
         current_state, current = installed_status(home)
-        if current_state == "MANIFEST" and current is not None and current.get("active_release") == candidate_version:
+        if current_state != "MANIFEST" or current is None or current.get("active_release") != active_version:
+            raise LifecycleError("installed release identity changed during archive validation")
+        if candidate_version == active_version:
+            if not candidate_matches_active_release(home, bundle_root, bundle_manifest, current, candidate_version):
+                raise LifecycleError(f"same-version candidate identity does not match the active {PRODUCT} {candidate_version} release; refusing to replace it")
             validate_active_release(home, current)
             print(f"ALREADY_CURRENT: {PRODUCT} {candidate_version} is already the active release; no files were changed.")
             return 0
         return upgrade(home, bundle_root, bundle_manifest, candidate_version)
     finally:
+        if bundle is not None:
+            bundle.close()
+        if handle is not None:
+            handle.close()
         shutil.rmtree(work, ignore_errors=True)
 
 

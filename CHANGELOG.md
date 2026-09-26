@@ -41,8 +41,12 @@ is not a published release and has no GitHub Release assets.
   cancels, and other input asks again.
 - The installed command upgrades from one released archive kept in Home:
   `SOP-GDC-001 --upgrade` or `SOP-GDC-001 --upgrade --from <archive.tar.gz>`.
-  The archive must be accompanied by its matching `.sha256` sidecar; an already
-  active identical version returns `ALREADY_CURRENT` without rewriting files.
+  The archive must be accompanied by its matching `.sha256` sidecar. The
+  candidate declaration is read with the installed release's trusted platform
+  logic and the candidate's Python is never imported. `ALREADY_CURRENT`
+  requires an identical active-release content identity; a same-version archive
+  with different content is refused, and ordinary upgrades require a strictly
+  newer version (use `--rollback` for the retained predecessor).
 - Repository alignment: the lifecycle source is `lifecycle/lifecycle.py`,
   host dependencies are declared in `config/product_dependencies.tsv`, the
   stage evidence moved from `reports/` to `validation/` with a location mapping,

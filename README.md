@@ -227,10 +227,15 @@ SOP-GDC-001 --upgrade --from "$HOME/Downloads/SOP-GDC-001-v1.1.0.tar.gz"
 ```
 
 The sidecar must contain one standard `sha256sum`/`shasum` entry for the archive
-basename. Multiple candidate archives in `HOME` require `--from`. An already
-active identical version reports `ALREADY_CURRENT` without rewriting files.
-Rollback retains one verified predecessor, and a subsequent upgrade may
-reactivate it when its exact bytes still match the supplied archive.
+basename. Multiple candidate archives in `HOME` require `--from`. The candidate
+declaration is interpreted with the installed release's trusted platform logic;
+candidate Python is not executed. An already active version reports
+`ALREADY_CURRENT` only when its content identity matches the candidate; a
+same-version archive with different content is refused, and ordinary upgrades
+require a strictly newer version. Rollback retains one verified predecessor,
+and a subsequent upgrade may reactivate it when its exact bytes still match the
+supplied archive. The installed archive route requires an installed 1.x
+manifest-owned release; a legacy v0.1.0 layout uses the bundle-root route above.
 
 From `HOME`, the installed launcher provides:
 

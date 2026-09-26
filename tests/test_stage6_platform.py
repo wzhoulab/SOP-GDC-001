@@ -178,6 +178,35 @@ class Stage6PlatformTests(unittest.TestCase):
             with self.assertRaises(life.LifecycleError):
                 life.validate_archive_members(archive)
 
+    def test_archive_namespace_rejects_disallowed_member_modes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "file-mode.tar.gz"
+            with tarfile.open(archive, "w:gz") as bundle:
+                root_info = tarfile.TarInfo(life.ARCHIVE_ROOT)
+                root_info.type = tarfile.DIRTYPE
+                root_info.mode = 0o755
+                bundle.addfile(root_info)
+                file_info = tarfile.TarInfo(f"{life.ARCHIVE_ROOT}/README.md")
+                file_info.size = 1
+                file_info.mode = 0o600
+                bundle.addfile(file_info, io.BytesIO(b"x"))
+            with self.assertRaises(life.LifecycleError):
+                life.validate_archive_members(archive)
+
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "dir-mode.tar.gz"
+            with tarfile.open(archive, "w:gz") as bundle:
+                root_info = tarfile.TarInfo(life.ARCHIVE_ROOT)
+                root_info.type = tarfile.DIRTYPE
+                root_info.mode = 0o700
+                bundle.addfile(root_info)
+                file_info = tarfile.TarInfo(f"{life.ARCHIVE_ROOT}/README.md")
+                file_info.size = 1
+                file_info.mode = 0o644
+                bundle.addfile(file_info, io.BytesIO(b"x"))
+            with self.assertRaises(life.LifecycleError):
+                life.validate_archive_members(archive)
+
     def test_source_does_not_bind_qualification_interpreter(self):
         checked = [ROOT / "SOP-GDC-001", ROOT / "bin" / "SOP-GDC-001", ROOT / "python" / "platform_runtime.py", ROOT / "scripts" / "build_bundle.py", ROOT / "lifecycle" / "lifecycle.py", ROOT / "README.md"]
         for path in checked:

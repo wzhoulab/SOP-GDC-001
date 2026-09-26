@@ -984,44 +984,50 @@ def transfer_files(staging: Path, selected: Mapping[str, Mapping[str, str]], log
 
     if source_paths:
         log_lines.append(f"[EVENT] resumed validated sources={len(source_paths)} pending={len(pending)}")
+        print(f"Reused: {len(source_paths)}/{total} samples were already verified in this staging area and are reused; {len(pending)} samples require transfer.", flush=True)
         report(len(source_paths))
-    for round_number in range(1, MAX_FILE_ATTEMPTS + 1):
-        if not pending:
-            break
-        for chunk_index in range(0, len(selected), CHUNK_SIZE):
-            chunk_ids = [file_id for file_id in sorted(selected, key=ascii_sort_key)[chunk_index:chunk_index + CHUNK_SIZE] if file_id in pending]
-            if not chunk_ids:
-                continue
-            attempt_dir = staging / f"download_attempt_{round_number}_{chunk_index // CHUNK_SIZE + 1}"
-            attempt_dir.mkdir(parents=True, exist_ok=False)
-            manifest_path = staging / f"chunk_{round_number}_{chunk_index // CHUNK_SIZE + 1}.tsv"
-            write_chunk_manifest(manifest_path, selected, chunk_ids)
-            command = [str(dtt_path), "download", "--manifest", str(manifest_path), "--dir", str(attempt_dir), "--n-processes", str(TRANSFER_CONNECTIONS), "--no-related-files", "--no-annotations", "--no-auto-retry", "--color_off"]
-            log_lines.append(f"[EVENT] DTT chunk={chunk_index // CHUNK_SIZE + 1} round={round_number} files={len(chunk_ids)} connections={TRANSFER_CONNECTIONS}")
-            try:
-                completed = subprocess.run(command, check=False, capture_output=True, text=True, timeout=None)
-                dtt_outcome = {"returncode": completed.returncode, "stdout_tail": completed.stdout[-1000:], "stderr_tail": completed.stderr[-1000:]}
-            except (OSError, subprocess.SubprocessError) as exc:
-                dtt_outcome = {"returncode": -1, "error": str(exc)}
-            for file_id in chunk_ids:
-                expected = selected[file_id]
-                found = locate_download(attempt_dir, file_id, expected)
-                ok = found is not None
-                attempt_number = attempts_by_file.get(file_id, 0) + 1
-                record = {"file_id": file_id, "attempt": attempt_number, "chunk": chunk_index // CHUNK_SIZE + 1, "dtt_outcome": dtt_outcome, "validated": ok, "expected_md5": expected["md5sum"], "expected_size": expected["file_size"]}
-                attempts.append(record)
-                attempts_by_file[file_id] = attempt_number
-                if ok and found is not None:
-                    os.replace(found, source_dir / file_id)
-                    source_paths[file_id] = source_dir / file_id
-                    pending.discard(file_id)
-                    report(len(source_paths))
-                elif attempt_number >= MAX_FILE_ATTEMPTS:
-                    pending.discard(file_id)
-            shutil.rmtree(attempt_dir, ignore_errors=True)
-            manifest_path.unlink(missing_ok=True)
-            json_dump(attempt_record_path, attempts)
-    report(len(source_paths), final=True)
+    try:
+        for round_number in range(1, MAX_FILE_ATTEMPTS + 1):
+            if not pending:
+                break
+            for chunk_index in range(0, len(selected), CHUNK_SIZE):
+                chunk_ids = [file_id for file_id in sorted(selected, key=ascii_sort_key)[chunk_index:chunk_index + CHUNK_SIZE] if file_id in pending]
+                if not chunk_ids:
+                    continue
+                attempt_dir = staging / f"download_attempt_{round_number}_{chunk_index // CHUNK_SIZE + 1}"
+                attempt_dir.mkdir(parents=True, exist_ok=False)
+                manifest_path = staging / f"chunk_{round_number}_{chunk_index // CHUNK_SIZE + 1}.tsv"
+                write_chunk_manifest(manifest_path, selected, chunk_ids)
+                command = [str(dtt_path), "download", "--manifest", str(manifest_path), "--dir", str(attempt_dir), "--n-processes", str(TRANSFER_CONNECTIONS), "--no-related-files", "--no-annotations", "--no-auto-retry", "--color_off"]
+                log_lines.append(f"[EVENT] DTT chunk={chunk_index // CHUNK_SIZE + 1} round={round_number} files={len(chunk_ids)} connections={TRANSFER_CONNECTIONS}")
+                try:
+                    completed = subprocess.run(command, check=False, capture_output=True, text=True, timeout=None)
+                    dtt_outcome = {"returncode": completed.returncode, "stdout_tail": completed.stdout[-1000:], "stderr_tail": completed.stderr[-1000:]}
+                except (OSError, subprocess.SubprocessError) as exc:
+                    dtt_outcome = {"returncode": -1, "error": str(exc)}
+                for file_id in chunk_ids:
+                    expected = selected[file_id]
+                    found = locate_download(attempt_dir, file_id, expected)
+                    ok = found is not None
+                    attempt_number = attempts_by_file.get(file_id, 0) + 1
+                    record = {"file_id": file_id, "attempt": attempt_number, "chunk": chunk_index // CHUNK_SIZE + 1, "dtt_outcome": dtt_outcome, "validated": ok, "expected_md5": expected["md5sum"], "expected_size": expected["file_size"]}
+                    attempts.append(record)
+                    attempts_by_file[file_id] = attempt_number
+                    if ok and found is not None:
+                        os.replace(found, source_dir / file_id)
+                        source_paths[file_id] = source_dir / file_id
+                        pending.discard(file_id)
+                        report(len(source_paths))
+                    elif attempt_number >= MAX_FILE_ATTEMPTS:
+                        pending.discard(file_id)
+                shutil.rmtree(attempt_dir, ignore_errors=True)
+                manifest_path.unlink(missing_ok=True)
+                json_dump(attempt_record_path, attempts)
+    finally:
+        # A catchable interruption or transfer failure still reports the known
+        # actual verified count; m is never forced and a count already printed
+        # as the last line is not repeated.
+        report(len(source_paths), final=True)
     return source_paths, attempts, dtt_path, dtt_version, dtt_arch
 
 
@@ -1587,13 +1593,9 @@ def inspect_existing(root: Path, project_id: str) -> str:
 def preflight_lines(metadata: MetadataRun, output: Path) -> list[str]:
     delivered = [row for row in metadata.sample_rows if row["disposition"] == "ACCEPTED"]
     counts = {scope: sum(scope_member(row, scope) for row in delivered) for scope in SCOPE_NAMES}
-    types = load_gene_table()
-    type_counts = dict(Counter(row["gene_type"] for row in types))
-    type_counts = {key: value for key, value in sorted(type_counts.items(), key=lambda item: ascii_sort_key(item[0]))}
     return [
         f"Project: {metadata.project_id}", f"Output: {output}", f"GDC release: {metadata.state['data_release_version']}",
         f"Expression-available samples: {len(delivered)}", f"Scope counts: {', '.join(f'{key}={counts[key]}' for key in SCOPE_NAMES)}",
-        f"Exact gene types: ALL=60660; " + ", ".join(f"{key}={value}" for key, value in type_counts.items()),
         f"Selected source files: {len(metadata.selected_files)}; estimated bytes: {metadata.selected_source_bytes}",
         "Canonical all-samples × ALL-genes raw and display matrices are always generated.",
         "No expression data have been downloaded before Proceed [P].",
@@ -1632,6 +1634,7 @@ def choose_scope_and_gene(metadata: MetadataRun, input_fn: Callable[[], str]) ->
             scope = scope_input
             break
         print("Enter a number from 1 to 5, an exact scope name, or Q to quit.")
+    print(f"Selected sample scope: {scope}")
     types = sorted({row["gene_type"] for row in load_gene_table()}, key=ascii_sort_key)
     while True:
         print("Gene type or Quit [Q]:")
@@ -1654,7 +1657,6 @@ def choose_scope_and_gene(metadata: MetadataRun, input_fn: Callable[[], str]) ->
             break
         print("Enter a number from 1 to 7, one exact GENCODE v36 gene_type, or Q to quit.")
     selected_count = sum(scope_member(row, scope) for row in metadata.sample_rows if row["disposition"] == "ACCEPTED")
-    print(f"Selected sample scope: {scope}")
     print(f"Selected gene type: {gene_type}")
     if scope == "All samples" and gene_type == "ALL":
         print(f"Canonical all-samples/all-genes raw and display matrices are always generated; no separate derived pair is produced for this default selection; samples={selected_count}.")
@@ -1713,17 +1715,13 @@ def print_failure(step: str, state: str, error_code: str, message: str, *, evide
 
 
 def print_cancelled(*, repair: bool = False) -> None:
-    """Report a user cancellation without inventing a scientific failure."""
-    print(f"[FAIL] {PRODUCT_NAME} cancelled before execution.", file=sys.stderr)
+    """Report a normal pre-execution cancellation without failure guidance."""
+    print(f"Cancelled: {PRODUCT_NAME} did not start; the formal action was not executed.", file=sys.stderr)
     print("State: STOPPED_FOR_REVIEW; user_quit", file=sys.stderr)
     if repair:
-        print("Reason: cancelled by the user; the accepted PARTIAL result remains unchanged.", file=sys.stderr)
+        print("The accepted PARTIAL result remains unchanged.", file=sys.stderr)
     else:
-        print("Reason: cancelled by the user; the formal action was not started and no expression data were downloaded.", file=sys.stderr)
-    print("Evidence: no run evidence was retained because execution did not start.", file=sys.stderr)
-    print("For more information, run from Home:", file=sys.stderr)
-    print("  cd ~", file=sys.stderr)
-    print(f"  {PRODUCT_NAME} --doctor", file=sys.stderr)
+        print("No expression data were downloaded.", file=sys.stderr)
 
 
 def print_success_results(root: Path, status_value: str, delivered: int, planned: int) -> None:
@@ -2244,9 +2242,14 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         main_limitation = f"The {gene_type} derived output is an annotation-row extraction from standard RNA-seq and is not equivalent to a dedicated mature small-RNA quantification."
     else:
         main_limitation = "No run-specific limitation was recorded beyond the documented product boundaries."
+    scope_planned = sum(1 for row in metadata.sample_rows if row.get("selected_file_id") and scope_member(row, scope))
+    scope_delivered = sum(1 for row in delivered if scope_member(row, scope))
     if derived_paths:
-        delivered_line = f"{delivered_count} of {planned} planned samples (one matrix column each); derived {gene_type} matrices cover the selected scope."
-        coverage_line = f"{scope} scope selected; canonical matrices always cover all delivered samples and all genes; the derived pair reflects the requested scope and gene type."
+        derived_note = "" if scope_delivered else " (no derived sample columns)"
+        delivered_line = (f"{delivered_count} of {planned} planned samples (one matrix column each); derived {gene_type} pair covers "
+                          f"{scope_delivered} of {scope_planned} planned {scope} samples and {derived_row_count} gene rows{derived_note}.")
+        coverage_line = (f"{scope} scope selected; canonical matrices cover all delivered samples and all genes; the derived pair carries its own "
+                         f"sample columns for the requested scope and gene type.")
     else:
         delivered_line = f"{delivered_count} of {planned} planned samples (one matrix column each); default selection, no separate derived pair."
         coverage_line = "All samples and all genes; canonical matrices cover every delivered sample and the full GENCODE v36 axis."
@@ -2256,7 +2259,7 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         "Unstranded raw counts and log2(FPKM-UQ + 1) display values were organized on the GENCODE v36 gene axis (60,660 genes); missing values are recorded as NA and source zeros remain 0."
     )
     if failed_count:
-        methods += f" This draft covers only the {delivered_count} samples that passed transfer validation; failed samples are recorded in the manifest and omitted from the matrices."
+        methods += f" This draft covers only the {delivered_count} samples that passed transfer validation; the remaining samples are not represented in the matrices."
 
     output_rows = [
         ("Canonical raw counts", paths["canonical_raw"], f"Unstranded counts for all delivered samples and the full GENCODE v36 axis ({len(genes)} genes)", "Primary matrix for count-based analysis; values are source counts without normalization."),
@@ -2281,8 +2284,8 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
     limitations.append("Normalization, batch correction, statistics, and downstream interpretation are outside this SOP and were not performed.")
     limitations_text = "\n".join(f"- {item}" for item in limitations)
     next_steps = [
-        f"Confirm the delivered set and integrity values in [08_manifest/run_manifest.json]({rel(paths['run_manifest'])}) and [{rel(paths['inventory'])}]({rel(paths['inventory'])}).",
-        "Use the canonical raw or display matrix as the starting point for downstream analysis; the derived pair, when present, keeps the same gene and sample identity rules for the requested selection.",
+        "Use the canonical raw or display matrix, or the derived pair for the requested selection, as the starting point for downstream analysis; the key-output table above gives each file's role.",
+        "Keep the derived pair's scope and gene-type selection in mind when combining it with the canonical all-samples/all-genes matrices.",
     ]
     if failed_count:
         next_steps.append(f"Re-run `SOP-GDC-001 {project_id}` from Home to attempt repair of the remaining {failed_count} samples; the accepted tree remains unchanged if repair is declined or fails.")
@@ -2293,7 +2296,7 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         f"# {project_id} — Run report",
         "",
         f"**SOP:** {PRODUCT_NAME} {VERSION}  ",
-        f"**Run:** {rel(paths['run_manifest'])} · **Date:** {utc_now()}",
+        f"**Run:** {project_id} · **Date:** {utc_now()}",
         "",
         "## 1. Run summary",
         "",
@@ -2334,8 +2337,8 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         "| Scope | Count and unit | Meaning |",
         "| --- | --- | --- |",
         f"| Selected for this task | {accepted_count} samples | Samples with accepted expression files after annotation exclusions and eligibility checks. |",
-        f"| Expected delivery | {planned} canonical sample columns" + (f" plus {derived_row_count} derived gene rows" if derived_paths else "") + " | Canonical matrices always cover all delivered samples and genes; the derived pair reflects the requested selection. |",
-        f"| Accepted or delivered | {delivered_count} samples | Samples whose selected file passed size and MD5 verification and is present in the matrices. |",
+        f"| Expected delivery | {planned} canonical sample columns" + (f" plus {derived_row_count} derived gene rows and up to {scope_planned} derived sample columns for the {scope} scope" if derived_paths else "") + " | The canonical pair always covers all delivered samples and genes; the derived pair carries its own sample columns for the requested selection. |",
+        f"| Accepted or delivered | {delivered_count} canonical samples" + (f"; derived {gene_type} pair carries {scope_delivered} sample columns" if derived_paths else "") + " | Samples whose selected file passed size and MD5 verification and is present in the matrices. |",
         f"| Excluded before selection | {excluded_count} samples | Samples excluded by DNU, Center QC failed, Redaction, or unsupported-file eligibility; recorded in 01_metadata. |",
         f"| Not completed | {failed_count} samples | Planned samples whose transfer permanently failed; recorded in 08_manifest. |",
         "| Unresolved scope | None | The selection basis was fully resolved from the GDC release recorded for this run. |",
@@ -2368,8 +2371,6 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         "**Limitations affecting use**",
         "",
         limitations_text,
-        "",
-        "Machine-readable details for this run: 08_manifest/run_manifest.json, 08_manifest/validation_checks.tsv, and 08_manifest/artifact_inventory.tsv.",
         "",
         f"Status: {status}.",
         "",

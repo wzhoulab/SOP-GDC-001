@@ -258,10 +258,12 @@ class ContractTests(unittest.TestCase):
             selected = {"id-1": {"file_name": "file.tsv", "md5sum": hashlib.md5(content).hexdigest(), "file_size": str(len(content))}}
             staging = root / "staging"
             staging.mkdir()
-            with patch.object(sop, "DTT_TEST_PATH", fake), patch.object(sop, "DTT_TEST_SHA256", hashlib.sha256(fake.read_bytes()).hexdigest()):
+            stdout = io.StringIO()
+            with patch.object(sop, "DTT_TEST_PATH", fake), patch.object(sop, "DTT_TEST_SHA256", hashlib.sha256(fake.read_bytes()).hexdigest()), redirect_stdout(stdout):
                 paths, attempts, _, _, _ = sop.transfer_files(staging, selected, [])
             self.assertEqual(paths, {})
             self.assertEqual([row["attempt"] for row in attempts], [1, 2, 3])
+            self.assertIn("Downloaded: 0/1 samples", stdout.getvalue())
             metadata = SimpleNamespace(sample_rows=[{"selected_file_id": "id-1", "transfer_status": "PENDING", "transfer_reason": ""}], mapping_rows=[])
             delivered = sop.update_transfer_records(metadata, {}, attempts)
             self.assertEqual(delivered, [])
@@ -730,6 +732,83 @@ class ContractTests(unittest.TestCase):
             lines, _ = self.run_transfer(Path(directory), 100)
             self.assertEqual(lines, ["Downloaded: 50/100 samples", "Downloaded: 100/100 samples"])
 
+    def test_interrupt_reports_known_progress_and_reuse_line(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            selected, fake, source_dir = self.transfer_fixture(root, 2)
+            staging = root / "staging"
+            (staging / "verified_sources").mkdir(parents=True)
+            shutil.copyfile(source_dir / "file-0.tsv", staging / "verified_sources" / "id-0")
+            log_lines: list[str] = []
+            stdout = io.StringIO()
+            real_run = sop.subprocess.run
+
+            def interrupted_run(command, *args, **kwargs):
+                if "download" in command:
+                    raise KeyboardInterrupt
+                return real_run(command, *args, **kwargs)
+
+            with patch.object(sop, "DTT_TEST_PATH", fake), patch.object(sop, "DTT_TEST_SHA256", hashlib.sha256(fake.read_bytes()).hexdigest()), patch.dict(os.environ, {"TRANSFER_TEMPLATES": str(source_dir)}), patch.object(sop.subprocess, "run", side_effect=interrupted_run), redirect_stdout(stdout):
+                with self.assertRaises(KeyboardInterrupt):
+                    sop.transfer_files(staging, selected, log_lines)
+            text = stdout.getvalue()
+            self.assertIn("Reused: 1/2 samples were already verified", text)
+            self.assertIn("Downloaded: 1/2 samples", text)
+            self.assertNotIn("Downloaded: 2/2", text)
+            self.assertTrue(any("resumed validated sources=1" in line for line in log_lines))
+
+    def test_retry_attempts_do_not_double_count_progress(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_dir = root / "templates"
+            source_dir.mkdir()
+            selected = {}
+            for index in range(2):
+                name = f"file-{index}.tsv"
+                content = f"source-{index}".encode()
+                (source_dir / name).write_bytes(content)
+                selected[f"id-{index}"] = {"file_name": name, "md5sum": hashlib.md5(content).hexdigest(), "file_size": str(len(content))}
+            counter = root / "calls"
+            fake = root / "gdc-client"
+            fake.write_text(
+                "#!/usr/bin/env python3\n"
+                "import csv, os, shutil, sys\n"
+                "from pathlib import Path\n"
+                "if sys.argv[1] == '--version': print('2.3'); raise SystemExit(0)\n"
+                "counter = Path(os.environ['TRANSFER_COUNTER'])\n"
+                "count = int(counter.read_text()) + 1 if counter.exists() else 1\n"
+                "counter.write_text(str(count))\n"
+                "manifest = Path(sys.argv[sys.argv.index('--manifest') + 1])\n"
+                "dest = Path(sys.argv[sys.argv.index('--dir') + 1])\n"
+                "for row in csv.DictReader(manifest.open(), delimiter='\\t'):\n"
+                "    if count == 1 and row['id'] == 'id-1': continue\n"
+                "    target = dest / row['id'] / row['filename']; target.parent.mkdir(parents=True, exist_ok=True)\n"
+                "    shutil.copyfile(Path(os.environ['TRANSFER_TEMPLATES']) / row['filename'], target)\n",
+                encoding="utf-8",
+            )
+            fake.chmod(0o755)
+            staging = root / "staging"
+            staging.mkdir()
+            stdout = io.StringIO()
+            with patch.object(sop, "DTT_TEST_PATH", fake), patch.object(sop, "DTT_TEST_SHA256", hashlib.sha256(fake.read_bytes()).hexdigest()), patch.dict(os.environ, {"TRANSFER_TEMPLATES": str(source_dir), "TRANSFER_COUNTER": str(counter)}), redirect_stdout(stdout):
+                paths, attempts, _, _, _ = sop.transfer_files(staging, selected, [])
+            self.assertEqual(len(paths), 2)
+            self.assertEqual(len(attempts), 3)
+            lines = [line for line in stdout.getvalue().splitlines() if line.startswith("Downloaded:")]
+            self.assertEqual(lines, ["Downloaded: 2/2 samples"])
+
+    def test_preflight_omits_full_gene_type_expansion(self):
+        metadata = SimpleNamespace(
+            project_id="TCGA-BRCA",
+            state={"data_release_version": "46.0"},
+            sample_rows=[{"disposition": "ACCEPTED", "tissue_type": "Tumor", "tumor_descriptor": "Primary"}],
+            selected_files={"file-0": {}},
+            selected_source_bytes=1,
+        )
+        lines = sop.preflight_lines(metadata, Path("/tmp/out"))
+        self.assertFalse(any("Exact gene types" in line for line in lines))
+        self.assertTrue(any("Scope counts" in line for line in lines))
+
     def test_resumed_verified_sources_are_counted_once_as_reuse(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -764,6 +843,7 @@ class ContractTests(unittest.TestCase):
         self.assertIn("Selected sample scope: All tumors", text)
         self.assertIn("Selected gene type: ALL", text)
         self.assertIn("Canonical all-samples/all-genes", text)
+        self.assertLess(text.index("Selected sample scope: All tumors"), text.index("Gene type or Quit [Q]:"))
         with redirect_stdout(io.StringIO()):
             self.assertIsNone(sop.choose_scope_and_gene(metadata, iter(["Q"]).__next__))
         with redirect_stdout(io.StringIO()):
@@ -803,9 +883,11 @@ class ContractTests(unittest.TestCase):
         stderr = io.StringIO()
         with redirect_stderr(stderr):
             sop.print_cancelled()
-        self.assertIn("[FAIL]", stderr.getvalue())
-        self.assertIn("cancelled by the user", stderr.getvalue())
-        self.assertNotIn("FAILED:", stderr.getvalue())
+        text = stderr.getvalue()
+        self.assertIn("Cancelled: SOP-GDC-001 did not start", text)
+        self.assertIn("State: STOPPED_FOR_REVIEW; user_quit", text)
+        self.assertNotIn("[FAIL]", text)
+        self.assertNotIn("--doctor", text)
 
     def test_run_readme_sections_methods_length_and_small_rna_note(self):
         genes = sop.load_gene_table()[:3] + [row for row in sop.load_gene_table() if row["gene_type"] == "miRNA"][:2]
@@ -838,6 +920,9 @@ class ContractTests(unittest.TestCase):
             self.assertTrue(2 <= len(sentences) <= 3, methods)
             self.assertIn("Outcome: PARTIAL", text)
             self.assertIn("permanently failed transfer", text)
+            self.assertIn("**Delivered:** 2 of 4 planned samples", text)
+            self.assertNotIn("run_manifest", text.split("## 4. Next steps", 1)[1])
+            self.assertNotIn("Machine-readable details", text)
 
             metadata.selected_files = {f"file-{index}": {} for index in range(2)}
             sop.write_readme(root, metadata, delivered, "All samples", "miRNA", "COMPLETE", paths, [], checks, genes)
@@ -848,6 +933,27 @@ class ContractTests(unittest.TestCase):
             self.assertIn("not equivalent to a dedicated mature small-RNA quantification", text)
             self.assertIn("independent GDC miRNA-seq", text)
             self.assertIn("Main limitation:** The miRNA derived output", text)
+
+            derived = [root / "derived_raw.tsv", root / "derived_display.tsv"]
+            derived_metadata = SimpleNamespace(
+                project_id="TCGA-BRCA",
+                project={"name": "Breast Invasive Carcinoma"},
+                state={"data_release_version": "46.0", "data_release_date": "2026-08-10"},
+                selected_files={"file-0": {}, "file-1": {}},
+                sample_rows=[
+                    {"disposition": "ACCEPTED", "selected_file_id": "file-0", "tissue_type": "Tumor"},
+                    {"disposition": "ACCEPTED", "selected_file_id": "file-1", "tissue_type": "Tumor"},
+                    {"disposition": "ACCEPTED", "tissue_type": "Normal"},
+                ],
+            )
+            tumor_delivered = [{"sample_submitter_id": "TCGA-X-01A", "tissue_type": "Tumor"}, {"sample_submitter_id": "TCGA-X-02A", "tissue_type": "Tumor"}]
+            sop.write_readme(root, derived_metadata, tumor_delivered, "All tumors", "miRNA", "COMPLETE", paths, derived, checks, genes)
+            text = (root / "README.md").read_text(encoding="utf-8")
+            self.assertIn("derived miRNA pair covers 2 of 2 planned All tumors samples", text)
+            sop.write_readme(root, derived_metadata, tumor_delivered, "Normal", "miRNA", "COMPLETE", paths, derived, checks, genes)
+            text = (root / "README.md").read_text(encoding="utf-8")
+            self.assertIn("derived miRNA pair covers 0 of 0 planned Normal samples", text)
+            self.assertIn("(no derived sample columns)", text)
 
     def test_v10_unfinished_staging_is_refused_without_deletion(self):
         with tempfile.TemporaryDirectory() as directory:

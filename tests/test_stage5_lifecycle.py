@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import stat
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -99,6 +100,52 @@ class Stage5LifecycleTests(unittest.TestCase):
         with patch.object(builder, "DTT_SHA256_BY_PLATFORM", hashes), patch.object(life, "DTT_SHA256_BY_PLATFORM", hashes):
             builder.build_bundle(ROOT, archive, dtt, dtt, host_platform="macos-arm64")
         return archive, dtt_hash
+
+    def copy_candidate_bundle(self, root, label):
+        source = root / life.ARCHIVE_ROOT
+        if not source.is_dir():
+            source, _ = self.make_bundle(root)
+        parent = root / label
+        parent.mkdir()
+        copied = parent / life.ARCHIVE_ROOT
+        shutil.copytree(source, copied)
+        return copied
+
+    def refresh_bundle_identity(self, bundle, *, version=None, path_substitutions=None):
+        """Recompute manifest hashes and SHA256SUMS after a focused mutation."""
+        manifest_path = bundle / "RELEASE_MANIFEST.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if version is not None:
+            manifest["sop_version"] = version
+            manifest["archive_root"] = bundle.name
+        for entry in manifest["files"]:
+            for old, new in (path_substitutions or {}).items():
+                entry["path"] = entry["path"].replace(old, new)
+            if entry["path"] not in {"RELEASE_MANIFEST.json", "SHA256SUMS"}:
+                entry["sha256"] = life.sha256_file(bundle / entry["path"])
+        manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        files = sorted((path for path in bundle.rglob("*") if path.is_file() and path.name != "SHA256SUMS"), key=lambda path: path.relative_to(bundle).as_posix().encode("utf-8"))
+        (bundle / "SHA256SUMS").write_text("\n".join(f"{life.sha256_file(path)}  {path.relative_to(bundle).as_posix()}" for path in files) + "\n", encoding="ascii")
+        return manifest
+
+    def package_bundle(self, parent, bundle, dtt_hash):
+        parent.mkdir(parents=True, exist_ok=True)
+        archive_name = f"{bundle.name}.tar.gz"
+        archive = parent / archive_name
+        hashes = {"wsl2-x86_64": dtt_hash, "macos-arm64": dtt_hash}
+        with patch.object(builder, "DTT_SHA256_BY_PLATFORM", hashes), patch.object(builder, "ARCHIVE_NAME", archive_name):
+            builder.create_archive(bundle, archive)
+        builder.create_checksum_sidecar(archive)
+        return archive
+
+    def install_candidate(self, root, label="installed-home"):
+        bundle, manifest = self.make_bundle(root)
+        home = root / label
+        dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
+        hashes = {"wsl2-x86_64": dtt_hash, "macos-arm64": dtt_hash}
+        with patch.object(life, "DTT_SHA256_BY_PLATFORM", hashes):
+            self.assertEqual(life.fresh_install(home, bundle, manifest), 0)
+        return home, bundle, manifest, dtt_hash
 
     def test_builder_rejects_relative_dtt_even_if_qualified(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -464,6 +511,19 @@ class Stage5LifecycleTests(unittest.TestCase):
                     handle.write(b"tampered")
                 with self.assertRaisesRegex(life.LifecycleError, "checksum does not match"):
                     life.upgrade_from_archive(home)
+                bad_archive = root / "SOP-GDC-001-v1.1.1.tar.gz"
+                with tarfile.open(bad_archive, "w:gz") as bundle:
+                    root_info = tarfile.TarInfo("SOP-GDC-001-v1.1.1")
+                    root_info.type = tarfile.DIRTYPE
+                    root_info.mode = 0o755
+                    bundle.addfile(root_info)
+                    file_info = tarfile.TarInfo("SOP-GDC-001-v1.1.1/README.md")
+                    file_info.size = 1
+                    file_info.mode = 0o600
+                    bundle.addfile(file_info, io.BytesIO(b"x"))
+                bad_archive.with_name(f"{bad_archive.name}.sha256").write_text(f"{hashlib.sha256(bad_archive.read_bytes()).hexdigest()}  {bad_archive.name}\n", encoding="ascii")
+                with self.assertRaisesRegex(life.LifecycleError, "mode is not allowed"):
+                    life.upgrade_from_archive(home, str(bad_archive))
             self.assertEqual(life.validate_installed_manifest(home)["sop_version"], "1.0.0")
 
     def test_candidate_declaration_is_validated_against_its_own_identity(self):
@@ -472,11 +532,14 @@ class Stage5LifecycleTests(unittest.TestCase):
             bundle, manifest = self.make_bundle(root)
             dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
             with patch.object(life, "DTT_SHA256_BY_PLATFORM", {"wsl2-x86_64": dtt_hash, "macos-arm64": dtt_hash}):
-                self.assertEqual(life.validate_bundle_declaration(bundle, expected_root=life.ARCHIVE_ROOT, expected_version=life.VERSION), manifest)
+                self.assertEqual(
+                    life.validate_bundle_declaration(bundle, expected_root=life.ARCHIVE_ROOT, expected_version=life.VERSION, runtime_factory=lambda: life.bundle_runtime(bundle)),
+                    manifest,
+                )
             with self.assertRaises(life.LifecycleError):
-                life.validate_bundle_declaration(bundle, expected_root="SOP-GDC-001-v1.1.1", expected_version=life.VERSION)
+                life.validate_bundle_declaration(bundle, expected_root="SOP-GDC-001-v1.1.1", expected_version=life.VERSION, runtime_factory=lambda: life.bundle_runtime(bundle))
             with self.assertRaises(life.LifecycleError):
-                life.validate_bundle_declaration(bundle, expected_root=life.ARCHIVE_ROOT, expected_version="1.1.1")
+                life.validate_bundle_declaration(bundle, expected_root=life.ARCHIVE_ROOT, expected_version="1.1.1", runtime_factory=lambda: life.bundle_runtime(bundle))
 
     def test_archive_discovery_requires_explicit_selection_when_ambiguous(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -511,6 +574,65 @@ class Stage5LifecycleTests(unittest.TestCase):
             self.assertEqual(reactivated["active_release"], life.VERSION)
             self.assertEqual(reactivated["previous_releases"], ["1.0.0"])
             self.assertEqual(sentinel.read_bytes(), b"preserve\n")
+
+    def test_same_version_different_identity_archive_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home, bundle, manifest, dtt_hash = self.install_candidate(root)
+            installed_before = life.validate_installed_manifest(home)
+            sentinel = home / "user-project" / "result.tsv"
+            sentinel.parent.mkdir(parents=True)
+            sentinel.write_bytes(b"preserve\n")
+            altered = self.copy_candidate_bundle(root, "altered")
+            (altered / "README.md").write_text((altered / "README.md").read_text(encoding="utf-8") + "altered\n", encoding="utf-8")
+            self.refresh_bundle_identity(altered)
+            archive = self.package_bundle(root / "altered-archive", altered, dtt_hash)
+            hashes = {"wsl2-x86_64": dtt_hash, "macos-arm64": dtt_hash}
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", hashes):
+                with self.assertRaisesRegex(life.LifecycleError, "same-version candidate identity"):
+                    life.upgrade_from_archive(home, str(archive))
+            self.assertEqual(life.validate_installed_manifest(home), installed_before)
+            self.assertEqual(sentinel.read_bytes(), b"preserve\n")
+            self.assertFalse((home / life.PRODUCT_ROOT / "releases" / "1.1.1").exists())
+
+    def test_lower_version_archive_is_refused_before_staging(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home, bundle, manifest, dtt_hash = self.install_candidate(root)
+            installed_before = life.validate_installed_manifest(home)
+            lowered = self.copy_candidate_bundle(root, "lowered")
+            os.rename(lowered / "engine" / f"SOP_GDC_001_v{life.VERSION}.py", lowered / "engine" / "SOP_GDC_001_v0.9.0.py")
+            (lowered / "VERSION").write_text("0.9.0\n", encoding="utf-8")
+            os.rename(lowered, lowered.parent / "SOP-GDC-001-v0.9.0")
+            lowered = lowered.parent / "SOP-GDC-001-v0.9.0"
+            self.refresh_bundle_identity(lowered, version="0.9.0", path_substitutions={f"SOP_GDC_001_v{life.VERSION}.py": "SOP_GDC_001_v0.9.0.py"})
+            archive = self.package_bundle(root / "lower-archive", lowered, dtt_hash)
+            hashes = {"wsl2-x86_64": dtt_hash, "macos-arm64": dtt_hash}
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", hashes):
+                with self.assertRaisesRegex(life.LifecycleError, "older than the active release"):
+                    life.upgrade_from_archive(home, str(archive))
+            self.assertEqual(life.validate_installed_manifest(home), installed_before)
+            self.assertFalse((home / life.PRODUCT_ROOT / "releases" / "0.9.0").exists())
+
+    def test_archive_route_does_not_execute_candidate_runtime(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home, bundle, manifest, dtt_hash = self.install_candidate(root)
+            installed_before = life.validate_installed_manifest(home)
+            sentinel = root / "candidate-runtime-executed"
+            altered = self.copy_candidate_bundle(root, "sentinel-bundle")
+            (altered / "engine" / "python" / "platform_runtime.py").write_text(
+                f"from pathlib import Path\nPath({str(sentinel)!r}).write_text('executed')\n",
+                encoding="utf-8",
+            )
+            self.refresh_bundle_identity(altered)
+            archive = self.package_bundle(root / "sentinel-archive", altered, dtt_hash)
+            hashes = {"wsl2-x86_64": dtt_hash, "macos-arm64": dtt_hash}
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", hashes):
+                with self.assertRaisesRegex(life.LifecycleError, "same-version candidate identity"):
+                    life.upgrade_from_archive(home, str(archive))
+            self.assertFalse(sentinel.exists())
+            self.assertEqual(life.validate_installed_manifest(home), installed_before)
 
     def test_unknown_manifest_predecessor_refuses_without_mutation(self):
         with tempfile.TemporaryDirectory() as directory:
