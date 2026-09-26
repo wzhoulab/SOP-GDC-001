@@ -466,6 +466,18 @@ class Stage5LifecycleTests(unittest.TestCase):
                     life.upgrade_from_archive(home)
             self.assertEqual(life.validate_installed_manifest(home)["sop_version"], "1.0.0")
 
+    def test_candidate_declaration_is_validated_against_its_own_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle, manifest = self.make_bundle(root)
+            dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
+            with patch.object(life, "DTT_SHA256_BY_PLATFORM", {"wsl2-x86_64": dtt_hash, "macos-arm64": dtt_hash}):
+                self.assertEqual(life.validate_bundle_declaration(bundle, expected_root=life.ARCHIVE_ROOT, expected_version=life.VERSION), manifest)
+            with self.assertRaises(life.LifecycleError):
+                life.validate_bundle_declaration(bundle, expected_root="SOP-GDC-001-v1.1.1", expected_version=life.VERSION)
+            with self.assertRaises(life.LifecycleError):
+                life.validate_bundle_declaration(bundle, expected_root=life.ARCHIVE_ROOT, expected_version="1.1.1")
+
     def test_archive_discovery_requires_explicit_selection_when_ambiguous(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
