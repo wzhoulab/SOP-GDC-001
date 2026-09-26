@@ -1,0 +1,68 @@
+== P4 installed-candidate --list verification ==
+environment: WSL2 x86_64, HOME=/tmp/opencode/stage-b-home-run
+candidate archive: /tmp/opencode/stage-b-build-final/SOP-GDC-001-v1.1.0.tar.gz sha256 aa9c0a689d58c13001d60baa7620c7c5a4b8e2b3d3530f14a578cb9a83543e7a
+installed core: 06ab9d1ae37843100a8f844e8c844b67b3bacdd1f7224621a39cb66dd3a00174
+
+$ date -u +%Y-%m-%dT%H:%M:%SZ
+2026-09-26T20:09:33Z
+
+$ cd $HOME && SOP-GDC-001 --version   (cwd=/tmp/opencode/stage-b-home-run)
+SOP-GDC-001 1.1.0
+exit=0
+
+$ cd $HOME && SOP-GDC-001 --list      (cwd=/tmp/opencode/stage-b-home-run; metadata-only)
+Current TCGA projects: 33
+GDC release: 46.0
+
+PROJECT ID  PROJECT NAME
+TCGA-ACC    Adrenocortical Carcinoma
+TCGA-BLCA   Bladder Urothelial Carcinoma
+TCGA-BRCA   Breast Invasive Carcinoma
+TCGA-CESC   Cervical Squamous Cell Carcinoma and Endocervical Adenocarcinoma
+TCGA-CHOL   Cholangiocarcinoma
+TCGA-COAD   Colon Adenocarcinoma
+TCGA-DLBC   Lymphoid Neoplasm Diffuse Large B-cell Lymphoma
+TCGA-ESCA   Esophageal Carcinoma
+TCGA-GBM    Glioblastoma Multiforme
+TCGA-HNSC   Head and Neck Squamous Cell Carcinoma
+TCGA-KICH   Kidney Chromophobe
+TCGA-KIRC   Kidney Renal Clear Cell Carcinoma
+TCGA-KIRP   Kidney Renal Papillary Cell Carcinoma
+TCGA-LAML   Acute Myeloid Leukemia
+TCGA-LGG    Brain Lower Grade Glioma
+TCGA-LIHC   Liver Hepatocellular Carcinoma
+TCGA-LUAD   Lung Adenocarcinoma
+TCGA-LUSC   Lung Squamous Cell Carcinoma
+TCGA-MESO   Mesothelioma
+TCGA-OV     Ovarian Serous Cystadenocarcinoma
+TCGA-PAAD   Pancreatic Adenocarcinoma
+TCGA-PCPG   Pheochromocytoma and Paraganglioma
+TCGA-PRAD   Prostate Adenocarcinoma
+TCGA-READ   Rectum Adenocarcinoma
+TCGA-SARC   Sarcoma
+TCGA-SKCM   Skin Cutaneous Melanoma
+TCGA-STAD   Stomach Adenocarcinoma
+TCGA-TGCT   Testicular Germ Cell Tumors
+TCGA-THCA   Thyroid Carcinoma
+TCGA-THYM   Thymoma
+TCGA-UCEC   Uterine Corpus Endometrial Carcinoma
+TCGA-UCS    Uterine Carcinosarcoma
+TCGA-UVM    Uveal Melanoma
+
+Run a project with:
+SOP-GDC-001 TCGA-OV
+exit=0
+
+== independent metadata-only API comparison ==
+exit_code: 0
+release_line: GDC release: 46.0
+count_line: Current TCGA projects: 33
+header: 'PROJECT ID  PROJECT NAME'
+first_row:   'TCGA-ACC    Adrenocortical Carcinoma'
+last_row:    'TCGA-UVM    Uveal Melanoma'
+name_column_start (header): 12
+aligned_names_and_two_space_padding: True
+sorted_by_project_id: True
+exact_id_set_and_count_vs_api: True count: 33
+ids: TCGA-ACC TCGA-BLCA TCGA-BRCA TCGA-CESC TCGA-CHOL TCGA-COAD TCGA-DLBC TCGA-ESCA TCGA-GBM TCGA-HNSC TCGA-KICH TCGA-KIRC TCGA-KIRP TCGA-LAML TCGA-LGG TCGA-LIHC TCGA-LUAD TCGA-LUSC TCGA-MESO TCGA-OV TCGA-PAAD TCGA-PCPG TCGA-PRAD TCGA-READ TCGA-SARC TCGA-SKCM TCGA-STAD TCGA-TGCT TCGA-THCA TCGA-THYM TCGA-UCEC TCGA-UCS TCGA-UVM
+== end of P4 verification ==

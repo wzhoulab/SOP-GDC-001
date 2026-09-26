@@ -124,3 +124,30 @@ Evidence: `tcga-chol-real-run.log`, `real-run-verification.txt`.
   be smaller per sample and is roughly 9-11 GB across the current project set.
 - Use an isolated Home and the existing no-clobber contract for the full scan;
   do not add a product batch capability.
+
+## Post-review addendum: P4 evidence correction
+
+The Stage B delivery comment cited Stage A's metadata-only `--list` run as
+support for P4. That run used the v1.0.0 bundle entry and only reproduced the
+old column misalignment; it cannot serve as evidence for the revised v1.1.0
+candidate. The Stage A result remains a historical record and is not relabeled
+here.
+
+New installed-candidate verification (evidence: `p4-list-verification.log`):
+
+- Candidate: `SOP-GDC-001-v1.1.0.tar.gz` SHA-256
+  `aa9c0a689d58c13001d60baa7620c7c5a4b8e2b3d3530f14a578cb9a83543e7a`; the
+  installed release core is byte-identical to the candidate engine (SHA-256
+  `06ab9d1ae37843100a8f844e8c844b67b3bacdd1f7224621a39cb66dd3a00174`);
+  installed active release 1.1.0.
+- Commands from the isolated Home: `SOP-GDC-001 --version` returned
+  `SOP-GDC-001 1.1.0` with exit 0; `SOP-GDC-001 --list` returned exit 0 and
+  is metadata-only. Query time 2026-09-26T20:09:15Z; output reported
+  `Current TCGA projects: 33` and `GDC release: 46.0`.
+- Alignment: the header is `PROJECT ID  PROJECT NAME`; every row equals the
+  project ID left-padded to the first-column width of 10 plus exactly two
+  spaces plus the full project name. An independent metadata-only GDC API
+  query returned the same 33 project IDs and names; the output is sorted by
+  project ID and no identifier or name is truncated.
+- Result: P4 is verified for the v1.1.0 candidate installed entry. This
+  addendum corrects the earlier cross-version evidence attribution.
