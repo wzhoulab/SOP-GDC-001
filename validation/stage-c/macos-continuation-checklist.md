@@ -7,7 +7,7 @@ completion is not claimed. Complete this checklist on a native Apple Silicon
 host (macOS 14 or newer, native arm64 Python >= 3.11; Rosetta and Intel hosts
 are not supported) before any dual-platform claim is made.
 
-## Candidate identity (frozen; do not rebuild or substitute)
+## Candidate identity
 
 - Archive: `SOP-GDC-001-v1.1.0.tar.gz`, SHA-256
   `cf5d2b4e5c82c9212aacd4e01f722eb6f7f039dd2a364fe58efef8828c0a9eb6`, built from
@@ -16,34 +16,48 @@ are not supported) before any dual-platform claim is made.
   `1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96` (2.3);
   `macos-arm64` SHA-256
   `c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b`.
-- Obtain the exact archive and sidecar from the Stage C validation space used
-  by the WSL executor (see the issue #3 handoff comment for the record
-  location). Verify with `shasum -a 256 -c SOP-GDC-001-v1.1.0.tar.gz.sha256`.
-  Do not use GitHub's automatically generated source archives.
+- Prefer the recorded archive: obtain `SOP-GDC-001-v1.1.0.tar.gz` and its
+  sidecar from the Stage C validation space used by the WSL executor (see the
+  issue #3 handoff comment for the record location) and verify with
+  `shasum -a 256 -c SOP-GDC-001-v1.1.0.tar.gz.sha256`. Do not use GitHub's
+  automatically generated source archives.
+- If the recorded archive is unavailable, a reproducible rebuild from the
+  recorded source commit with the existing builder
+  (`scripts/build_bundle.py --output <archive> --dtt-wsl2-x86-64 <path>
+  --dtt-macos-arm64 <path>`) is allowed; verify that the rebuilt archive digest
+  equals the recorded digest before use. If a real product fix is needed, the
+  payload changes: build and record a new candidate identity (archive digest,
+  source commit, build basis) and revalidate the affected evidence on both
+  platforms as required. A changed payload does not retain the old digest.
 
 ## Isolated installation
 
-1. Use a fresh isolated Home, for example
-   `$HOME/SOP_GDC_Validation/stage-c-mac/home`, exported as `HOME`. Unpack the
-   bundle and run `./SOP-GDC-001 --install` from the bundle root. Confirm
-   `SOP-GDC-001 --version` reports `SOP-GDC-001 1.1.0` and `--doctor` is PASS
-   with platform key `macos-arm64`, the actual macOS ProductVersion/BuildVersion,
-   native arm64 Python, and the macOS DTT identity above (the WSL DTT must not
-   be executed on macOS).
+1. Use a fresh isolated Home for the direct install check, for example
+   `$HOME/SOP_GDC_Validation/stage-c-mac/home-install`, exported as `HOME`.
+   Unpack the bundle and run `./SOP-GDC-001 --install` from the bundle root.
+   Confirm `SOP-GDC-001 --version` reports `SOP-GDC-001 1.1.0` and `--doctor`
+   is PASS with platform key `macos-arm64`, the actual macOS
+   ProductVersion/BuildVersion, native arm64 Python, and the macOS DTT identity
+   above (the WSL DTT must not be executed on macOS).
 
 ## Lifecycle revalidation
 
-2. Install Formal v1.0.0 (`SOP-GDC-001-v1.0.0.tar.gz` from GitHub Release
+2. Use a **second fresh isolated Home** for the first-upgrade test, for example
+   `$HOME/SOP_GDC_Validation/stage-c-mac/home-upgrade`, exported as `HOME`.
+   Install Formal v1.0.0 (`SOP-GDC-001-v1.0.0.tar.gz` from GitHub Release
    `v1.0.0`, SHA-256
-   `89dd97b594c4396a2634c289fec0b78186804166886c94f9e77e1a950b86a869`) in the
-   isolated Home, then perform the first upgrade from the v1.1.0 bundle root
-   with `--upgrade`. Confirm `Upgraded: SOP-GDC-001 1.0.0 -> 1.1.0`, retained
-   v1.0.0 release for rollback, and preserved user data.
-3. Installed-archive route: identical archive -> `ALREADY_CURRENT`; same-version
-   archive with altered content -> refused; lower-version archive -> refused;
-   rollback/exact reactivation and uninstallation in the isolated Home only.
-   Reuse the generic failure protections according to impact instead of
-   re-testing every failure combination.
+   `89dd97b594c4396a2634c289fec0b78186804166886c94f9e77e1a950b86a869`) in that
+   Home only, then perform the first upgrade from the v1.1.0 bundle root with
+   `--upgrade`. Confirm `Upgraded: SOP-GDC-001 1.0.0 -> 1.1.0`, retained
+   v1.0.0 release for rollback, and preserved user data. Do not install v1.0.0
+   into a Home that already holds v1.1.0; that would exercise a
+   conflicting/downgrade path, not the first-upgrade test.
+3. Installed-archive route (any of the fresh Homes above): identical archive ->
+   `ALREADY_CURRENT`; same-version archive with altered content -> refused;
+   lower-version archive -> refused; rollback/exact reactivation and
+   uninstallation in the isolated Home only. Reuse the generic failure
+   protections according to impact instead of re-testing every failure
+   combination.
 4. Optional, not required for Stage C acceptance: the subsequent-version route
    with a clearly test-only candidate. Stage B exercised v1.1.1 (Stage B
    verification report §3.6; test-only SHA-256
