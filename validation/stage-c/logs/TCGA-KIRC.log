@@ -1,0 +1,53 @@
+[STAGE] Checking project metadata...
+Project: TCGA-KIRC
+Output: /home/yangeforever/SOP_GDC_Validation/stage-c/home/Lab_Project/Public_GDC/TCGA_KIRC
+GDC release: 46.0
+Expression-available samples: 610
+Scope counts: All samples=610, All tumors=538, Primary=537, Relapse and metastasis=0, Normal=72
+Selected source files: 610; estimated bytes: 2587816896
+Canonical all-samples × ALL-genes raw and display matrices are always generated.
+No expression data have been downloaded before Proceed [P].
+Sample scope or Quit [Q]:
+  1. All samples
+  2. All tumors
+  3. Primary
+  4. Relapse and metastasis
+  5. Normal
+
+Selection:
+Selected sample scope: All samples
+Gene type or Quit [Q]:
+  1. All
+  2. protein_coding
+  3. lncRNA
+  4. miRNA (GDC miRNA-seq recommended; backup only)
+  5. snRNA
+  6. snoRNA
+  7. rRNA
+  Or enter one exact gene_type from the current GENCODE v36 reference.
+
+Selection:
+Selected gene type: ALL
+Canonical all-samples/all-genes raw and display matrices are always generated; no separate derived pair is produced for this default selection; samples=610.
+Proceed [P] / Quit [Q]
+[STAGE] Downloading expression data...
+Downloaded: 50/610 samples
+Downloaded: 100/610 samples
+Downloaded: 150/610 samples
+Downloaded: 200/610 samples
+Downloaded: 250/610 samples
+Downloaded: 300/610 samples
+Downloaded: 350/610 samples
+Downloaded: 400/610 samples
+Downloaded: 450/610 samples
+Downloaded: 500/610 samples
+Downloaded: 550/610 samples
+Downloaded: 600/610 samples
+Downloaded: 610/610 samples
+[STAGE] Verifying source files...
+[STAGE] Building and integrating matrices...
+[STAGE] Validating and publishing results...
+PASS: SOP-GDC-001 1.1.0 published /home/yangeforever/SOP_GDC_Validation/stage-c/home/Lab_Project/Public_GDC/TCGA_KIRC (COMPLETE)
+[SUCCESS] SOP-GDC-001 completed.
+Status: COMPLETE; delivered 610/610 samples.
+Results: /home/yangeforever/SOP_GDC_Validation/stage-c/home/Lab_Project/Public_GDC/TCGA_KIRC

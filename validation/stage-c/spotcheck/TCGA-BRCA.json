@@ -1,0 +1,27 @@
+{
+  "files": [
+    {
+      "column_index": 642,
+      "file_id": "1c74a1ed-8000-4dc0-970f-03831ca5e167",
+      "file_name": "9935bf3a-de25-401c-bf1b-5225a62b24f7.rna_seq.augmented_star_gene_counts.tsv",
+      "md5": "ece61edcff79f942e07f86f3318d1f2a",
+      "mismatches": 0,
+      "sample_submitter_id": "TCGA-BH-A0GZ-01A",
+      "size": "4235304",
+      "values_checked": 12
+    },
+    {
+      "column_index": 236,
+      "file_id": "12f8a326-1417-478e-a45e-abdff8b44266",
+      "file_name": "3ccab1b1-39f2-4947-bbac-1c25750f0464.rna_seq.augmented_star_gene_counts.tsv",
+      "md5": "b1de0dcee51925927fa2bca69ecdb534",
+      "mismatches": 0,
+      "sample_submitter_id": "TCGA-A8-A08X-01A",
+      "size": "4227310",
+      "values_checked": 12
+    }
+  ],
+  "problems": [],
+  "project_id": "TCGA-BRCA",
+  "seed": 20260926
+}

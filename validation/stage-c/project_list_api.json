@@ -1,0 +1,183 @@
+{
+  "query_started_utc": "2026-09-26T20:53:47Z",
+  "gdc_release": {
+    "major": 46,
+    "minor": 0,
+    "release_date": "2026-08-10"
+  },
+  "project_filter": {
+    "op": "=",
+    "content": {
+      "field": "program.name",
+      "value": "TCGA"
+    }
+  },
+  "projects": [
+    {
+      "id": "TCGA-ACC",
+      "project_id": "TCGA-ACC",
+      "name": "Adrenocortical Carcinoma"
+    },
+    {
+      "id": "TCGA-BLCA",
+      "project_id": "TCGA-BLCA",
+      "name": "Bladder Urothelial Carcinoma"
+    },
+    {
+      "id": "TCGA-BRCA",
+      "project_id": "TCGA-BRCA",
+      "name": "Breast Invasive Carcinoma"
+    },
+    {
+      "id": "TCGA-CESC",
+      "project_id": "TCGA-CESC",
+      "name": "Cervical Squamous Cell Carcinoma and Endocervical Adenocarcinoma"
+    },
+    {
+      "id": "TCGA-CHOL",
+      "project_id": "TCGA-CHOL",
+      "name": "Cholangiocarcinoma"
+    },
+    {
+      "id": "TCGA-COAD",
+      "project_id": "TCGA-COAD",
+      "name": "Colon Adenocarcinoma"
+    },
+    {
+      "id": "TCGA-DLBC",
+      "project_id": "TCGA-DLBC",
+      "name": "Lymphoid Neoplasm Diffuse Large B-cell Lymphoma"
+    },
+    {
+      "id": "TCGA-ESCA",
+      "project_id": "TCGA-ESCA",
+      "name": "Esophageal Carcinoma"
+    },
+    {
+      "id": "TCGA-GBM",
+      "project_id": "TCGA-GBM",
+      "name": "Glioblastoma Multiforme"
+    },
+    {
+      "id": "TCGA-HNSC",
+      "project_id": "TCGA-HNSC",
+      "name": "Head and Neck Squamous Cell Carcinoma"
+    },
+    {
+      "id": "TCGA-KICH",
+      "project_id": "TCGA-KICH",
+      "name": "Kidney Chromophobe"
+    },
+    {
+      "id": "TCGA-KIRC",
+      "project_id": "TCGA-KIRC",
+      "name": "Kidney Renal Clear Cell Carcinoma"
+    },
+    {
+      "id": "TCGA-KIRP",
+      "project_id": "TCGA-KIRP",
+      "name": "Kidney Renal Papillary Cell Carcinoma"
+    },
+    {
+      "id": "TCGA-LAML",
+      "project_id": "TCGA-LAML",
+      "name": "Acute Myeloid Leukemia"
+    },
+    {
+      "id": "TCGA-LGG",
+      "project_id": "TCGA-LGG",
+      "name": "Brain Lower Grade Glioma"
+    },
+    {
+      "id": "TCGA-LIHC",
+      "project_id": "TCGA-LIHC",
+      "name": "Liver Hepatocellular Carcinoma"
+    },
+    {
+      "id": "TCGA-LUAD",
+      "project_id": "TCGA-LUAD",
+      "name": "Lung Adenocarcinoma"
+    },
+    {
+      "id": "TCGA-LUSC",
+      "project_id": "TCGA-LUSC",
+      "name": "Lung Squamous Cell Carcinoma"
+    },
+    {
+      "id": "TCGA-MESO",
+      "project_id": "TCGA-MESO",
+      "name": "Mesothelioma"
+    },
+    {
+      "id": "TCGA-OV",
+      "project_id": "TCGA-OV",
+      "name": "Ovarian Serous Cystadenocarcinoma"
+    },
+    {
+      "id": "TCGA-PAAD",
+      "project_id": "TCGA-PAAD",
+      "name": "Pancreatic Adenocarcinoma"
+    },
+    {
+      "id": "TCGA-PCPG",
+      "project_id": "TCGA-PCPG",
+      "name": "Pheochromocytoma and Paraganglioma"
+    },
+    {
+      "id": "TCGA-PRAD",
+      "project_id": "TCGA-PRAD",
+      "name": "Prostate Adenocarcinoma"
+    },
+    {
+      "id": "TCGA-READ",
+      "project_id": "TCGA-READ",
+      "name": "Rectum Adenocarcinoma"
+    },
+    {
+      "id": "TCGA-SARC",
+      "project_id": "TCGA-SARC",
+      "name": "Sarcoma"
+    },
+    {
+      "id": "TCGA-SKCM",
+      "project_id": "TCGA-SKCM",
+      "name": "Skin Cutaneous Melanoma"
+    },
+    {
+      "id": "TCGA-STAD",
+      "project_id": "TCGA-STAD",
+      "name": "Stomach Adenocarcinoma"
+    },
+    {
+      "id": "TCGA-TGCT",
+      "project_id": "TCGA-TGCT",
+      "name": "Testicular Germ Cell Tumors"
+    },
+    {
+      "id": "TCGA-THCA",
+      "project_id": "TCGA-THCA",
+      "name": "Thyroid Carcinoma"
+    },
+    {
+      "id": "TCGA-THYM",
+      "project_id": "TCGA-THYM",
+      "name": "Thymoma"
+    },
+    {
+      "id": "TCGA-UCEC",
+      "project_id": "TCGA-UCEC",
+      "name": "Uterine Corpus Endometrial Carcinoma"
+    },
+    {
+      "id": "TCGA-UCS",
+      "project_id": "TCGA-UCS",
+      "name": "Uterine Carcinosarcoma"
+    },
+    {
+      "id": "TCGA-UVM",
+      "project_id": "TCGA-UVM",
+      "name": "Uveal Melanoma"
+    }
+  ],
+  "project_count": 33
+}
