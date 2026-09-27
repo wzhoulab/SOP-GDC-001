@@ -1,0 +1,13 @@
+{
+  "command": [
+    "<MAC_STAGE_ROOT>/home-install/.local/bin/SOP-GDC-001",
+    "TCGA-DLBC"
+  ],
+  "cwd": "<MAC_STAGE_ROOT>/home-install",
+  "home": "<MAC_STAGE_ROOT>/home-install",
+  "input": "1\n1\nx\nQ\n",
+  "started_at": "2026-09-27T17:47:33.368379+00:00",
+  "ended_at": "2026-09-27T17:47:36.823693+00:00",
+  "duration_seconds": 3.455256291000296,
+  "exit_code": 3
+}

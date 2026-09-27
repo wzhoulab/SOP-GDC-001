@@ -1,0 +1,13 @@
+{
+  "command": [
+    "<MAC_STAGE_ROOT>/formal/SOP-GDC-001-v1.0.0/SOP-GDC-001",
+    "--install"
+  ],
+  "cwd": "<MAC_STAGE_ROOT>/formal/SOP-GDC-001-v1.0.0",
+  "home": "<MAC_STAGE_ROOT>/home-upgrade",
+  "input": "",
+  "started_at": "2026-09-27T17:43:08.591509+00:00",
+  "ended_at": "2026-09-27T17:43:20.530727+00:00",
+  "duration_seconds": 11.939437791000273,
+  "exit_code": 0
+}

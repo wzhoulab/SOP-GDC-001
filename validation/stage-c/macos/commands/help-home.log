@@ -1,0 +1,83 @@
+SOP-GDC-001 1.1.0
+
+Purpose and supported scope:
+  Retrieve and organize released TCGA RNA-seq STAR - Counts expression data
+  for one exact GDC project. This WSL2 x86_64 / native macOS arm64 product does not perform
+  normalization, batch correction, downstream statistics or analysis.
+  '~' is the current supported platform user's HOME directory.
+
+Usage and command roles:
+  SOP-GDC-001 <PROJECT_ID>
+  SOP-GDC-001 --version
+  SOP-GDC-001 --help
+  SOP-GDC-001 --list
+  SOP-GDC-001 --doctor
+  SOP-GDC-001 --maintain
+  SOP-GDC-001 --status
+  SOP-GDC-001 --upgrade [--from <archive.tar.gz>]
+  SOP-GDC-001 --rollback
+  SOP-GDC-001 --uninstall
+
+Home-only management commands:
+  --version, --help, --list, --doctor and --maintain must be run from HOME.
+  Run: cd ~ && SOP-GDC-001 --doctor
+
+Routine TCGA project run:
+  Use one exact ID such as SOP-GDC-001 TCGA-BRCA.
+  The run performs metadata preflight, asks for a sample scope and a gene type
+  through numbered menus (Q or Quit cancels; exact GENCODE v36 gene_type
+  strings remain accepted), then asks Proceed [P] / Quit [Q] before expression
+  data are downloaded.
+  Canonical all-samples/all-genes raw and display matrices are always made;
+  a non-default selection adds its corresponding derived raw/display pair.
+  Stages are shown as [STAGE] lines and transfer progress as
+  "Downloaded: n/m samples" at a 50-sample interval plus the final count.
+
+Run outcomes and next actions:
+  COMPLETE  A complete project tree was published.
+  PARTIAL   Permanently failed files are recorded and their samples are omitted;
+            the accepted tree remains repairable under its frozen plan.
+  A completed task ends with [SUCCESS] and the result path; a stop ends with
+  [FAIL], a short reason, and the --doctor command to inspect retained evidence.
+  COMPLETE_REFUSE / no-clobber refusal protects an existing accepted result.
+  FAILED or STOPPED_FOR_REVIEW leaves the existing accepted result unchanged.
+
+Default result location:
+  ~/Lab_Project/Public_GDC/TCGA_<CODE>/
+  Read README.md (the seven-section Run report) and 08_manifest/ after a
+  published result. Machine authority is in 08_manifest; reports and logs
+  explain the execution.
+
+Lifecycle:
+  ./SOP-GDC-001 --install    Install this extracted bundle.
+  ./SOP-GDC-001 --upgrade    Upgrade from this extracted bundle (use this route
+                             for the first upgrade from an installed v1.0.0).
+  SOP-GDC-001 --upgrade [--from <archive.tar.gz>]
+                             Installed command: upgrade from one released archive
+                             in HOME (or an exact --from path) with its .sha256.
+  SOP-GDC-001 --status       Read the installed active/available release state.
+  SOP-GDC-001 --rollback     Switch to the one verified previous release.
+  SOP-GDC-001 --uninstall    Remove only the verified active installation;
+                             the confirmation prompt is Continue uninstall? [Y/N].
+  Install, upgrade, status, rollback and uninstall use the installed launcher
+  from HOME; user project data and reports are preserved.
+
+Doctor and Maintain:
+  --doctor   Read the latest uncompleted or failed delivery evidence only.
+             It does not network, download, resume, repair or clean results.
+  --maintain Check the installed baseline, GDC metadata contract and a possible
+             DTT candidate without changing the active release. It writes one
+             timestamped maintenance report in HOME.
+
+Examples:
+  cd ~
+  SOP-GDC-001 --version
+  SOP-GDC-001 --list
+  SOP-GDC-001 TCGA-BRCA
+  SOP-GDC-001 --upgrade --from ~/Downloads/SOP-GDC-001-v1.1.0.tar.gz
+
+Boundaries:
+  Supported runtimes are WSL2 x86_64 and native macOS arm64 (macOS >=14).
+  On macOS, the first python3 in the calling PATH must be native arm64 and
+  Python >=3.11. The SOP does not install or select a Python distribution,
+  modify PATH, activate conda, use Rosetta, publish releases or deploy.

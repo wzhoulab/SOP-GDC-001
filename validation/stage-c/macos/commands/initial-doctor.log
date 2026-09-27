@@ -1,0 +1,13 @@
+DOCTOR: PASS
+No incomplete or failed SOP-GDC-001 delivery was found.
+- Platform key: macos-arm64
+- macOS ProductVersion / BuildVersion: 15.7.7 / 24G720
+- Darwin kernel: 24.6.0
+- Hardware/process architecture: arm64
+- Rosetta state: 0
+- Python: /opt/anaconda3/bin/python3.12 / 3.12.4 / arm64
+- Release manifest format: 2
+- Filesystem modes: HOME=0755 release=0755
+- License/provenance payload present: True
+- DTT macos-arm64: <MAC_STAGE_ROOT>/home-install/.local/share/SOP-GDC-001/releases/1.1.0/dtt/macos-arm64/gdc-client / c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b / 2.3
+- DTT wsl2-x86_64: <MAC_STAGE_ROOT>/home-install/.local/share/SOP-GDC-001/releases/1.1.0/dtt/wsl2-x86_64/gdc-client / 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96 / NOT_EXECUTED_FOREIGN_PAYLOAD

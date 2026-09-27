@@ -1,0 +1,13 @@
+{
+  "command": [
+    "<MAC_STAGE_ROOT>/home-install/.local/bin/SOP-GDC-001",
+    "--help"
+  ],
+  "cwd": "<MAC_STAGE_ROOT>",
+  "home": "<MAC_STAGE_ROOT>/home-install",
+  "input": "",
+  "started_at": "2026-09-27T17:47:28.409230+00:00",
+  "ended_at": "2026-09-27T17:47:28.541607+00:00",
+  "duration_seconds": 0.13223595799991017,
+  "exit_code": 2
+}

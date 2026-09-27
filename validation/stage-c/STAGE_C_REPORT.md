@@ -153,9 +153,12 @@ defect was identified.
 
 ## macOS arm64 continuation
 
-No usable macOS route exists in this environment. The exact minimal
-continuation is `macos-continuation-checklist.md`; dual-platform completion is
-not claimed here.
+At the WSL handoff, no usable macOS route existed in that environment. The
+historical continuation is `macos-continuation-checklist.md`. Native Mac
+execution has since completed on the unchanged candidate; see
+[the Mac report](macos/REPORT.md) for exact scope, evidence and limitations.
+The WSL records below retain their original platform identity. Independent
+reviewer acceptance of the combined Stage C handoff remains outstanding.
 
 ## Results and limitations
 

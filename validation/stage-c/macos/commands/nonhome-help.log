@@ -1,0 +1,1 @@
+HOME_ONLY_REFUSE: --help must run from HOME; current=<MAC_STAGE_ROOT>; required=<MAC_STAGE_ROOT>/home-install; run 'cd ~' and retry

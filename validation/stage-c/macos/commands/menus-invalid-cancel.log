@@ -1,0 +1,56 @@
+[STAGE] Checking project metadata...
+Project: TCGA-CHOL
+Output: <MAC_STAGE_ROOT>/home-install/Lab_Project/Public_GDC/TCGA_CHOL
+GDC release: 46.0
+Expression-available samples: 44
+Scope counts: All samples=44, All tumors=35, Primary=35, Relapse and metastasis=0, Normal=9
+Selected source files: 44; estimated bytes: 185940909
+Canonical all-samples × ALL-genes raw and display matrices are always generated.
+No expression data have been downloaded before Proceed [P].
+Sample scope or Quit [Q]:
+  1. All samples
+  2. All tumors
+  3. Primary
+  4. Relapse and metastasis
+  5. Normal
+
+Selection:
+Enter a number from 1 to 5, an exact scope name, or Q to quit.
+Sample scope or Quit [Q]:
+  1. All samples
+  2. All tumors
+  3. Primary
+  4. Relapse and metastasis
+  5. Normal
+
+Selection:
+Selected sample scope: All samples
+Gene type or Quit [Q]:
+  1. All
+  2. protein_coding
+  3. lncRNA
+  4. miRNA (GDC miRNA-seq recommended; backup only)
+  5. snRNA
+  6. snoRNA
+  7. rRNA
+  Or enter one exact gene_type from the current GENCODE v36 reference.
+
+Selection:
+Enter a number from 1 to 7, one exact GENCODE v36 gene_type, or Q to quit.
+Gene type or Quit [Q]:
+  1. All
+  2. protein_coding
+  3. lncRNA
+  4. miRNA (GDC miRNA-seq recommended; backup only)
+  5. snRNA
+  6. snoRNA
+  7. rRNA
+  Or enter one exact gene_type from the current GENCODE v36 reference.
+
+Selection:
+Selected gene type: ALL
+Canonical all-samples/all-genes raw and display matrices are always generated; no separate derived pair is produced for this default selection; samples=44.
+Proceed [P] / Quit [Q]
+Cancelled: SOP-GDC-001 did not start; the formal action was not executed.
+State: STOPPED_FOR_REVIEW; user_quit
+No expression data were downloaded.

@@ -1,0 +1,63 @@
+======================================================================
+ERROR: test_candidate_declaration_is_validated_against_its_own_identity (test_stage5_lifecycle.Stage5LifecycleTests.test_candidate_declaration_is_validated_against_its_own_identity)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<STAGE_SOURCE>/tests/test_stage5_lifecycle.py", line 536, in test_candidate_declaration_is_validated_against_its_own_identity
+    life.validate_bundle_declaration(bundle, expected_root=life.ARCHIVE_ROOT, expected_version=life.VERSION, runtime_factory=lambda: life.bundle_runtime(bundle)),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<STAGE_SOURCE>/lifecycle/lifecycle.py", line 433, in validate_bundle_declaration
+    paths = validate_manifest_entries(bundle_root, manifest)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<STAGE_SOURCE>/lifecycle/lifecycle.py", line 406, in validate_manifest_entries
+    raise LifecycleError(f"release manifest/file disagreement:{detail}")
+sop_gdc_lifecycle.LifecycleError: release manifest/file disagreement: extras=['engine/python/__pycache__/platform_runtime.cpython-312.pyc']
+
+======================================================================
+FAIL: test_archive_route_does_not_execute_candidate_runtime (test_stage5_lifecycle.Stage5LifecycleTests.test_archive_route_does_not_execute_candidate_runtime)
+----------------------------------------------------------------------
+sop_gdc_lifecycle.LifecycleError: release manifest/file disagreement: extras=['engine/python/__pycache__/platform_runtime.cpython-312.pyc']
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<STAGE_SOURCE>/tests/test_stage5_lifecycle.py", line 632, in test_archive_route_does_not_execute_candidate_runtime
+    with self.assertRaisesRegex(life.LifecycleError, "same-version candidate identity"):
+AssertionError: "same-version candidate identity" does not match "release manifest/file disagreement: extras=['engine/python/__pycache__/platform_runtime.cpython-312.pyc']"
+
+======================================================================
+FAIL: test_builder_manifest_and_bundle_identity (test_stage5_lifecycle.Stage5LifecycleTests.test_builder_manifest_and_bundle_identity)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<STAGE_SOURCE>/tests/test_stage5_lifecycle.py", line 173, in test_builder_manifest_and_bundle_identity
+    self.assertEqual(set(life.all_regular_files(bundle)), {entry["path"] for entry in manifest["files"]})
+AssertionError: Items in the first set but not the second:
+'engine/python/__pycache__/platform_runtime.cpython-312.pyc'
+
+======================================================================
+FAIL: test_same_version_different_identity_archive_is_refused (test_stage5_lifecycle.Stage5LifecycleTests.test_same_version_different_identity_archive_is_refused)
+----------------------------------------------------------------------
+sop_gdc_lifecycle.LifecycleError: release manifest/file disagreement: extras=['engine/python/__pycache__/platform_runtime.cpython-312.pyc']
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<STAGE_SOURCE>/tests/test_stage5_lifecycle.py", line 592, in test_same_version_different_identity_archive_is_refused
+    with self.assertRaisesRegex(life.LifecycleError, "same-version candidate identity"):
+AssertionError: "same-version candidate identity" does not match "release manifest/file disagreement: extras=['engine/python/__pycache__/platform_runtime.cpython-312.pyc']"
+
+======================================================================
+FAIL: test_uninstall_cleans_only_owned_empty_parent_directories (test_stage5_lifecycle.Stage5LifecycleTests.test_uninstall_cleans_only_owned_empty_parent_directories)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<STAGE_SOURCE>/tests/test_stage5_lifecycle.py", line 290, in test_uninstall_cleans_only_owned_empty_parent_directories
+    self.assertFalse(release.exists())
+AssertionError: True is not false
+
+----------------------------------------------------------------------
+Ran 86 tests in 31.654s
+
+FAILED (failures=4, errors=1)
+MAINTENANCE: REVISION_REQUIRED
+Maintenance report: ~/SOP-GDC-001-v1.1.0-maintenance-report-20260927T174454Z.md
+MAINTENANCE: NO_REVISION_NEEDED
+Maintenance report: ~/SOP-GDC-001-v1.1.0-maintenance-report-20260927T174454Z.md

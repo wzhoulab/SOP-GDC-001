@@ -1,0 +1,15 @@
+{
+  "command": [
+    "<MAC_STAGE_ROOT>/home-upgrade/.local/bin/SOP-GDC-001",
+    "--upgrade",
+    "--from",
+    "<MAC_STAGE_ROOT>/candidate/SOP-GDC-001-v1.1.0.tar.gz"
+  ],
+  "cwd": "<MAC_STAGE_ROOT>/home-upgrade",
+  "home": "<MAC_STAGE_ROOT>/home-upgrade",
+  "input": "",
+  "started_at": "2026-09-27T17:43:43.251153+00:00",
+  "ended_at": "2026-09-27T17:44:00.864240+00:00",
+  "duration_seconds": 17.61344929200004,
+  "exit_code": 0
+}

@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import stat
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -34,6 +35,14 @@ def formal_v01_bytes(name):
 
 
 class Stage5LifecycleTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Real launchers use python -B. Direct fixture imports must preserve
+        # the same no-bytecode condition or they mutate the owned inventory.
+        cls.bytecode_policy = patch.object(sys, "dont_write_bytecode", True)
+        cls.bytecode_policy.start()
+        cls.addClassCleanup(cls.bytecode_policy.stop)
+
     def make_bundle(self, directory):
         dtt = directory / "qualified-gdc-client"
         dtt.write_text("#!/bin/sh\nprintf '2.3\\n'\n", encoding="utf-8")

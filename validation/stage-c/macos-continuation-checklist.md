@@ -1,5 +1,10 @@
 # Stage C macOS arm64 continuation checklist
 
+Execution update (2026-09-27): this historical checklist has now been executed
+on native macOS; see [macos/REPORT.md](macos/REPORT.md). The original handoff
+conditions below are retained for traceability, not a current missing-hardware
+claim. Reviewer acceptance remains separate.
+
 Status: the WSL2 x86_64 Stage C scope is accepted at
 `0977cf0ddd1d38e481859c6551375b69fe8b27de` on `work/v1.1.0-stage-c`
 (issue #3 acceptance comment 5858086239). No usable macOS route exists in the

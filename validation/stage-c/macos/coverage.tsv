@@ -1,0 +1,2 @@
+project_id	platform	archive_sha256	gdc_release	sample_scope	gene_type	planned_samples	delivered_samples	outcome	exit_code	started_at	ended_at	result_root	run_manifest_sha256	inventory_sha256
+TCGA-CHOL	macos-arm64	cf5d2b4e5c82c9212aacd4e01f722eb6f7f039dd2a364fe58efef8828c0a9eb6	46.0	All samples	ALL	44	44	COMPLETE	0	2026-09-27T17:43:27.457040+00:00	2026-09-27T17:45:57.387389+00:00	<MAC_STAGE_ROOT>/home-install/Lab_Project/Public_GDC/TCGA_CHOL	819a6e4880a447bf7be70d42a9e6030da4970e6b2d195a928842d7bd7d4e385d	71685e00a903bc99e2a72d1d23e065ef842965f4800f3a1c9d80565797a25531

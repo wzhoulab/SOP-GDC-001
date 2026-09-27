@@ -1,0 +1,11 @@
+check_id	status	expected	observed	detail
+project_is_exact_tcga	PASS	TCGA project	TCGA-CHOL	Project program metadata confirmed TCGA
+sample_uuid_authority	PASS	unique sample UUIDs	154	sample UUID drives selection; submitter ID is column label
+sample_header_sort	PASS	C-locale submitter IDs	44	canonical columns sorted bytewise
+annotation_allowlist	PASS	DNU/Center QC failed/Redaction only	{'EXCLUDE': 0, 'RETAIN_WARNING': 1, 'NO_IMPACT': 273}	ordinary annotations retained as records
+gencode_v36_axis	PASS	60660	60660	four STAR technical rows excluded
+canonical_raw_display	PASS	same five gene columns and sample axis	60660 x 44	raw and log2(FPKM-UQ+1) pairs
+scope_gene_selection	PASS	selected scope/gene type	All samples/ALL	derived artifacts use canonical facts
+dtt_backend	PASS	DTT 2.3.0 absolute path	<MAC_STAGE_ROOT>/home-install/.local/share/SOP-GDC-001/releases/1.1.0/dtt/macos-arm64/gdc-client	no API /data or fallback backend
+source_cleanup	PASS	no source/temporary objects	PASS	cleanup occurred after artifact validation
+empty_reserved_dirs	PASS	04_results and 05_figures empty	empty	no 04_scripts created

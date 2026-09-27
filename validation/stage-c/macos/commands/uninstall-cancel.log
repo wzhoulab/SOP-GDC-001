@@ -1,0 +1,4 @@
+Uninstall SOP-GDC-001 1.1.0 from <MAC_STAGE_ROOT>/home-upgrade/.local/share/SOP-GDC-001
+Product-owned program files are removed; user project data, reports, archives, and unrelated content are preserved.
+Continue uninstall? [Y/N]
+Uninstall cancelled; no files were changed.

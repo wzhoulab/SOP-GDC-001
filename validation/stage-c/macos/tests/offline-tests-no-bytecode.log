@@ -1,0 +1,12 @@
+For more information, run from Home:
+  cd ~
+  SOP-GDC-001 --doctor
+...
+----------------------------------------------------------------------
+Ran 86 tests in 32.373s
+
+OK
+MAINTENANCE: REVISION_REQUIRED
+Maintenance report: ~/SOP-GDC-001-v1.1.0-maintenance-report-20260927T174630Z.md
+MAINTENANCE: NO_REVISION_NEEDED
+Maintenance report: ~/SOP-GDC-001-v1.1.0-maintenance-report-20260927T174630Z.md

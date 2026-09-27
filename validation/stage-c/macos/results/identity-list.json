@@ -1,0 +1,193 @@
+{
+  "checked_at": "2026-09-27T17:46:03.356991+00:00",
+  "archive_sha256": "cf5d2b4e5c82c9212aacd4e01f722eb6f7f039dd2a364fe58efef8828c0a9eb6",
+  "release_manifest_sha256": "86afd8549a416bc1dac6d454d1480e4d4bcc3fdc419c1176556cd4cf39088344",
+  "internal_checksums_sha256": "adebb53d80fb662946c7b7972341b70c58288bcbc269bac9420d8c3909ded13c",
+  "bundle_files_verified": 20,
+  "installed_files_verified": 18,
+  "install_manifest_sha256": "4a96a490c8e90e9f7f094a4221e65a68176ca56107744b72f55cc2226f72cdfb",
+  "platform": "macOS-15.7.7-arm64-arm-64bit",
+  "python": "3.12.4 | packaged by Anaconda, Inc. | (main, Jun 18 2024, 10:07:17) [Clang 14.0.6 ]",
+  "project_ids_names_exact": true,
+  "list_columns_aligned": true,
+  "project_count": 33,
+  "status": {
+    "commit": "8f7c2a51ab0084b216ad1b62a3fae8b945439c53",
+    "data_release": "Data Release 46.0 - August 10, 2026",
+    "data_release_version": {
+      "major": 46,
+      "minor": 0,
+      "release_date": "2026-08-10"
+    },
+    "status": "OK",
+    "tag": "8.5.0",
+    "version": 1
+  },
+  "projects": [
+    {
+      "id": "TCGA-ACC",
+      "project_id": "TCGA-ACC",
+      "name": "Adrenocortical Carcinoma"
+    },
+    {
+      "id": "TCGA-BLCA",
+      "project_id": "TCGA-BLCA",
+      "name": "Bladder Urothelial Carcinoma"
+    },
+    {
+      "id": "TCGA-BRCA",
+      "project_id": "TCGA-BRCA",
+      "name": "Breast Invasive Carcinoma"
+    },
+    {
+      "id": "TCGA-CESC",
+      "project_id": "TCGA-CESC",
+      "name": "Cervical Squamous Cell Carcinoma and Endocervical Adenocarcinoma"
+    },
+    {
+      "id": "TCGA-CHOL",
+      "project_id": "TCGA-CHOL",
+      "name": "Cholangiocarcinoma"
+    },
+    {
+      "id": "TCGA-COAD",
+      "project_id": "TCGA-COAD",
+      "name": "Colon Adenocarcinoma"
+    },
+    {
+      "id": "TCGA-DLBC",
+      "project_id": "TCGA-DLBC",
+      "name": "Lymphoid Neoplasm Diffuse Large B-cell Lymphoma"
+    },
+    {
+      "id": "TCGA-ESCA",
+      "project_id": "TCGA-ESCA",
+      "name": "Esophageal Carcinoma"
+    },
+    {
+      "id": "TCGA-GBM",
+      "project_id": "TCGA-GBM",
+      "name": "Glioblastoma Multiforme"
+    },
+    {
+      "id": "TCGA-HNSC",
+      "project_id": "TCGA-HNSC",
+      "name": "Head and Neck Squamous Cell Carcinoma"
+    },
+    {
+      "id": "TCGA-KICH",
+      "project_id": "TCGA-KICH",
+      "name": "Kidney Chromophobe"
+    },
+    {
+      "id": "TCGA-KIRC",
+      "project_id": "TCGA-KIRC",
+      "name": "Kidney Renal Clear Cell Carcinoma"
+    },
+    {
+      "id": "TCGA-KIRP",
+      "project_id": "TCGA-KIRP",
+      "name": "Kidney Renal Papillary Cell Carcinoma"
+    },
+    {
+      "id": "TCGA-LAML",
+      "project_id": "TCGA-LAML",
+      "name": "Acute Myeloid Leukemia"
+    },
+    {
+      "id": "TCGA-LGG",
+      "project_id": "TCGA-LGG",
+      "name": "Brain Lower Grade Glioma"
+    },
+    {
+      "id": "TCGA-LIHC",
+      "project_id": "TCGA-LIHC",
+      "name": "Liver Hepatocellular Carcinoma"
+    },
+    {
+      "id": "TCGA-LUAD",
+      "project_id": "TCGA-LUAD",
+      "name": "Lung Adenocarcinoma"
+    },
+    {
+      "id": "TCGA-LUSC",
+      "project_id": "TCGA-LUSC",
+      "name": "Lung Squamous Cell Carcinoma"
+    },
+    {
+      "id": "TCGA-MESO",
+      "project_id": "TCGA-MESO",
+      "name": "Mesothelioma"
+    },
+    {
+      "id": "TCGA-OV",
+      "project_id": "TCGA-OV",
+      "name": "Ovarian Serous Cystadenocarcinoma"
+    },
+    {
+      "id": "TCGA-PAAD",
+      "project_id": "TCGA-PAAD",
+      "name": "Pancreatic Adenocarcinoma"
+    },
+    {
+      "id": "TCGA-PCPG",
+      "project_id": "TCGA-PCPG",
+      "name": "Pheochromocytoma and Paraganglioma"
+    },
+    {
+      "id": "TCGA-PRAD",
+      "project_id": "TCGA-PRAD",
+      "name": "Prostate Adenocarcinoma"
+    },
+    {
+      "id": "TCGA-READ",
+      "project_id": "TCGA-READ",
+      "name": "Rectum Adenocarcinoma"
+    },
+    {
+      "id": "TCGA-SARC",
+      "project_id": "TCGA-SARC",
+      "name": "Sarcoma"
+    },
+    {
+      "id": "TCGA-SKCM",
+      "project_id": "TCGA-SKCM",
+      "name": "Skin Cutaneous Melanoma"
+    },
+    {
+      "id": "TCGA-STAD",
+      "project_id": "TCGA-STAD",
+      "name": "Stomach Adenocarcinoma"
+    },
+    {
+      "id": "TCGA-TGCT",
+      "project_id": "TCGA-TGCT",
+      "name": "Testicular Germ Cell Tumors"
+    },
+    {
+      "id": "TCGA-THCA",
+      "project_id": "TCGA-THCA",
+      "name": "Thyroid Carcinoma"
+    },
+    {
+      "id": "TCGA-THYM",
+      "project_id": "TCGA-THYM",
+      "name": "Thymoma"
+    },
+    {
+      "id": "TCGA-UCEC",
+      "project_id": "TCGA-UCEC",
+      "name": "Uterine Corpus Endometrial Carcinoma"
+    },
+    {
+      "id": "TCGA-UCS",
+      "project_id": "TCGA-UCS",
+      "name": "Uterine Carcinosarcoma"
+    },
+    {
+      "id": "TCGA-UVM",
+      "project_id": "TCGA-UVM",
+      "name": "Uveal Melanoma"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "build_source": "ee435c7850ba96612ad6f152965fc7f6f809b95c",
+  "host": "Darwin arm64",
+  "macos": "ProductName:\t\tmacOS\nProductVersion:\t\t15.7.7\nBuildVersion:\t\t24G720",
+  "files": {
+    "candidate/SOP-GDC-001-v1.1.0.tar.gz": {
+      "sha256": "cf5d2b4e5c82c9212aacd4e01f722eb6f7f039dd2a364fe58efef8828c0a9eb6",
+      "bytes": 33182024
+    },
+    "candidate/SOP-GDC-001-v1.1.0.tar.gz.sha256": {
+      "sha256": "abfa7074aff7b93003d8faec9b2c7b64a79b4107381144cf92802ac403cba87c",
+      "bytes": 92
+    },
+    "formal/SOP-GDC-001-v1.0.0.tar.gz": {
+      "sha256": "89dd97b594c4396a2634c289fec0b78186804166886c94f9e77e1a950b86a869",
+      "bytes": 33173765
+    },
+    "formal/SOP-GDC-001-v1.0.0.tar.gz.sha256": {
+      "sha256": "074c9a55d4658de526cd9dd7cc58d12b78a77992540d47e37e0608383ede43a5",
+      "bytes": 92
+    },
+    "inputs/macos.zip": {
+      "sha256": "a1ef5d84bda8026e5eff78352ca5681d51353c146e75f476f4fed651bf1d9c04",
+      "bytes": 10278671
+    },
+    "inputs/wsl.zip": {
+      "sha256": "5805635e5551962280589f5a59d047bde93b380c653de2b9b62460e7336c8189",
+      "bytes": 21987739
+    },
+    "inputs/macos/gdc-client_2.3_OSX_x64.zip": {
+      "sha256": "783a7042a672290a1626f9f4e2b3c4742de91326121bf02fc90319b129907dc6",
+      "bytes": 10474294
+    },
+    "inputs/wsl/gdc-client_2.3_Ubuntu_x64.zip": {
+      "sha256": "ca3c4fe09e3456d6cf177b0a5f9f87604792fda2efb6edca066b709a5c532b5b",
+      "bytes": 22169078
+    },
+    "inputs/macos/gdc-client": {
+      "sha256": "c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b",
+      "bytes": 10474176
+    },
+    "inputs/wsl/gdc-client": {
+      "sha256": "1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96",
+      "bytes": 22168960
+    },
+    "build-source/resources/gencode_v36_gene_table.tsv": {
+      "sha256": "ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355",
+      "bytes": 3703829
+    },
+    "build-source/resources/gencode_v36_provenance.json": {
+      "sha256": "0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d",
+      "bytes": 1695
+    }
+  }
+}

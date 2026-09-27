@@ -1,0 +1,1 @@
+LIFECYCLE_ERROR: candidate 1.0.0 is older than the active release 1.1.0; use the installed --rollback to return to the retained predecessor when that is intended

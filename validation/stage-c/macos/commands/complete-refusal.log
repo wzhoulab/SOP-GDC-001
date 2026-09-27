@@ -1,0 +1,7 @@
+[FAIL] SOP-GDC-001 stopped during preflight.
+State: COMPLETE_REFUSE; complete_result_protected
+Reason: accepted COMPLETE result is protected; no network or mutation.
+Evidence: no run evidence was retained for this early stop.
+For more information, run from Home:
+  cd ~
+  SOP-GDC-001 --doctor

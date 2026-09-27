@@ -1,0 +1,6 @@
+2026-09-27T17:45:57Z [STAGE] project=TCGA-CHOL
+2026-09-27T17:45:57Z [STAGE] selected scope=All samples gene_type=ALL
+2026-09-27T17:45:57Z [EVENT] DTT chunk=1 round=1 files=44 connections=4
+2026-09-27T17:45:57Z [EVENT] status=COMPLETE
+2026-09-27T17:45:57Z [EVENT] source cleanup PASS
+2026-09-27T17:45:57Z [EVENT] final artifacts fixed before inventory
