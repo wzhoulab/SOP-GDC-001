@@ -3,11 +3,12 @@
 This changelog records version-level changes that affect users. It does not
 replace the release identity, run records, or validation evidence.
 
-## 1.1.0 — candidate, not yet released
+## 1.1.0 — Current Formal release
 
-Status: local v1.1.0 candidate under Stage B review. The current Formal release
-remains v1.0.0 until a separate acceptance and release decision; this candidate
-is not a published release and has no GitHub Release assets.
+Status: released. The annotated `v1.1.0` tag and the matching
+`SOP-GDC-001-v1.1.0.tar.gz` archive and `.sha256` sidecar from the same GitHub
+Release establish the release identity. v1.1.0 succeeds v1.0.0, which remains a
+protected historical release with its own tag and release assets.
 
 ### User-visible changes
 
@@ -24,18 +25,33 @@ is not a published release and has no GitHub Release assets.
   supported selection grammar.
 - The pre-execution confirmation accepts `P`/`Proceed` and `Q`/`Quit`; invalid
   input asks again, and end of input cancels without starting the action.
-- Completed tasks end with `[SUCCESS]` and the result path; stopped or failed
-  tasks end with `[FAIL]`, the recorded state, a short reason, retained evidence
-  (when one exists), and the implemented Doctor command. `PARTIAL` deliveries
-  keep their missing-sample limitation visible in the summary.
+- A completed task (`COMPLETE` or an accepted `PARTIAL` delivery) ends with
+  `[SUCCESS]` and the result path; `PARTIAL` deliveries keep their
+  missing-sample limitation visible in the summary. An execution failure, an
+  interrupted or stopped run, or a `COMPLETE_REFUSE` protection refusal ends
+  with `[FAIL]`, the recorded state, a short reason, retained evidence (when one
+  exists), and the implemented Doctor command. Quitting at a menu or at the
+  `Proceed [P] / Quit [Q]` confirmation, or end of input before execution,
+  cancels without `[FAIL]`, downloads nothing, and leaves any accepted result
+  unchanged.
 - `--list` left-aligns `PROJECT ID` and `PROJECT NAME` on the widest
   first-column value with two spaces between the columns.
 - The generated project `README.md` follows the seven-section researcher report
   format (Run summary, Methods draft, Key outputs, Next steps, Inputs and task
-  scope, Processing and interpretation, Checks and limitations). The Methods
-  draft is ordinarily two sentences and never more than three, and small-RNA
-  derived outputs state that they are annotation-row extractions from standard
-  RNA-seq, not dedicated mature small-RNA quantification.
+  scope, Processing and interpretation, Checks and limitations). Derived-output
+  steps, processing text, and output relationships appear only when a derived
+  pair was actually generated; a default All samples + All run states that no
+  separate derived pair was requested instead of pointing at a nonexistent one.
+  The checks section explains what each recorded check establishes for the
+  researcher; machine check ids and details remain in
+  `08_manifest/validation_checks.tsv`. The Methods draft is ordinarily two
+  sentences and never more than three, and small-RNA derived outputs state that
+  they are annotation-row extractions from standard RNA-seq, not dedicated
+  mature small-RNA quantification.
+- Help and launcher diagnostics state the actual interpreter choices: the fixed
+  `/usr/bin/python3` on WSL2 and the first `python3` in the calling `PATH` on
+  macOS. Install and the first upgrade are documented as bundle-root actions;
+  installed management commands run from Home.
 - Uninstall confirmation is exactly `Continue uninstall? [Y/N]`, accepting
   `Y`/`Yes`/`N`/`No` case-insensitively; blank input, EOF, or interruption
   cancels, and other input asks again.
@@ -84,6 +100,9 @@ upgrade route above.
 
 ### Evidence
 
-See `validation/README.md` and `validation/stage-b/` for the Stage B source
-commit, candidate identity, lifecycle verification, and the focused real-project
-run summary.
+See `validation/README.md` for the location mapping. Stage B lifecycle and
+candidate evidence is in `validation/stage-b/`; the accepted Stage C full-TCGA,
+independent source-comparison, and native macOS validation is in
+`validation/stage-c/` (Issue #3 acceptance); the v1.1.0 presentation
+corrections, rebuilt candidate identity, and release verification are in
+`validation/closeout-v1.1.0/` (Issue #4).

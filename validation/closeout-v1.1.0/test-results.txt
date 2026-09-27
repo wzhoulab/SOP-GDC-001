@@ -1,0 +1,18 @@
+SOP-GDC-001 v1.1.0 Stage D closeout test results
+Date: 2026-09-27
+Host: WSL2 x86_64, Linux 6.x, /usr/bin/python3 3.14.4 (python3 in PATH: 3.13.5)
+
+Command (from the repository root):
+  python3 tests/test_sop_gdc_001.py
+  python3 tests/test_stage5_lifecycle.py
+  python3 tests/test_stage6_platform.py
+  python3 tests/test_stage7_management.py
+
+tests/test_sop_gdc_001.py           38 tests  OK
+tests/test_stage5_lifecycle.py      27 tests  OK
+tests/test_stage6_platform.py        8 tests  OK
+tests/test_stage7_management.py     13 tests  OK
+
+Total: 86 tests, all passing. The tests create their own temporary
+environments; they do not install into the calling user's Home, use the
+network, or perform scientific downloads.

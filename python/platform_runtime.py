@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Central runtime and DTT dispatcher for SOP-GDC-001 v1.0.0."""
+"""Central runtime and DTT dispatcher for SOP-GDC-001 v1.1.0."""
 
 from __future__ import annotations
 

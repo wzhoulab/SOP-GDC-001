@@ -26,7 +26,7 @@ development and product execution do not fetch or follow BENEDICT automatically.
 | --- | --- | --- |
 | Scientific and product boundary | [`README.md`](README.md) | Supported input, selection, exclusions, outputs, outcome meaning, platform boundary, and user contract for TCGA/GDC expression delivery. |
 | Current product version | [`VERSION`](VERSION) and the engine `VERSION` constant | The current source version fact. A source version is not a Formal release. |
-| Current task and execution boundary | The open Stage or maintenance issue on the repository's GitHub issues (Stage B is issue #2 at adoption time) | The authorized implementation scope, permitted operations, and closure conditions for the current work. |
+| Current task and execution boundary | The open Stage or maintenance issue on the repository's GitHub issues (Stage D is issue #4 at the v1.1.0 release) | The authorized implementation scope, permitted operations, and closure conditions for the current work. |
 | Run facts and results | Each project result tree (`~/Lab_Project/Public_GDC/TCGA_<CODE>/`) with `08_manifest/` as the machine authority | Per-run identity, selection, dispositions, status, artifacts, and limitations. |
 | Validation evidence | [`validation/`](validation/README.md) | Platform qualification, stage acceptance, and selected historical evidence with location mapping. |
 
@@ -39,12 +39,11 @@ source rather than maintaining a second task history here.
 - The development source is the repository `main` branch (the Stage work branch
   while a Stage is active). The engine is `SOP_GDC_001_v<version>.py` at the
   repository root; one current engine exists at a time.
-- v1.0.0 is the current Formal release: annotated tag `v1.0.0`, its release
+- v1.1.0 is the current Formal release: annotated tag `v1.1.0`, its release
   assets, and the qualified bundle bytes are protected identities. Do not move
   the tag, replace published assets, or rewrite release history.
-- The v1.1.0 source state is a candidate under review until a separately
-  authorized acceptance and release decision. Source/candidate state does not
-  create Formal status, support, or publication.
+- v1.0.0 remains a protected historical release identity; its annotated tag,
+  release assets, and qualified bundle bytes stay unchanged.
 - Historical releases remain identifiable through Git, tags, release assets,
   and `validation/` evidence. Do not duplicate the product into parallel
   current/development trees.

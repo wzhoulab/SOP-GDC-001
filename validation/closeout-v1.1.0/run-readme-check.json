@@ -1,0 +1,86 @@
+{
+  "engine": "SOP_GDC_001_v1.1.0.py",
+  "facts_source": "accepted Stage C evidence: TCGA-CHOL, GDC release 46.0, 44 delivered samples",
+  "presentation_labels": "neutral placeholder sample/file labels; counts and release facts from the preserved evidence",
+  "result": "PASS",
+  "scenarios": [
+    {
+      "assertions": [
+        "seven BENEDICT Run README sections present in order",
+        "Methods draft is 2 sentences (2-3 required)",
+        "default run makes no derived-pair or derived-filtering claim",
+        "section 7 uses researcher-facing check wording with no machine ids or details"
+      ],
+      "delivered_samples": 44,
+      "derived_pair": false,
+      "gene_type": "ALL",
+      "methods_sentences": 2,
+      "planned_samples": 44,
+      "problems": [],
+      "result": "PASS",
+      "scenario": "default",
+      "scope": "All samples",
+      "source_cleanup_check": "PASS",
+      "status": "COMPLETE"
+    },
+    {
+      "assertions": [
+        "seven BENEDICT Run README sections present in order",
+        "Methods draft is 2 sentences (2-3 required)",
+        "derived run describes the generated derived pair and its filtering",
+        "section 7 uses researcher-facing check wording with no machine ids or details"
+      ],
+      "delivered_samples": 44,
+      "derived_pair": true,
+      "gene_type": "protein_coding",
+      "methods_sentences": 2,
+      "planned_samples": 44,
+      "problems": [],
+      "result": "PASS",
+      "scenario": "derived",
+      "scope": "Primary",
+      "source_cleanup_check": "PASS",
+      "status": "COMPLETE"
+    },
+    {
+      "assertions": [
+        "seven BENEDICT Run README sections present in order",
+        "Methods draft is 3 sentences (2-3 required)",
+        "default run makes no derived-pair or derived-filtering claim",
+        "PARTIAL outcome keeps its missing-sample limitation visible",
+        "section 7 uses researcher-facing check wording with no machine ids or details"
+      ],
+      "delivered_samples": 42,
+      "derived_pair": false,
+      "gene_type": "ALL",
+      "methods_sentences": 3,
+      "planned_samples": 44,
+      "problems": [],
+      "result": "PASS",
+      "scenario": "partial",
+      "scope": "All samples",
+      "source_cleanup_check": "PASS",
+      "status": "PARTIAL"
+    },
+    {
+      "assertions": [
+        "seven BENEDICT Run README sections present in order",
+        "Methods draft is 2 sentences (2-3 required)",
+        "default run makes no derived-pair or derived-filtering claim",
+        "section 7 uses researcher-facing check wording with no machine ids or details",
+        "a failed check stays visible in section 1 and section 7"
+      ],
+      "delivered_samples": 44,
+      "derived_pair": false,
+      "gene_type": "ALL",
+      "methods_sentences": 2,
+      "planned_samples": 44,
+      "problems": [],
+      "result": "PASS",
+      "scenario": "check-failure",
+      "scope": "All samples",
+      "source_cleanup_check": "FAIL",
+      "status": "COMPLETE"
+    }
+  ]
+}

@@ -9,6 +9,7 @@ case "$(uname -s)" in
             exit 1
         fi
         python="/usr/bin/python3"
+        python_requirement="the fixed WSL2 interpreter /usr/bin/python3"
         ;;
     Darwin)
         if [[ "$(uname -m)" != "arm64" ]]; then
@@ -16,6 +17,7 @@ case "$(uname -s)" in
             exit 1
         fi
         python="$(command -v python3 2>/dev/null || true)"
+        python_requirement="the first python3 in the calling PATH"
         ;;
     *)
         printf 'SOP-GDC-001: unsupported operating system\n' >&2
@@ -23,11 +25,11 @@ case "$(uname -s)" in
         ;;
 esac
 if [[ ! -x "$python" ]]; then
-    printf 'SOP-GDC-001: python3 >= 3.11 is required in the calling PATH\n' >&2
+    printf 'SOP-GDC-001: python3 >= 3.11 is required via %s; not found: %s\n' "$python_requirement" "${python:-none}" >&2
     exit 1
 fi
 if ! "$python" -B -c 'import platform,sys; ok=sys.version_info >= (3,11) and ((sys.platform=="linux" and platform.machine()=="x86_64") or (sys.platform=="darwin" and platform.machine()=="arm64" and tuple(map(int,platform.mac_ver()[0].split(".")[:2])) >= (14,0))); raise SystemExit(0 if ok else 1)' >/dev/null 2>&1; then
-    printf 'SOP-GDC-001: python3 >= 3.11 on the supported native platform is required; first PATH result was %s\n' "$python" >&2
+    printf 'SOP-GDC-001: python3 >= 3.11 on the supported native platform is required via %s; found: %s\n' "$python_requirement" "$python" >&2
     exit 1
 fi
 

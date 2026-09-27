@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SOP-GDC-001 v1.0.0: dual-platform CLI and bundled runtime path.
+"""SOP-GDC-001 v1.1.0: dual-platform CLI and bundled runtime path.
 
 The module intentionally keeps one execution core. GDC API calls are the
 metadata plane; the only expression transfer backend is the dispatcher-selected
@@ -2207,6 +2207,25 @@ def validation_rows(metadata: MetadataRun, delivered: Sequence[Mapping[str, str]
     ]
 
 
+# Section 7 of the Run README paraphrases the authoritative validation checks
+# for the researcher: it states what each recorded check establishes and where
+# its boundary lies, without re-deriving results or creating a second authority.
+# The exact check ids, statuses, and observations remain in
+# 08_manifest/validation_checks.tsv for machine traceability and investigation.
+RESEARCH_CHECK_MEANINGS: dict[str, tuple[str, str]] = {
+    "project_is_exact_tcga": ("Exact TCGA project identity", "The run confirmed the exact released TCGA project from GDC metadata before selecting expression files."),
+    "sample_uuid_authority": ("Sample identity authority", "Each matrix column is one unique GDC sample; the column label is that sample's submitter ID."),
+    "sample_header_sort": ("Deterministic sample order", "Sample columns are sorted in C-locale byte order by submitter ID, so the column order is reproducible."),
+    "annotation_allowlist": ("Annotation exclusions", "Only DNU, Center QC failed, and Redaction sample lineages were excluded; other annotations remain recorded in the run metadata."),
+    "gencode_v36_axis": ("Gene-axis identity", "The gene axis is the complete GENCODE v36 five-column table; the four STAR technical rows are excluded."),
+    "canonical_raw_display": ("Canonical raw/display pair", "The canonical raw and display matrices carry the same gene axis and sample columns."),
+    "scope_gene_selection": ("Requested selection consistency", "The delivered matrices reflect the requested sample scope and gene type; a derived matrix, when requested, uses the same sample and gene facts as the canonical pair."),
+    "dtt_backend": ("Transfer backend identity", "All expression files were transferred by the bundle-owned GDC Data Transfer Tool 2.3; no GDC API data endpoint or fallback downloader was used."),
+    "source_cleanup": ("Temporary source cleanup", "Downloaded source and temporary transfer objects were removed after final validation; the published tree contains the validated result artifacts."),
+    "empty_reserved_dirs": ("Reserved directory boundary", "The reserved 04_results and 05_figures directories carry no downstream analysis or figure outputs from this SOP."),
+}
+
+
 def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[str, str]], scope: str, gene_type: str, status: str, paths: Mapping[str, Path], derived_paths: Sequence[Path], checks: Sequence[Mapping[str, str]], genes: Sequence[Mapping[str, str]]) -> None:
     """Generate the researcher-facing Run README.
 
@@ -2225,6 +2244,26 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
     release = metadata.state["data_release_version"]
     release_date = metadata.state["data_release_date"]
     derived_row_count = len([gene for gene in genes if gene_type == "ALL" or gene["gene_type"] == gene_type]) if derived_paths else 0
+    check_rows: list[str] = []
+    check_failures: list[str] = []
+    for row in checks:
+        check_id = text(row.get("check_id"))
+        label, meaning = RESEARCH_CHECK_MEANINGS.get(
+            check_id,
+            (
+                check_id.replace("_", " "),
+                "This recorded check is part of the run's validation record; its exact definition and observation remain in 08_manifest/validation_checks.tsv.",
+            ),
+        )
+        recorded = text(row.get("status"))
+        if recorded == "PASS":
+            observed = "Passed"
+        else:
+            observed = f"Not passed ({recorded or 'unknown'})"
+            check_failures.append(label)
+            meaning += f" Recorded observation: {text(row.get('observed')) or 'not recorded'}."
+        check_rows.append(f"| {label} | {observed} | {meaning} |")
+    checks_table = "\n".join(check_rows)
 
     def rel(path: Path) -> str:
         return path.relative_to(root).as_posix()
@@ -2238,7 +2277,9 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         outcome = f"PARTIAL — {delivered_count} of {planned} planned samples were delivered; {failed_count} permanently failed samples are omitted."
     if failed_count:
         main_limitation = f"{failed_count} of {planned} planned samples permanently failed transfer and are omitted from the matrices; the accepted tree remains repairable under its frozen plan."
-    elif gene_type in SMALL_RNA_GENE_TYPES:
+    elif check_failures:
+        main_limitation = f"Recorded validation checks did not pass: {', '.join(check_failures)}; see section 7 and 08_manifest/validation_checks.tsv."
+    elif derived_paths and gene_type in SMALL_RNA_GENE_TYPES:
         main_limitation = f"The {gene_type} derived output is an annotation-row extraction from standard RNA-seq and is not equivalent to a dedicated mature small-RNA quantification."
     else:
         main_limitation = "No run-specific limitation was recorded beyond the documented product boundaries."
@@ -2271,11 +2312,12 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
     output_table = "\n".join(
         f"| {label} | {link(path.name, path)} | {contents} | {use} |" for label, path, contents, use in output_rows
     )
-    checks_table = "\n".join(f"| {text(row.get('check_id'))} | {text(row.get('status'))} | {text(row.get('detail'))} |" for row in checks)
     limitations: list[str] = []
     if failed_count:
         limitations.append(f"{failed_count} of {planned} planned samples permanently failed transfer and are omitted from the matrices; the accepted tree remains repairable under its frozen plan.")
-    if gene_type in SMALL_RNA_GENE_TYPES:
+    if check_failures:
+        limitations.append(f"Recorded validation checks did not pass: {', '.join(check_failures)}; see 08_manifest/validation_checks.tsv for the exact records.")
+    if derived_paths and gene_type in SMALL_RNA_GENE_TYPES:
         limitations.append(f"The {gene_type} derived output is an annotation-row extraction from standard RNA-seq and is not equivalent to a dedicated mature small-RNA quantification.")
         if gene_type == "miRNA":
             limitations.append("For mature miRNA studies, independent GDC miRNA-seq data are recommended instead of this annotation-row extraction.")
@@ -2284,8 +2326,12 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
     limitations.append("Normalization, batch correction, statistics, and downstream interpretation are outside this SOP and were not performed.")
     limitations_text = "\n".join(f"- {item}" for item in limitations)
     next_steps = [
-        "Use the canonical raw or display matrix, or the derived pair for the requested selection, as the starting point for downstream analysis; the key-output table above gives each file's role.",
-        "Keep the derived pair's scope and gene-type selection in mind when combining it with the canonical all-samples/all-genes matrices.",
+        "Use the canonical raw or display matrix, or the derived pair for the requested selection, as the starting point for downstream analysis; the key-output table above gives each file's role."
+        if derived_paths
+        else "Use the canonical raw or display matrix as the starting point for downstream analysis; the key-output table above gives each file's role.",
+        "Keep the derived pair's scope and gene-type selection in mind when combining it with the canonical all-samples/all-genes matrices."
+        if derived_paths
+        else "The canonical all-samples/all-genes pair is the delivered result for this default selection; no separate derived pair was requested.",
     ]
     if failed_count:
         next_steps.append(f"Re-run `SOP-GDC-001 {project_id}` from Home to attempt repair of the remaining {failed_count} samples; the accepted tree remains unchanged if repair is declined or fails.")
@@ -2331,13 +2377,13 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         "",
         f"- **Data source and input:** GDC project {project_id} ({text(metadata.project.get('name'))}), released open harmonized RNA-Seq STAR - Counts TSV expression files.",
         "- **Organism:** Homo sapiens (TCGA program).",
-        f"- **Selected task:** Canonical all samples + all genes; requested derived selection: {scope} + {gene_type}.",
+        (f"- **Selected task:** Canonical all samples + all genes; requested derived selection: {scope} + {gene_type}." if derived_paths else "- **Selected task:** Canonical all samples + all genes; no separate derived selection was requested."),
         "- **Analysis or delivery unit:** One unique GDC sample per matrix column, named by the exact sample.submitter_id.",
         "",
         "| Scope | Count and unit | Meaning |",
         "| --- | --- | --- |",
         f"| Selected for this task | {accepted_count} samples | Samples with accepted expression files after annotation exclusions and eligibility checks. |",
-        f"| Expected delivery | {planned} canonical sample columns" + (f" plus {derived_row_count} derived gene rows and up to {scope_planned} derived sample columns for the {scope} scope" if derived_paths else "") + " | The canonical pair always covers all delivered samples and genes; the derived pair carries its own sample columns for the requested selection. |",
+        f"| Expected delivery | {planned} canonical sample columns" + (f" plus {derived_row_count} derived gene rows and up to {scope_planned} derived sample columns for the {scope} scope" if derived_paths else "") + (" | The canonical pair always covers all delivered samples and genes; the derived pair carries its own sample columns for the requested selection. |" if derived_paths else " | The canonical pair covers every delivered sample and the full gene axis for this default selection. |"),
         f"| Accepted or delivered | {delivered_count} canonical samples" + (f"; derived {gene_type} pair carries {scope_delivered} sample columns" if derived_paths else "") + " | Samples whose selected file passed size and MD5 verification and is present in the matrices. |",
         f"| Excluded before selection | {excluded_count} samples | Samples excluded by DNU, Center QC failed, Redaction, or unsupported-file eligibility; recorded in 01_metadata. |",
         f"| Not completed | {failed_count} samples | Planned samples whose transfer permanently failed; recorded in 08_manifest. |",
@@ -2345,7 +2391,9 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         "",
         "## 6. Processing and interpretation",
         "",
-        "GDC provided the source expression values; this SOP performed selection, exclusion, replicate resolution, matrix organization, and derived filtering.",
+        "GDC provided the source expression values; this SOP performed selection, exclusion, replicate resolution, matrix organization, and derived filtering."
+        if derived_paths
+        else "GDC provided the source expression values; this SOP performed selection, exclusion, replicate resolution, and canonical matrix organization. No separate derived filtering was requested for this run.",
         "",
         "| Operation performed in this run | Actual method or choice | Effect on the delivered result |",
         "| --- | --- | --- |",
@@ -2359,12 +2407,14 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         "- **Reference used:** GENCODE v36 (GRCh38.p13), five-column gene table including gdc_gene_id, official symbol, Entrez, Ensembl, and gene_type.",
         "- **Data organization:** Matrix rows follow the GENCODE v36 axis order; columns are delivered samples named by sample.submitter_id in C-locale byte order.",
         "- **Values and scale:** Raw matrices contain unstranded counts; display matrices contain log2(FPKM-UQ + 1). Missing genes or values are NA; a source zero remains 0.",
-        "- **Relationship between outputs:** The canonical pair always covers all delivered samples and all genes; the derived pair is an exact scope/gene-type subset of the same identity rules.",
+        "- **Relationship between outputs:** The canonical pair always covers all delivered samples and all genes; the derived pair is an exact scope/gene-type subset of the same identity rules."
+        if derived_paths
+        else "- **Relationship between outputs:** The canonical raw and display pair covers all delivered samples and the full gene axis; this default run requested no separate derived pair.",
         "- **Outside this run's scope:** Normalization, batch correction, differential expression, statistical testing, clinical interpretation, and cross-project integration were not performed.",
         "",
         "## 7. Checks and limitations",
         "",
-        "| Check | Observed outcome | Detail |",
+        "| Check relevant to using this result | Observed outcome | Meaning for the researcher |",
         "| --- | --- | --- |",
         checks_table,
         "",
@@ -3040,30 +3090,36 @@ Run outcomes and next actions:
   COMPLETE  A complete project tree was published.
   PARTIAL   Permanently failed files are recorded and their samples are omitted;
             the accepted tree remains repairable under its frozen plan.
-  A completed task ends with [SUCCESS] and the result path; a stop ends with
-  [FAIL], a short reason, and the --doctor command to inspect retained evidence.
-  COMPLETE_REFUSE / no-clobber refusal protects an existing accepted result.
-  FAILED or STOPPED_FOR_REVIEW leaves the existing accepted result unchanged.
+  A completed run (COMPLETE or an accepted PARTIAL delivery) ends with [SUCCESS]
+  and the result path; a PARTIAL summary keeps its missing-sample limitation
+  visible. An execution failure, an interrupted/stopped run, or a
+  COMPLETE_REFUSE no-clobber refusal ends with [FAIL], the recorded state, a
+  short reason, retained evidence when one exists, and the --doctor command.
+  Quitting at a menu or at the Proceed [P] / Quit [Q] confirmation, or end of
+  input before execution, reports Cancelled and STOPPED_FOR_REVIEW without
+  [FAIL]; nothing is downloaded and an accepted result is unchanged.
 
 Default result location:
   ~/Lab_Project/Public_GDC/TCGA_<CODE>/
-  Read README.md (the seven-section Run report) and 08_manifest/ after a
-  published result. Machine authority is in 08_manifest; reports and logs
-  explain the execution.
+  Start with README.md, the seven-section Run report; the scientific matrices
+  are under 03_expression/. 08_manifest/ holds the machine-readable authority
+  (status, selection, checks, inventory) for investigation and traceability.
 
 Lifecycle:
-  ./SOP-GDC-001 --install    Install this extracted bundle.
-  ./SOP-GDC-001 --upgrade    Upgrade from this extracted bundle (use this route
-                             for the first upgrade from an installed v1.0.0).
+  ./SOP-GDC-001 --install    Install this extracted bundle from its bundle root.
+  ./SOP-GDC-001 --upgrade    First upgrade from this extracted bundle root
+                             (the route for an installed v1.0.0 layout).
   SOP-GDC-001 --upgrade [--from <archive.tar.gz>]
-                             Installed command: upgrade from one released archive
-                             in HOME (or an exact --from path) with its .sha256.
+                             Installed command from HOME: upgrade from one
+                             released archive in HOME (or an exact --from path)
+                             with its .sha256 sidecar.
   SOP-GDC-001 --status       Read the installed active/available release state.
   SOP-GDC-001 --rollback     Switch to the one verified previous release.
   SOP-GDC-001 --uninstall    Remove only the verified active installation;
                              the confirmation prompt is Continue uninstall? [Y/N].
-  Install, upgrade, status, rollback and uninstall use the installed launcher
-  from HOME; user project data and reports are preserved.
+  Install and the first upgrade run from the extracted bundle root; after
+  installation, status, rollback, uninstall and archive upgrades run through
+  the installed command from HOME. User project data and reports are preserved.
 
 Doctor and Maintain:
   --doctor   Read the latest uncompleted or failed delivery evidence only.
@@ -3081,9 +3137,11 @@ Examples:
 
 Boundaries:
   Supported runtimes are WSL2 x86_64 and native macOS arm64 (macOS >=14).
-  On macOS, the first python3 in the calling PATH must be native arm64 and
-  Python >=3.11. The SOP does not install or select a Python distribution,
-  modify PATH, activate conda, use Rosetta, publish releases or deploy.
+  On WSL2 the launcher uses the fixed system interpreter /usr/bin/python3;
+  on macOS it uses the first python3 in the calling PATH. That interpreter
+  must be Python >=3.11 and, on macOS, a native arm64 process.
+  The SOP does not install or select a Python distribution, modify PATH,
+  activate conda, use Rosetta, publish releases or deploy.
 """
 
 

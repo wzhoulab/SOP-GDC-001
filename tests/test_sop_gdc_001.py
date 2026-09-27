@@ -592,6 +592,15 @@ class ContractTests(unittest.TestCase):
         self.assertIn("lifecycle/sop_gdc_lifecycle.py", output_paths)
         self.assertIn(f"engine/{engine}", (ROOT / "SOP-GDC-001").read_text(encoding="utf-8"))
         self.assertIn(sop.VERSION, sop.HELP_TEXT)
+        # Help states the actual entry locations (D3), the terminal outcome
+        # distinction including pre-execution cancellation (D4), and the real
+        # interpreter choices (D5).
+        self.assertIn("./SOP-GDC-001 --install", sop.HELP_TEXT)
+        self.assertIn("first upgrade run from the extracted bundle root", sop.HELP_TEXT)
+        self.assertIn("Cancelled and STOPPED_FOR_REVIEW without", sop.HELP_TEXT)
+        self.assertIn("/usr/bin/python3", sop.HELP_TEXT)
+        self.assertNotIn("first PATH result", sop.HELP_TEXT)
+        self.assertNotIn("Install, upgrade, status, rollback and uninstall use the installed launcher", sop.HELP_TEXT)
 
     def test_removed_option_and_list_conflicts_are_pre_network(self):
         for args in (("TCGA-OV", "--list"), ("--list", "TCGA-OV"), ("TCGA-OV", "--supersede-partial")):
@@ -923,9 +932,26 @@ class ContractTests(unittest.TestCase):
             self.assertIn("**Delivered:** 2 of 4 planned samples", text)
             self.assertNotIn("run_manifest", text.split("## 4. Next steps", 1)[1])
             self.assertNotIn("Machine-readable details", text)
+            # D6: a default All samples + ALL run has no generated derived pair,
+            # so the report must not claim derived filtering or point the
+            # researcher at a derived pair that does not exist.
+            next_steps = text.split("## 4. Next steps", 1)[1].split("## 5.", 1)[0]
+            self.assertNotIn("derived pair for the requested selection", next_steps.lower())
+            self.assertIn("no separate derived pair was requested", next_steps.lower())
+            self.assertIn("no separate derived selection was requested", text)
+            self.assertIn("No separate derived filtering was requested", text.split("## 6.", 1)[1])
+            self.assertNotIn("matrix organization, and derived filtering", text.split("## 6.", 1)[1])
+            self.assertIn("no separate derived pair was requested", text)
+            # D7: section 7 explains the recorded checks for the researcher
+            # instead of dumping machine check ids and details.
+            self.assertIn("| Check relevant to using this result | Observed outcome | Meaning for the researcher |", text)
+            self.assertIn("| Gene-axis identity | Passed |", text)
+            self.assertNotIn("empty_reserved_dirs", text)
+            self.assertNotIn("no 04_scripts created", text)
 
             metadata.selected_files = {f"file-{index}": {} for index in range(2)}
-            sop.write_readme(root, metadata, delivered, "All samples", "miRNA", "COMPLETE", paths, [], checks, genes)
+            derived = [root / "derived_raw.tsv", root / "derived_display.tsv"]
+            sop.write_readme(root, metadata, delivered, "All samples", "miRNA", "COMPLETE", paths, derived, checks, genes)
             text = (root / "README.md").read_text(encoding="utf-8")
             methods = text.split("## 2. Methods draft", 1)[1].split("## 3. Key outputs", 1)[0]
             sentences = [part for part in methods.replace("\n", " ").split(". ") if part.strip()]
@@ -934,7 +960,6 @@ class ContractTests(unittest.TestCase):
             self.assertIn("independent GDC miRNA-seq", text)
             self.assertIn("Main limitation:** The miRNA derived output", text)
 
-            derived = [root / "derived_raw.tsv", root / "derived_display.tsv"]
             derived_metadata = SimpleNamespace(
                 project_id="TCGA-BRCA",
                 project={"name": "Breast Invasive Carcinoma"},
@@ -954,6 +979,15 @@ class ContractTests(unittest.TestCase):
             text = (root / "README.md").read_text(encoding="utf-8")
             self.assertIn("derived miRNA pair covers 0 of 0 planned sample columns in the Normal scope", text)
             self.assertIn("(no derived sample columns)", text)
+
+            # A recorded check that does not pass must stay visible in the
+            # researcher report instead of being flattened into a success claim.
+            failing_checks = [{"check_id": "source_cleanup", "status": "FAIL", "expected": "no source/temporary objects", "observed": "FAIL", "detail": "cleanup did not complete"}]
+            sop.write_readme(root, derived_metadata, tumor_delivered, "All tumors", "ALL", "COMPLETE", paths, [], failing_checks, genes)
+            failed_text = (root / "README.md").read_text(encoding="utf-8")
+            self.assertIn("Recorded validation checks did not pass: Temporary source cleanup", failed_text)
+            self.assertIn("| Temporary source cleanup | Not passed (FAIL) |", failed_text)
+            self.assertIn("Recorded observation: FAIL.", failed_text)
 
     def test_v10_unfinished_staging_is_refused_without_deletion(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -23,23 +23,26 @@ The supported runtime profiles are:
 - `macos-arm64`: native arm64 Python on macOS 14 or newer; Rosetta and Intel
   processes are unsupported.
 
-The launcher does not install or select Python, modify `PATH`, activate conda,
-or use a `gdc-client` supplied by `PATH` or an environment override. Native
-Linux and other unqualified platforms are unsupported.
+On WSL2 the launcher uses the fixed system interpreter `/usr/bin/python3`; on
+macOS it uses the first `python3` in the calling `PATH`, which must be a native
+arm64 Python >= 3.11. The launcher does not install or select a Python
+distribution, modify `PATH`, activate conda, or use a `gdc-client` supplied by
+`PATH` or an environment override. Native Linux and other unqualified platforms
+are unsupported.
 
 ## Quick Start
 
-### Current Formal release: v1.0.0
+### Current Formal release: v1.1.0
 
-For the Formal v1.0.0 release, obtain the archive and its sidecar from the same
-GitHub Release. The exact asset URL pattern is:
+Obtain the archive and its sidecar from the same GitHub Release. The exact
+asset URL pattern is:
 
 ```text
-https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.0.0/SOP-GDC-001-v1.0.0.tar.gz
-https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.0.0/SOP-GDC-001-v1.0.0.tar.gz.sha256
+https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.1.0/SOP-GDC-001-v1.1.0.tar.gz
+https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.1.0/SOP-GDC-001-v1.1.0.tar.gz.sha256
 ```
 
-Only an annotated `v1.0.0` tag and the matching archive and sidecar from that
+Only an annotated `v1.1.0` tag and the matching archive and sidecar from that
 same Release establish the Formal release identity. Do not use GitHub's
 automatically generated Source code archives as the product bundle.
 
@@ -48,34 +51,37 @@ verify on WSL with `sha256sum` or on macOS with `shasum`:
 
 ```bash
 cd ~/Downloads
-sha256sum --check --strict SOP-GDC-001-v1.0.0.tar.gz.sha256
-# macOS: shasum -a 256 --check SOP-GDC-001-v1.0.0.tar.gz.sha256
-tar -xzf SOP-GDC-001-v1.0.0.tar.gz
-cd SOP-GDC-001-v1.0.0
+sha256sum --check --strict SOP-GDC-001-v1.1.0.tar.gz.sha256
+# macOS: shasum -a 256 --check SOP-GDC-001-v1.1.0.tar.gz.sha256
+tar -xzf SOP-GDC-001-v1.1.0.tar.gz
+cd SOP-GDC-001-v1.1.0
 ./SOP-GDC-001 --install
 cd ~
 SOP-GDC-001 --doctor
 SOP-GDC-001 TCGA-BRCA
 ```
 
-### Local v1.1.0 candidate (not a formal release)
+### Upgrading from v1.0.0
 
-The v1.1.0 source state is a candidate under review. It has no GitHub Release
-assets and is not the Current Formal product. A candidate archive can be built
-from the reviewed source with `scripts/build_bundle.py` and used for local
-installation or for the first upgrade from an installed v1.0.0:
+An installed v1.0.0 layout is upgraded from the extracted v1.1.0 bundle root;
+the installed v1.0.0 command has no archive upgrade entry:
 
 ```bash
 sha256sum --check --strict SOP-GDC-001-v1.1.0.tar.gz.sha256
 tar -xzf SOP-GDC-001-v1.1.0.tar.gz
 cd SOP-GDC-001-v1.1.0
-./SOP-GDC-001 --install     # or --upgrade when v1.0.0 is already installed
+./SOP-GDC-001 --upgrade
 ```
 
-Routine use and management commands run from the calling user's `HOME`.
-Install and the first upgrade are run from the extracted bundle root. The
-archive is one cross-platform bundle containing both official DTT 2.3 binaries;
-the dispatcher selects only the binary for the current qualified platform.
+The v1.1.0 bundle root runs its own lifecycle against the installed v1.0.0
+layout, retains v1.0.0 for rollback, and switches the stable command only after
+the new release is validated. v1.0.0 remains available as a historical release
+with its own tag and release assets.
+
+Routine use and management commands run from the calling user's `HOME`. Install
+and the first upgrade are run from the extracted bundle root. The archive is one
+cross-platform bundle containing both official DTT 2.3 binaries; the dispatcher
+selects only the binary for the current qualified platform.
 
 ## Routine TCGA project run
 
@@ -159,12 +165,14 @@ Results are written below:
 ~/Lab_Project/Public_GDC/TCGA_<CODE>/
 ```
 
-Open the project `README.md` first; it is the researcher-facing seven-section
-Run report (run summary, Methods draft, key outputs, next steps, inputs and task
-scope, processing and interpretation, checks and limitations). `08_manifest/`
-remains the machine-readable authority; reports explain execution and logs
-preserve event history. The next safe action is to inspect the manifest and
-Methods before using the matrices in a downstream analysis.
+Start with the project `README.md`, the researcher-facing seven-section Run
+report (run summary, Methods draft, key outputs, next steps, inputs and task
+scope, processing and interpretation, checks and limitations), and the matrices
+it links under `03_expression/`. `08_manifest/` remains the machine-readable
+authority for status, selection, checks, and inventory; routine use does not
+require reading it, and reports and logs preserve event history for
+investigation. The next safe action is to review the report's Methods and
+limitations before using the matrices in a downstream analysis.
 
 ## How to read the output
 
@@ -176,10 +184,15 @@ same project, source universe, planning release, scope, gene type, and frozen
 fingerprint remain valid. A failure or stopped review leaves the accepted tree
 unchanged; use `SOP-GDC-001 --doctor` from `HOME` to inspect preserved evidence.
 
-A completed run ends with `[SUCCESS]` and the actual result path; a stopped or
-failed run ends with `[FAIL]`, the recorded state, a short reason, retained
-evidence when one exists, and the Doctor command. A `PARTIAL` delivery keeps its
-missing-sample limitation visible in the `[SUCCESS]` summary.
+A completed run — `COMPLETE` or an accepted `PARTIAL` delivery — ends with
+`[SUCCESS]`, the actual result path, and the delivered count; a `PARTIAL`
+delivery keeps its missing-sample limitation visible in that summary. An
+execution failure, an interrupted or stopped run, or a `COMPLETE_REFUSE`
+protection refusal ends with `[FAIL]`, the recorded state, a short reason,
+retained evidence when one exists, and the Doctor command. Quitting at a menu or
+at `Proceed [P] / Quit [Q]`, or end of input before execution, cancels before
+any download: it reports `Cancelled` with state `STOPPED_FOR_REVIEW` and no
+`[FAIL]`, and it does not change an accepted result.
 
 Canonical raw matrices contain unstranded counts. Canonical display matrices
 contain `log2(FPKM-UQ + 1)` values from source values. The GENCODE v36 product
@@ -284,11 +297,11 @@ workflows; it does not normalize, batch-correct, or infer unsupported values.
 It supports only WSL2 x86_64 and native macOS arm64 with Python >=3.11 and does
 not support native Linux or other unqualified platforms.
 
-v1.0.0 remains the Current Formal release; a Formal claim for any version
-requires the annotated tag and same-Release archive/sidecar identity described
-above. The v1.1.0 source and any locally built v1.1.0 archive are a candidate
-under review, not a published Formal release. Development branches, candidate
-construction, and platform handoff are not user instructions and are not release
-identity. Stage and qualification evidence is organized in the repository's
-`validation/` directory with a location mapping; that evidence is development
-material and is not part of the product bundle.
+v1.1.0 is the Current Formal release; v1.0.0 remains a protected historical
+release identity. A Formal claim for any version requires the annotated tag and
+same-Release archive/sidecar identity described above. Development branches and
+locally built candidates are not release identity. Stage and qualification
+evidence is organized in the repository's `validation/` directory with a
+location mapping; the accepted Stage C validation on WSL2 x86_64 and native
+macOS arm64 and the v1.1.0 closeout verification are recorded there. That
+evidence is development material and is not part of the product bundle.

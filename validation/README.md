@@ -50,6 +50,8 @@ post-stage5 verified through the prefix mapping above.
 | `stage6-wsl/`, `stage6-mac/`, `stage6-final/` | v0.8.0 | platform qualification and scientific parity readback |
 | `stage7-wsl/`, `stage7-mac/`, `stage7-final/` | v0.9.0 | release-candidate and management evidence |
 | `stage8-wsl/`, `stage8-mac/`, `stage8-final/` | v1.0.0 | exact-candidate cross-platform qualification and closure |
+| `stage-c/` | v1.1.0 | accepted WSL2 x86_64 full-TCGA and native macOS arm64 Stage C validation |
+| `closeout-v1.1.0/` | v1.1.0 | Stage D presentation corrections, rebuilt candidate identity, and release verification |
 
 Stage evidence records what was evaluated for the identified version and
 conditions. It does not by itself establish the current release state.
@@ -61,3 +63,20 @@ candidate archive identity, isolated lifecycle/upgrade verification, and the
 focused real-project run summary used for the Stage B review. The authoritative
 run records remain in the corresponding project result trees; this directory
 keeps only the summary and identity records.
+
+## Stage C evidence
+
+`stage-c/` holds the accepted v1.1.0 Stage C validation (Issue #3 acceptance
+comment `5858363053`): the WSL2 x86_64 full-TCGA coverage over 33 official
+projects at GDC release 46.0 with per-project verification and independent
+source spot checks, and the native macOS arm64 lifecycle, interaction, and
+TCGA-CHOL real-data validation. The historical
+`macos-continuation-checklist.md` records the earlier handoff conditions.
+
+## v1.1.0 closeout evidence
+
+`closeout-v1.1.0/` holds the Stage D (Issue #4) presentation corrections, the
+rebuilt candidate identity for the changed payload bytes, the generated Run
+README checks, and the release verification record. See
+`closeout-v1.1.0/RELEASE_RECORD.md` for the candidate digest, source commit,
+verification results, and the inherited-evidence basis.
