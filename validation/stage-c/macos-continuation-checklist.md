@@ -1,11 +1,15 @@
 # Stage C macOS arm64 continuation checklist
 
-Status: the WSL2 x86_64 Stage C work is handed off on issue #3. No usable
-macOS route exists in this execution environment, so the macOS arm64
-revalidation required by issue #3 §6 is **not executed** and dual-platform
-completion is not claimed. Complete this checklist on a native Apple Silicon
-host (macOS 14 or newer, native arm64 Python >= 3.11; Rosetta and Intel hosts
-are not supported) before any dual-platform claim is made.
+Status: the WSL2 x86_64 Stage C scope is accepted at
+`0977cf0ddd1d38e481859c6551375b69fe8b27de` on `work/v1.1.0-stage-c`
+(issue #3 acceptance comment 5858086239). No usable macOS route exists in the
+execution environment, so the macOS arm64 revalidation required by issue #3 §6
+is **not executed** and dual-platform completion is not claimed. Complete this
+checklist on a native Apple Silicon host (macOS 14 or newer, native arm64
+Python >= 3.11; Rosetta and Intel hosts are not supported) before any
+dual-platform claim is made. Accepted WSL evidence may be inherited where the
+candidate and relevant behavior remain unchanged; any actual Mac-discovered
+payload change requires proportionate impact-based revalidation.
 
 ## Candidate identity
 
@@ -16,19 +20,70 @@ are not supported) before any dual-platform claim is made.
   `1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96` (2.3);
   `macos-arm64` SHA-256
   `c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b`.
-- Prefer the recorded archive: obtain `SOP-GDC-001-v1.1.0.tar.gz` and its
-  sidecar from the Stage C validation space used by the WSL executor (see the
-  issue #3 handoff comment for the record location) and verify with
-  `shasum -a 256 -c SOP-GDC-001-v1.1.0.tar.gz.sha256`. Do not use GitHub's
-  automatically generated source archives.
-- If the recorded archive is unavailable, a reproducible rebuild from the
-  recorded source commit with the existing builder
-  (`scripts/build_bundle.py --output <archive> --dtt-wsl2-x86-64 <path>
-  --dtt-macos-arm64 <path>`) is allowed; verify that the rebuilt archive digest
-  equals the recorded digest before use. If a real product fix is needed, the
-  payload changes: build and record a new candidate identity (archive digest,
-  source commit, build basis) and revalidate the affected evidence on both
-  platforms as required. A changed payload does not retain the old digest.
+- The only recorded copy of the archive is in the WSL validation space, which
+  is a WSL-local path and **not accessible from the Mac**. No v1.1.0 Release
+  asset or transfer service exists; do not create one. If a legitimate
+  Mac-accessible copy becomes available, prefer it, verify it with
+  `shasum -a 256 -c SOP-GDC-001-v1.1.0.tar.gz.sha256`, and skip to the
+  installation sections.
+
+## Archive acquisition on macOS (deterministic rebuild)
+
+The existing builder (`scripts/build_bundle.py`) is deterministic (fixed entry
+mtime, cleared user/group, `gzip` mtime 0), so the accepted digest is
+reproducible from the recorded build source and pinned inputs:
+
+1. Clone and check out the recorded build source:
+
+   ```bash
+   git clone https://github.com/wzhoulab/SOP-GDC-001.git
+   git -C SOP-GDC-001 checkout ee435c7850ba96612ad6f152965fc7f6f809b95c
+   ```
+
+   (The build source and the accepted Stage C branch differ only under
+   `validation/`; check out the recorded build source for byte-exact
+   reproduction.)
+
+2. Obtain the pinned GDC DTT 2.3 distributions and extract the platform
+   executables:
+
+   - macOS input: <https://gdc.cancer.gov/system/files/public/file/gdc-client_2.3_OSX_x64-py3.8-macos-14.zip>
+     — upstream SHA-256 `a1ef5d84bda8026e5eff78352ca5681d51353c146e75f476f4fed651bf1d9c04`,
+     official MD5 `56cca3594fa5fb47bc8297f5b6fd0e20`; the extracted `gdc-client`
+     must hash to `c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b`.
+   - WSL2/Linux input: <https://gdc.cancer.gov/system/files/public/file/gdc-client_2.3_Ubuntu_x64-py3.8-ubuntu-20.04.zip>
+     — upstream SHA-256 `5805635e5551962280589f5a59d047bde93b380c653de2b9b62460e7336c8189`,
+     official MD5 `18591d74de07cdcd396dab71c52663da`; the extracted `gdc-client`
+     must hash to `1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96`.
+
+3. Build with absolute executable inputs (the builder verifies both DTT
+   SHA-256 identities and executes the host DTT, which must report 2.3; the
+   GENCODE v36 table and provenance are committed in the repository at the
+   recorded commit with SHA-256 `ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355`
+   and `0cbb30918aba4466b3ec9c973ea3d2f6afcade7e6f5aafaa4a38416f3035163d`):
+
+   ```bash
+   cd SOP-GDC-001
+   python3 scripts/build_bundle.py \
+     --output "$PWD/SOP-GDC-001-v1.1.0.tar.gz" \
+     --dtt-wsl2-x86-64 <abs-path>/wsl2-x86_64/gdc-client \
+     --dtt-macos-arm64 <abs-path>/macos-arm64/gdc-client
+   ```
+
+4. Verify the result and the sidecar the builder writes:
+
+   ```bash
+   shasum -a 256 SOP-GDC-001-v1.1.0.tar.gz
+   # must equal cf5d2b4e5c82c9212aacd4e01f722eb6f7f039dd2a364fe58efef8828c0a9eb6
+   shasum -a 256 -c SOP-GDC-001-v1.1.0.tar.gz.sha256
+   ```
+
+   A rebuilt archive whose digest differs is **not** the accepted candidate:
+   stop and report the difference before proceeding. If a real product fix is
+   needed, the payload changes: build and record a new candidate identity
+   (archive digest, source commit, build basis) and revalidate the affected
+   evidence on both platforms as required. A changed payload does not retain
+   the old digest.
 
 ## Isolated installation
 

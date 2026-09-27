@@ -32,7 +32,7 @@ python3 harness/assemble_evidence.py
   (`selected == true`) to one `sample_submitter_id`; that value is located as a
   column label in the published raw matrix header.
 - Row selection: the 12 sampled gene rows are `floor(i * 60660 / 12)` =
-  `i * 5055` for `i = 0..11` (0, 5055, ..., 55550), deterministic over the
+  `i * 5055` for `i = 0..11` (0, 5055, ..., 55605), deterministic over the
   60,660-row canonical axis.
 - Source columns: STAR-Counts TSV `unstranded` (column index 3) and
   `fpkm_uq_unstranded` (column index 8); the `N_unmapped`, `N_multimapping`,

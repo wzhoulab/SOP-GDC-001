@@ -166,5 +166,5 @@ not claimed here.
 - Record-only observation rows (status taken from the published result tree; product process exit code not captured): TCGA-BRCA, TCGA-LIHC
 - Selected source-file bytes (`selected_source_bytes`; not matrix size and not measured network traffic): 44.35 GiB
 - Projects with verification problems: none
-- Final list drift check: {"checked_at_utc": "2026-09-27T17:23:17Z", "initial_release": {"major": 46, "minor": 0, "release_date": "2026-08-10"}, "current_release": {"major": 46, "minor": 0, "release_date": "2026-08-10"}, "initial_count": 33, "current_count": 33, "added": [], "removed": [], "renamed": []}
+- Final list drift check: {"checked_at_utc": "2026-09-27T17:35:10Z", "initial_release": {"major": 46, "minor": 0, "release_date": "2026-08-10"}, "current_release": {"major": 46, "minor": 0, "release_date": "2026-08-10"}, "initial_count": 33, "current_count": 33, "added": [], "removed": [], "renamed": []}
 - Result trees remain under the stage verification Home; matrices and raw downloads are not copied into Git.
