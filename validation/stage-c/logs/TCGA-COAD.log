@@ -32,3 +32,20 @@ Canonical all-samples/all-genes raw and display matrices are always generated; n
 Proceed [P] / Quit [Q]
 [STAGE] Downloading expression data...
 Downloaded: 50/514 samples
+Downloaded: 100/514 samples
+Downloaded: 150/514 samples
+Downloaded: 200/514 samples
+Downloaded: 250/514 samples
+Downloaded: 300/514 samples
+Downloaded: 350/514 samples
+Downloaded: 400/514 samples
+Downloaded: 450/514 samples
+Downloaded: 500/514 samples
+Downloaded: 514/514 samples
+[STAGE] Verifying source files...
+[STAGE] Building and integrating matrices...
+[STAGE] Validating and publishing results...
+PASS: SOP-GDC-001 1.1.0 published /home/yangeforever/SOP_GDC_Validation/stage-c/home/Lab_Project/Public_GDC/TCGA_COAD (COMPLETE)
+[SUCCESS] SOP-GDC-001 completed.
+Status: COMPLETE; delivered 514/514 samples.
+Results: /home/yangeforever/SOP_GDC_Validation/stage-c/home/Lab_Project/Public_GDC/TCGA_COAD

@@ -7,6 +7,7 @@
   "inventory_entries": 16,
   "inventory_ok": true,
   "inventory_sha256": "b55fd796c907e29dc13eaf42c9dcb8908631d828f5c10ce3f26e766499351fdd",
+  "matrix_cols": 309,
   "matrix_columns": 309,
   "matrix_rows": 60660,
   "problems": [],

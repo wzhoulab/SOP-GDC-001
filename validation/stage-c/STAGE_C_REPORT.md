@@ -43,11 +43,11 @@ Formal.
   verification summaries under `verify/`; the review-facing coverage table is
   `coverage.tsv`.
 - Product retry/resume semantics were used; a superseded first attempt for
-  TCGA-BLCA (duplicate batch relaunch reclaimed its staging path) exited with a
-  staging-path error, and the retained relaunched attempt resumed exact staging
-  (103 samples reused, 325 transferred) to COMPLETE. A partially downloaded
-  BRCA run (interrupted between tool sessions) was likewise resumed through the
-  product's exact-staging path rather than restarted or bypassed.
+  TCGA-BLCA exited with a staging-path write error while a relaunched batch
+  resumed the same staging (103 samples reused, 325 transferred) to COMPLETE.
+  A partially downloaded BRCA run (interrupted between tool sessions) was
+  likewise resumed through the product's exact-staging path rather than
+  restarted or bypassed.
 
 ## Per-project verification
 
@@ -79,11 +79,48 @@ re-acquired with the product's own bundled DTT and compared cell-by-cell with
 the published matrices (unstranded counts and log2(FPKM-UQ + 1) values), with
 the source file ID, MD5, and size recorded (fixed seed, 12 evenly spaced gene
 rows per file). Results under `spotcheck/`.
-Projects spot-checked so far: TCGA-ACC (2 files, 24 values, all matched); TCGA-BLCA (2 files, 24 values, all matched); TCGA-BRCA (2 files, 24 values, all matched); TCGA-CESC (2 files, 24 values, all matched); TCGA-CHOL (2 files, 24 values, all matched); TCGA-DLBC (2 files, 24 values, all matched); TCGA-KIRC (2 files, 24 values, all matched).
+Projects spot-checked: TCGA-ACC (2 files, 24 values, all matched); TCGA-BLCA (2 files, 24 values, all matched); TCGA-BRCA (2 files, 24 values, all matched); TCGA-CESC (2 files, 24 values, all matched); TCGA-CHOL (2 files, 24 values, all matched); TCGA-COAD (2 files, 24 values, all matched); TCGA-DLBC (2 files, 24 values, all matched); TCGA-ESCA (2 files, 24 values, all matched); TCGA-GBM (2 files, 24 values, all matched); TCGA-HNSC (2 files, 24 values, all matched); TCGA-KICH (2 files, 24 values, all matched); TCGA-KIRC (2 files, 24 values, all matched); TCGA-KIRP (2 files, 24 values, all matched); TCGA-LAML (2 files, 24 values, all matched); TCGA-LGG (2 files, 24 values, all matched); TCGA-LIHC (2 files, 24 values, all matched); TCGA-LUAD (2 files, 24 values, all matched); TCGA-LUSC (2 files, 24 values, all matched); TCGA-MESO (2 files, 24 values, all matched); TCGA-OV (2 files, 24 values, all matched); TCGA-PAAD (2 files, 24 values, all matched); TCGA-PCPG (2 files, 24 values, all matched); TCGA-PRAD (2 files, 24 values, all matched); TCGA-READ (2 files, 24 values, all matched); TCGA-SARC (2 files, 24 values, all matched); TCGA-SKCM (2 files, 24 values, all matched); TCGA-STAD (2 files, 24 values, all matched); TCGA-TGCT (2 files, 24 values, all matched); TCGA-THCA (2 files, 24 values, all matched); TCGA-THYM (2 files, 24 values, all matched); TCGA-UCEC (2 files, 24 values, all matched); TCGA-UCS (2 files, 24 values, all matched); TCGA-UVM (2 files, 24 values, all matched).
 
 ## Fixes and evidence inheritance
 
-No product payload change was required by the Stage C scan; any finding is listed in the final issue comment.
+No product payload change was required by the Stage C full scan. All 33
+official TCGA projects completed through the accepted v1.1.0 candidate with
+zero verification problems and zero independent source-value mismatches, so
+the candidate digest, build source, and installed identity are unchanged and
+the accepted Stage B lifecycle/menu evidence remains applicable.
+
+Findings handled in the stage-local validation harness (not part of the
+product bundle):
+
+- The `scan.py` record-only path referenced an undefined variable and
+  terminated the 2026-09-27T02:16:04Z relaunch before it wrote a coverage row;
+  the already completed TCGA-BRCA tree was then recorded through `--record-only`
+  after stage verification.
+- The coverage table's `matrix_cols` field was written empty because the
+  verifier emitted `matrix_columns`; the verifier now emits both, and the final
+  coverage table is rebuilt from the final verification pass.
+- Verification exceptions no longer terminate the scan batch; an absent or
+  malformed result tree is recorded as its actual state, so a legitimate
+  no-result outcome cannot be mistaken for a driver fault.
+- Per-project verification was strengthened for this review with selected
+  file-to-sample one-to-one mapping, project membership, ELIGIBLE status, and
+  delivered-subset-of-planned checks, in addition to the existing
+  eligibility/completeness/matrix/value/publication checks; every official
+  project was re-verified with the strengthened verifier in the final pass
+  (all PASS, zero problems).
+- The GDC `/status` field path in the evidence-assembly helper was corrected.
+- After a session interruption terminated the first batch driver (TCGA-LIHC's
+  product process continued as an orphan), the stage supervisor was re-detached
+  with `setsid`; the finished LIHC tree was recorded with `--record-only` and
+  the remaining 17 projects ran sequentially to completion under the
+  supervisor.
+
+Observed interruption handling on WSL2 x86_64: a superseded first TCGA-BLCA
+attempt exited with a staging-path write error while a relaunched batch
+resumed the same staging (103 verified samples reused) and completed; TCGA-BRCA
+resumed across tool sessions with 1200 reused samples; TCGA-LIHC continued as
+an orphaned product process and was recorded after completion. No product
+defect was identified.
 
 ## macOS arm64 continuation
 
@@ -93,10 +130,10 @@ not claimed here.
 
 ## Results and limitations
 
-- Official denominator at query time: 33 TCGA projects (query 2026-09-26T20:53:47Z, GDC release 46.0 of 2026-08-10); coverage rows: 7.
-- COMPLETE projects: TCGA-ACC, TCGA-BLCA, TCGA-BRCA, TCGA-CESC, TCGA-CHOL, TCGA-DLBC, TCGA-KIRC
+- Official denominator at query time: 33 TCGA projects (query 2026-09-26T20:53:47Z, GDC release 46.0 of 2026-08-10); coverage rows: 33.
+- COMPLETE projects: TCGA-ACC, TCGA-BLCA, TCGA-BRCA, TCGA-CESC, TCGA-CHOL, TCGA-COAD, TCGA-DLBC, TCGA-ESCA, TCGA-GBM, TCGA-HNSC, TCGA-KICH, TCGA-KIRC, TCGA-KIRP, TCGA-LAML, TCGA-LGG, TCGA-LIHC, TCGA-LUAD, TCGA-LUSC, TCGA-MESO, TCGA-OV, TCGA-PAAD, TCGA-PCPG, TCGA-PRAD, TCGA-READ, TCGA-SARC, TCGA-SKCM, TCGA-STAD, TCGA-TGCT, TCGA-THCA, TCGA-THYM, TCGA-UCEC, TCGA-UCS, TCGA-UVM
 - PARTIAL projects: none
 - Other outcomes: none
 - Projects with verification problems: none
-- Final list drift check: {"checked_at_utc": "2026-09-27T02:43:36Z", "initial_release": {"major": 46, "minor": 0, "release_date": "2026-08-10"}, "current_release": {"major": 46, "minor": 0, "release_date": "2026-08-10"}, "initial_count": 33, "current_count": 33, "added": [], "removed": [], "renamed": []}
+- Final list drift check: {"checked_at_utc": "2026-09-27T15:25:55Z", "initial_release": {"major": 46, "minor": 0, "release_date": "2026-08-10"}, "current_release": {"major": 46, "minor": 0, "release_date": "2026-08-10"}, "initial_count": 33, "current_count": 33, "added": [], "removed": [], "renamed": []}
 - Result trees remain under the stage verification Home; matrices and raw downloads are not copied into Git.

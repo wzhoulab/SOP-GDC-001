@@ -1,0 +1,27 @@
+{
+  "files": [
+    {
+      "column_index": 170,
+      "file_id": "21938fb7-2eec-431c-b316-655d64ad8c13",
+      "file_name": "4a03d542-dfb7-4570-9226-db715816eccd.rna_seq.augmented_star_gene_counts.tsv",
+      "md5": "8cb2682d299bf981e5c805a8791cde37",
+      "mismatches": 0,
+      "sample_submitter_id": "TCGA-BQ-7059-01A",
+      "size": "4246690",
+      "values_checked": 12
+    },
+    {
+      "column_index": 280,
+      "file_id": "14cc8f1d-b851-447d-86b8-5f3161959bea",
+      "file_name": "912b3c23-2376-47e0-b4af-789313f6fc66.rna_seq.augmented_star_gene_counts.tsv",
+      "md5": "4eca7ccc3052b79b8fe82e6018310a23",
+      "mismatches": 0,
+      "sample_submitter_id": "TCGA-PJ-A5Z8-01A",
+      "size": "4249622",
+      "values_checked": 12
+    }
+  ],
+  "problems": [],
+  "project_id": "TCGA-KIRP",
+  "seed": 20260926
+}

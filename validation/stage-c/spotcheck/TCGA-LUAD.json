@@ -1,0 +1,27 @@
+{
+  "files": [
+    {
+      "column_index": 496,
+      "file_id": "249b6388-cdcd-477a-9461-cf0e41146230",
+      "file_name": "6200626d-556e-400d-81f4-e397ce49585f.rna_seq.augmented_star_gene_counts.tsv",
+      "md5": "c065c6c3f335c1e1fab9679aba836eed",
+      "mismatches": 0,
+      "sample_submitter_id": "TCGA-91-8499-01A",
+      "size": "4233610",
+      "values_checked": 12
+    },
+    {
+      "column_index": 433,
+      "file_id": "169b5555-f64c-4bbd-9c07-af0c42ddb6aa",
+      "file_name": "da145aec-4391-4fce-b5d0-bf91065b765e.rna_seq.augmented_star_gene_counts.tsv",
+      "md5": "df198d1635dcb38030f79a8494a55063",
+      "mismatches": 0,
+      "sample_submitter_id": "TCGA-78-8640-01A",
+      "size": "4230800",
+      "values_checked": 12
+    }
+  ],
+  "problems": [],
+  "project_id": "TCGA-LUAD",
+  "seed": 20260926
+}

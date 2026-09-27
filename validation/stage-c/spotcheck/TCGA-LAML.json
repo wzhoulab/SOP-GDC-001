@@ -1,0 +1,27 @@
+{
+  "files": [
+    {
+      "column_index": 74,
+      "file_id": "1c4bd6b7-361f-4efe-b549-91769c0fd029",
+      "file_name": "7d5ef159-fc52-47ba-a598-3f1e0d1856e6.rna_seq.augmented_star_gene_counts.tsv",
+      "md5": "b2636e44ecac6272e4b1621b51938e54",
+      "mismatches": 0,
+      "sample_submitter_id": "TCGA-AB-2895-03A",
+      "size": "4238343",
+      "values_checked": 12
+    },
+    {
+      "column_index": 17,
+      "file_id": "0f25eb24-da72-4b45-b1db-30ba5e4445d9",
+      "file_name": "6d5f3dca-a2bc-4896-8e8d-e225b3ca63d9.rna_seq.augmented_star_gene_counts.tsv",
+      "md5": "def77497489ab4aa404403f253c08275",
+      "mismatches": 0,
+      "sample_submitter_id": "TCGA-AB-2820-03A",
+      "size": "4230528",
+      "values_checked": 12
+    }
+  ],
+  "problems": [],
+  "project_id": "TCGA-LAML",
+  "seed": 20260926
+}

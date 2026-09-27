@@ -1,0 +1,27 @@
+{
+  "files": [
+    {
+      "column_index": 26,
+      "file_id": "217d7f0c-0608-4333-aa65-56044f893f07",
+      "file_name": "5b95f998-93bc-4017-91d7-e71f3a92f0ac.rna_seq.augmented_star_gene_counts.tsv",
+      "md5": "b7f93db53e795ade2d60f4a20aa494a3",
+      "mismatches": 0,
+      "sample_submitter_id": "TCGA-BJ-A28R-11A",
+      "size": "4247365",
+      "values_checked": 12
+    },
+    {
+      "column_index": 171,
+      "file_id": "168c1b35-05bf-41e1-941c-ffc8d22eff5b",
+      "file_name": "780fac28-349b-4415-84df-e64944d0cc00.rna_seq.augmented_star_gene_counts.tsv",
+      "md5": "a69099c2055796da6751210f0b8c0331",
+      "mismatches": 0,
+      "sample_submitter_id": "TCGA-DJ-A4UL-01A",
+      "size": "4237524",
+      "values_checked": 12
+    }
+  ],
+  "problems": [],
+  "project_id": "TCGA-THCA",
+  "seed": 20260926
+}

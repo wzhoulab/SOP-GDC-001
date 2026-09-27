@@ -1,0 +1,27 @@
+{
+  "files": [
+    {
+      "column_index": 34,
+      "file_id": "1cc916ad-8d93-4be4-a6a5-95c411cc57a9",
+      "file_name": "c93de8da-4aa3-498e-83df-0ae6819b3d74.rna_seq.augmented_star_gene_counts.tsv",
+      "md5": "ca1133c64155daa81dfd53aeceee120e",
+      "mismatches": 0,
+      "sample_submitter_id": "TCGA-BC-4072-01B",
+      "size": "4245070",
+      "values_checked": 12
+    },
+    {
+      "column_index": 44,
+      "file_id": "1080a7ed-8a78-43fc-a962-35127d9db655",
+      "file_name": "8f7a6ea3-dbbe-4b88-bb00-718a9ce7411d.rna_seq.augmented_star_gene_counts.tsv",
+      "md5": "9f68c4b87652d33e81c5ed1f728ce1f9",
+      "mismatches": 0,
+      "sample_submitter_id": "TCGA-BC-A10U-11A",
+      "size": "4206448",
+      "values_checked": 12
+    }
+  ],
+  "problems": [],
+  "project_id": "TCGA-LIHC",
+  "seed": 20260926
+}

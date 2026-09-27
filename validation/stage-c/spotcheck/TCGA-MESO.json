@@ -1,0 +1,27 @@
+{
+  "files": [
+    {
+      "column_index": 85,
+      "file_id": "27d373b8-1601-4ff3-9fa9-cc27780a5ace",
+      "file_name": "02204e67-61ec-4407-a8f4-daab9082498e.rna_seq.augmented_star_gene_counts.tsv",
+      "md5": "7f364652d3c81ca873282dcb9b6eed2b",
+      "mismatches": 0,
+      "sample_submitter_id": "TCGA-ZN-A9VO-01A",
+      "size": "4246007",
+      "values_checked": 12
+    },
+    {
+      "column_index": 69,
+      "file_id": "138a7897-ddf8-41e4-9555-ce07d62f316d",
+      "file_name": "c46e9df6-eba7-49c3-a339-2dc82e208a04.rna_seq.augmented_star_gene_counts.tsv",
+      "md5": "5003446327802b454bf7de3a7f6ffc3a",
+      "mismatches": 0,
+      "sample_submitter_id": "TCGA-UD-AABY-01A",
+      "size": "4234383",
+      "values_checked": 12
+    }
+  ],
+  "problems": [],
+  "project_id": "TCGA-MESO",
+  "seed": 20260926
+}
