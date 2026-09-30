@@ -2421,35 +2421,38 @@ def subtype_matrix_paths(root: Path, project_id: str, system: str, slug: str, ge
     return [folder / f"{prefix}_unstranded_raw_counts.tsv", folder / f"{prefix}_log2_fpkm_uq_plus_1.tsv"]
 
 
-def expected_derived_units(root: Path, project_id: str, request: Mapping[str, str]) -> tuple[list[list[Path]], list[Path]]:
-    """Return (selection units, system records) for a reuse request.
+def expected_derived_units(root: Path, project_id: str, request: Mapping[str, str]) -> tuple[list[list[Path]], list[Path], list[Path]]:
+    """Return (selection units, authority records, documentation records).
 
     A selection unit is a set of artifacts that is produced together and must be
     wholly absent or wholly present; partial presence is an incomplete existing
     selection.  The derived pair is one unit and a system's per-gene-type class
-    matrices are one unit.  The system-level records (assignment record and
-    folder README) are shared by every gene-type generation of that system, are
-    regenerated from the accepted authority, and therefore never count as an
-    incomplete selection on their own.
+    matrices are one unit.  The assignment record is accepted authority and is
+    reused byte-identically when it already exists.  The folder README is a
+    product-generated documentation record: it is regenerated with each
+    publication and a wording difference between product versions is not an
+    artifact conflict.
     """
     units: list[list[Path]] = []
     scope, gene_type = request["scope"], request["gene_type"]
     if scope != "All samples" or gene_type != "ALL":
         units.append(derived_pair_paths(root, project_id, scope, gene_type))
-    records: list[Path] = []
+    authority_records: list[Path] = []
+    documentation_records: list[Path] = []
     system = request.get("subtype_system", "")
     if system:
         unit: list[Path] = []
         for slug, _ in SUBTYPE_CLASSES[system]:
             unit.extend(subtype_matrix_paths(root, project_id, system, slug, gene_type))
         units.append(unit)
-        records.extend([assignment_path(root, system), subtype_folder(root, system) / "README.md"])
-    return units, records
+        authority_records.append(assignment_path(root, system))
+        documentation_records.append(subtype_folder(root, system) / "README.md")
+    return units, authority_records, documentation_records
 
 
 def expected_derived_artifacts(root: Path, project_id: str, request: Mapping[str, str]) -> list[Path]:
-    units, records = expected_derived_units(root, project_id, request)
-    return [path for unit in units for path in unit] + list(records)
+    units, authority_records, documentation_records = expected_derived_units(root, project_id, request)
+    return [path for unit in units for path in unit] + authority_records + documentation_records
 
 
 def registered_expression_paths(root: Path, project_id: str, plan: Mapping[str, Any]) -> set[str]:
@@ -3577,8 +3580,8 @@ def execute_reuse(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[
         if not confirm_proceed(input_fn):
             print_cancelled(reuse=True)
             return 3
-        units, records = expected_derived_units(root, project_id, request)
-        expected = [path for unit in units for path in unit] + list(records)
+        units, authority_records, documentation_records = expected_derived_units(root, project_id, request)
+        expected = [path for unit in units for path in unit] + authority_records + documentation_records
         if not expected:
             print_reuse_results(root, len(delivered), len(plan["selected_by_sample"]), annotation_artifacts=0, produced=[])
             print("Requested selection matches the accepted canonical pair; nothing was added.")
@@ -3598,10 +3601,10 @@ def execute_reuse(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[
         })
         build = build_derived_candidate(staging, root, project_id, plan, request, metadata, genes, delivered, run_id, started)
         present = [path for path in expected if path.exists()]
-        if present:
-            differing = [path.relative_to(root).as_posix() for path in present if (staging / path.relative_to(root)).read_bytes() != path.read_bytes()]
-            if differing:
-                raise ReviewError(f"existing derived artifact conflicts with the requested selection: {differing[0]}", error_code="conflicting_derived_artifact")
+        conflict_scope = [path for unit in units for path in unit] + authority_records
+        differing = [path.relative_to(root).as_posix() for path in conflict_scope if path.exists() and (staging / path.relative_to(root)).read_bytes() != path.read_bytes()]
+        if differing:
+            raise ReviewError(f"existing derived artifact conflicts with the requested selection: {differing[0]}", error_code="conflicting_derived_artifact")
         if len(present) == len(expected):
             shutil.rmtree(staging)
             staging = None

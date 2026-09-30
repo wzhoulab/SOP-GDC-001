@@ -95,6 +95,26 @@ class SubtypeScienceTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("already available byte-identically", stdout)
 
+    def test_regenerated_folder_readme_wording_is_not_a_conflict(self):
+        code, _, stderr = self.run_reuse(["3", "2", "3", "P"])  # PAM50 protein_coding
+        self.assertEqual(code, 0, stderr)
+        folder = sop.subtype_folder(self.root, "pam50")
+        readme = folder / "README.md"
+        # Simulate a folder README written by an earlier product version and make
+        # the tree authoritative again, then request another gene type: generated
+        # documentation wording must not be treated as an artifact conflict.
+        readme.write_text("# folder note written by an earlier product version\n", encoding="utf-8")
+        paths = sop.output_paths(self.root, "TCGA-BRCA")
+        rows = sop.artifact_rows(self.root)
+        sop.write_tsv(paths["inventory"], ("relative_path", "artifact_role", "size_bytes", "sha256"), rows)
+        manifest = json.loads((self.root / "08_manifest/run_manifest.json").read_text(encoding="utf-8"))
+        paths["success"].write_text(f"status=COMPLETE\nrun_id={manifest['run_id']}\nartifact_inventory_sha256={sop.sha256_file(paths['inventory'])}\n", encoding="utf-8")
+        code, stdout, stderr = self.run_reuse(["3", "3", "3", "P"])
+        self.assertEqual(code, 0, stderr)
+        self.assertNotIn("conflicting_derived_artifact", stderr)
+        self.assertIn("the matrix file name records that gene type", readme.read_text(encoding="utf-8"))
+        self.assertIn("published annotation artifacts acquired: 0", stdout)
+
     # ---- parser structure --------------------------------------------
     def test_workbook_structure_refusals(self):
         base = F.workbook_records()
