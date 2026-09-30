@@ -1,10 +1,17 @@
-Stage C source identity
+Stage C source identity (WSL continuation complete)
 
 stage_b_accepted_base: 4b862c4e8bced45a7be12a9df8019349855d3ee1 (accepted Stage B source)
-stage_c_product_fix: 2522f11 (non-BRCA subtype-menu gate; the only product change in Stage C)
-stage_c_evidence: 37c48a2 (Stage C qualification evidence, reports, scripts, and logs)
-final_branch_tip: the commit that contains this file on work/v1.2.0-stage-c;
-  its exact SHA is recorded in the Stage C final Issue comment after the
-  non-force push and remote readback.
-stage_c_candidate_sha256: bc7197c6fb72a173ed7fc61d0fc76fc416fcc13034ce7d050b5c3a8a2039e9df
-stage_b_candidate_sha256: a16cd6085d2006aded118c1598755c1a109e454600c81989e5f8bde0c1a02237 (historical)
+stage_c_product_fixes:
+  2522f11  non-BRCA subtype-menu gate (focused real-lifecycle qualification finding)
+  8ed0fd5  same-system additional gene-type publication; gene-type-neutral subtype folder README
+  83a9611  generated folder README wording is documentation, not a conflict
+stage_c_evidence: 37c48a2 (initial Stage C evidence), 991afd8 (source identity), and the
+  continuation evidence commit(s) on work/v1.2.0-stage-c
+final_branch_tip: the commit that contains this file on work/v1.2.0-stage-c; its exact SHA is
+  recorded in the Stage C continuation comment on Issue #7 after the non-force push and remote readback.
+
+candidate_chain:
+  a16cd6085d2006aded118c1598755c1a109e454600c81989e5f8bde0c1a02237  Stage B accepted (historical)
+  bc7197c6fb72a173ed7fc61d0fc76fc416fcc13034ce7d050b5c3a8a2039e9df  Stage C after fix 2522f11 (historical)
+  948b51e822acb52b9f12e8cdfa47a02099bc8e0c2c9ad9d21ffaec4aec74b919  Stage C after fix 8ed0fd5 (historical)
+  df316ec779627cadb8baa9bbc28f5efa7d1e72a039c514fa7e44efbc428a0230  final Stage C candidate (source 83a9611)

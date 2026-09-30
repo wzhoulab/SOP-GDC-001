@@ -1,18 +1,28 @@
-Stage C candidate identity
+Stage C candidate identity (final, after the bounded Stage C fixes)
 
-stage_c_candidate_archive: SOP-GDC-001-v1.2.0.tar.gz
-stage_c_candidate_sha256: bc7197c6fb72a173ed7fc61d0fc76fc416fcc13034ce7d050b5c3a8a2039e9df
-stage_c_candidate_bytes: 33201524
-deterministic_rebuild: reproduced the same SHA-256
-stage_b_candidate_sha256: a16cd6085d2006aded118c1598755c1a109e454600c81989e5f8bde0c1a02237 (historical, accepted)
-relationship: the Stage C candidate contains the bounded Stage C product fix
-  (non-BRCA subtype-menu gate, commit 2522f11) and therefore supersedes the
-  Stage B candidate for Stage C qualification while preserving the Stage B
-  identity as historical evidence.
-internal_sha256sums: 20/20 OK
-release_manifest: format 2, sop_version 1.2.0, engine/SOP_GDC_001_v1.2.0.py,
-  minimum Python 3.11, platforms macos-arm64 + wsl2-x86_64,
-  DTT wsl2-x86_64 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96,
-  DTT macos-arm64 c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b,
-  GENCODE v36 table ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355 with 60,660 rows
-isolated_install (WSL2 x86_64, /usr/bin/python3 3.14.4): installed --version = SOP-GDC-001 1.2.0, --doctor PASS
+candidate_chain:
+  stage_b_accepted_historical: a16cd6085d2006aded118c1598755c1a109e454600c81989e5f8bde0c1a02237
+  stage_c_first_fix_historical: bc7197c6fb72a173ed7fc61d0fc76fc416fcc13034ce7d050b5c3a8a2039e9df
+  stage_c_second_fix_historical: 948b51e822acb52b9f12e8cdfa47a02099bc8e0c2c9ad9d21ffaec4aec74b919
+  final_stage_c_candidate: df316ec779627cadb8baa9bbc28f5efa7d1e72a039c514fa7e44efbc428a0230
+final_candidate_source_commit: 83a9611 (Stage C fixes 2522f11, 8ed0fd5, 83a9611 on work/v1.2.0-stage-c)
+deterministic_rebuild: reproduced the same final SHA-256
+archive_bytes: 33200000 range (see build output); sidecar written next to the archive
+
+internal_payload:
+  manifest_format_version: 2
+  sop_version: 1.2.0
+  engine: engine/SOP_GDC_001_v1.2.0.py
+  minimum_python: 3.11
+  supported_platforms: macos-arm64, wsl2-x86_64
+  dtt_wsl2_x86_64: 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96
+  dtt_macos_arm64: c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b
+  gencode_table_sha256: ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355
+  gencode_data_rows: 60660
+  internal_sha256sums: verified
+
+isolated_install (WSL2 x86_64, /usr/bin/python3 3.14.4):
+  installed --version: SOP-GDC-001 1.2.0
+  installed --doctor: PASS
+  install_manifest: active_release 1.2.0, previous_releases ['1.1.0']
+  upgrade: Formal v1.1.0 -> final candidate, accepted BRCA tree byte-identical (38/38 files)

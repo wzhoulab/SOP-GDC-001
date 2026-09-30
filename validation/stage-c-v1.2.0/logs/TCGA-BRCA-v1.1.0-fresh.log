@@ -1,0 +1,65 @@
+[STAGE] Checking project metadata...
+Project: TCGA-BRCA
+Output: /home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/home/Lab_Project/Public_GDC/TCGA_BRCA
+GDC release: 46.0
+Expression-available samples: 1226
+Scope counts: All samples=1226, All tumors=1113, Primary=1106, Relapse and metastasis=7, Normal=113
+Selected source files: 1226; estimated bytes: 5202246680
+Canonical all-samples × ALL-genes raw and display matrices are always generated.
+No expression data have been downloaded before Proceed [P].
+Sample scope or Quit [Q]:
+  1. All samples
+  2. All tumors
+  3. Primary
+  4. Relapse and metastasis
+  5. Normal
+
+Selection:
+Selected sample scope: All samples
+Gene type or Quit [Q]:
+  1. All
+  2. protein_coding
+  3. lncRNA
+  4. miRNA (GDC miRNA-seq recommended; backup only)
+  5. snRNA
+  6. snoRNA
+  7. rRNA
+  Or enter one exact gene_type from the current GENCODE v36 reference.
+
+Selection:
+Selected gene type: ALL
+Canonical all-samples/all-genes raw and display matrices are always generated; no separate derived pair is produced for this default selection; samples=1226.
+Proceed [P] / Quit [Q]
+[STAGE] Downloading expression data...
+Downloaded: 50/1226 samples
+Downloaded: 100/1226 samples
+Downloaded: 150/1226 samples
+Downloaded: 200/1226 samples
+Downloaded: 250/1226 samples
+Downloaded: 300/1226 samples
+Downloaded: 350/1226 samples
+Downloaded: 400/1226 samples
+Downloaded: 450/1226 samples
+Downloaded: 500/1226 samples
+Downloaded: 550/1226 samples
+Downloaded: 600/1226 samples
+Downloaded: 650/1226 samples
+Downloaded: 700/1226 samples
+Downloaded: 750/1226 samples
+Downloaded: 800/1226 samples
+Downloaded: 850/1226 samples
+Downloaded: 900/1226 samples
+Downloaded: 950/1226 samples
+Downloaded: 1000/1226 samples
+Downloaded: 1050/1226 samples
+Downloaded: 1100/1226 samples
+Downloaded: 1150/1226 samples
+Downloaded: 1200/1226 samples
+Downloaded: 1226/1226 samples
+[STAGE] Verifying source files...
+[STAGE] Building and integrating matrices...
+[STAGE] Validating and publishing results...
+PASS: SOP-GDC-001 1.1.0 published /home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/home/Lab_Project/Public_GDC/TCGA_BRCA (COMPLETE)
+[SUCCESS] SOP-GDC-001 completed.
+Status: COMPLETE; delivered 1226/1226 samples.
+Results: /home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/home/Lab_Project/Public_GDC/TCGA_BRCA

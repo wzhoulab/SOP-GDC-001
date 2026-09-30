@@ -3,191 +3,229 @@
 ## 1. Scope, identity, and environment
 
 Impact-based qualification of the accepted v1.2.0 Stage B candidate (Issue #6),
-authorized by Issue #7. This is not a release stage; v1.1.0 remains the Current
+authorized by Issue #7 and the owner-authorized continuation amendment (Issue #7
+comment `5918771714`). This is not a release stage; v1.1.0 remains the Current
 Formal release.
 
 - Stage branch: `work/v1.2.0-stage-c`, based on the accepted Stage B source
   `4b862c4e8bced45a7be12a9df8019349855d3ee1`.
-- Stage C source commits: `2522f11` (bounded product fix, see §8) plus the
-  evidence commit on this branch; the exact handoff SHA is recorded in the
+- Stage C source commits: `2522f11` (non-BRCA subtype-menu gate), `8ed0fd5`
+  (same-system additional gene-type publication + gene-type-neutral folder
+  README), `83a9611` (generated folder README wording is documentation, not a
+  conflict) plus the evidence commits; the exact handoff SHA is recorded in the
   Stage C final Issue comment and in `SOURCE_IDENTITY.txt`.
-- Final Stage C candidate: `SOP-GDC-001-v1.2.0.tar.gz`, SHA-256
-  `bc7197c6fb72a173ed7fc61d0fc76fc416fcc13034ce7d050b5c3a8a2039e9df`
-  (deterministic rebuild reproduced the same digest).
-- Stage B candidate `a16cd6085d2006aded118c1598755c1a109e454600c81989e5f8bde0c1a02237`
-  remains the accepted historical identity; the Stage C fix changed product
-  bytes, so the Stage C candidate is a new identity.
+- Candidate chain (all deterministic rebuilds):
+  - Stage B accepted (historical): `a16cd6085d2006aded118c1598755c1a109e454600c81989e5f8bde0c1a02237`
+  - Stage C first fix: `bc7197c6fb72a173ed7fc61d0fc76fc416fcc13034ce7d050b5c3a8a2039e9df` (historical)
+  - Stage C second fix: `948b51e822acb52b9f12e8cdfa47a02099bc8e0c2c9ad9d21ffaec4aec74b919` (historical)
+  - **final Stage C candidate: `df316ec779627cadb8baa9bbc28f5efa7d1e72a039c514fa7e44efbc428a0230`**
 - WSL2 x86_64 (`microsoft-standard-WSL2`), `/usr/bin/python3` 3.14.4, GDC
-  release 46.0 (2026-08-10). No macOS hardware or remote route is reachable from
-  this environment.
-- Formal v1.1.0 archive SHA-256 (inherited identity):
+  release 46.0 (2026-08-10). No macOS hardware or remote route is reachable.
+- Formal v1.1.0 archive SHA-256 (verified from the actual Release asset):
   `7cd12d9955a34a68b9dd44ecbea56349e28cdb939563a38f9a2d105df6e8497f`.
 
-## 2. Candidate and environment identity (Issue #7 §3)
+## 2. Candidate and environment identity
 
-Verified before use, from the accepted Stage B archive and after the Stage C
-rebuild: archive sidecar, internal `SHA256SUMS` 20/20, `RELEASE_MANIFEST.json`
-format 2 with `sop_version` 1.2.0, `engine/SOP_GDC_001_v1.2.0.py`, minimum
-Python 3.11, both supported platforms, both pinned DTT 2.3 identities, and
-GENCODE v36 identity with 60,660 rows. Qualification runs used the installed
-product entry point from an isolated validation HOME
-(`/home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/home`), never the user's
-everyday installation or result trees. Evidence: `candidate-identity.txt`,
-`logs/install.txt`, `logs/version.txt`, `logs/doctor.txt`.
+Verified before use: archive sidecar, internal `SHA256SUMS` (19/19 covered,
+consistent with the 20-entry manifest), `RELEASE_MANIFEST.json` format 2 with
+`sop_version` 1.2.0, `engine/SOP_GDC_001_v1.2.0.py`, minimum Python 3.11, both
+supported platforms, both pinned DTT 2.3 identities, and GENCODE v36 identity
+with 60,660 rows. Qualification ran through the installed product in isolated
+validation HOME(s); the user's everyday installation and result trees were not
+used.
 
-## 3. WSL focused fresh-acquisition regression (Issue #7 §4)
+## 3. Historical Stage C WSL evidence (unchanged)
 
-Project: **TCGA-CHOL**, All samples + All, through the installed Stage C
-candidate.
+- Focused real TCGA-CHOL fresh-acquisition regression through the installed
+  candidate: COMPLETE 44/44, 60,660 canonical rows, 44 unique byte-ordered
+  sample columns, valid inventory/SUCCESS/README, no unnecessary derived pair,
+  no subtype menu for a non-BRCA project.
+- Real non-BRCA accepted-COMPLETE reuse, performed inside a network namespace
+  with no network access: CORE_REUSE, derived pair published with expression
+  downloads 0, exact canonical subset verified independently, identical repeat a
+  byte-identical no-op, and real `unregistered_expression_artifact` /
+  `conflicting_derived_artifact` refusals without overwrite.
+- Full release-46 TCGA-BRCA classification/mapping/provenance universe audit
+  (1106 Primary Tumor columns) with the frozen PAM50 and Clinical receptor counts
+  and reasons.
+- Evidence: `logs/TCGA-CHOL-*.log`, `logs/audit-*.txt`, `logs/brca-universe-audit.txt`,
+  `audit/*.json`, `brca-availability.txt`, `MACOS_CONTINUATION_CHECKLIST.md`.
 
-- GDC release/state: 46.0 (2026-08-10), 44 expression-available samples,
-  185,940,909 selected source bytes.
-- Window: 2026-09-30T19:37:36Z -> 2026-09-30T19:40:14Z; exit 0; **COMPLETE**
-  with 44/44 delivered.
-- Result location:
-  `/home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/home/Lab_Project/Public_GDC/TCGA_CHOL`
-  (41 MB, retained outside Git).
-- Verified by `validation/stage-c-v1.2.0/audit_stage_c_context.py --mode fresh`
-  (`AUDIT PASS`): NEW routing and confirmation, real DTT transfer, canonical
-  matrices with 60,660 gene rows and 44 unique byte-ordered sample columns,
-  canonical raw/display axis identity, valid inventory/SUCCESS binding and Run
-  README (seven sections, two Methods sentences), `canonical_core_run_id`
-  present, and `canonical_raw_sha256` / `canonical_display_sha256` matching the
-  actual files. The default fresh run published no derived pair and no subtype
-  output; the fresh path exposes no subtype menu for a non-BRCA project.
-- Evidence: `logs/TCGA-CHOL-fresh.log`, `logs/audit-fresh.txt`,
-  `audit/fresh-context.json`.
+The preserved historical accepted release-46 TCGA-BRCA tree remains unavailable;
+its absence is recorded in `brca-availability.txt`.
 
-## 4. Real non-BRCA accepted COMPLETE reuse (Issue #7 §5)
+## 4. Owner-authorized real TCGA-BRCA reconstruction (Formal v1.1.0)
 
-The real CHOL COMPLETE tree was reused through the installed command **inside a
-network namespace with no network access** (`unshare -rn`), on
-2026-09-30T19:40:55Z -> 19:40:57Z.
+Per Issue #7 comment `5918771714`, a new validation-only real accepted BRCA tree
+was built with the **exact Formal v1.1.0 product** at GDC release 46.0.
 
-- CORE_REUSE entered after local accepted-authority verification
-  ("Accepted COMPLETE result found.", "Mode: local derived selection"); no
-  subtype menu was offered for the non-BRCA project.
-- One non-default derived pair published: All tumors + protein_coding.
-  `Expression downloads this run: 0; published annotation artifacts acquired: 0`.
-  No DTT stage ran; the operation completed in ~2 s.
-- Independent audit (`AUDIT PASS`, `logs/audit-derived.txt`): the raw and display
-  derived files are the exact canonical subset for the requested scope, gene
-  axis, accepted sample ordering, and value semantics; canonical raw/display
-  bytes and recorded hashes unchanged; `canonical_core_run_id` preserved; one
-  current manifest/inventory/SUCCESS authority.
-- Identical repeat: successful already-available no-op ("All requested derived
-  artifacts are already available byte-identically"); all 18 inventory entries,
-  `run_manifest.json`, and `SUCCESS` byte-identical before/after
-  (`logs/noop-state-comparison.txt`).
-- Real refusal paths in an isolated copy (`refusal-home`): an unregistered
-  expression artifact refused with `unregistered_expression_artifact`; a
-  registered derived artifact with differing bytes refused with
-  `conflicting_derived_artifact`. Both exited 3 with no overwrite and no
-  publication; the conflicting bytes were preserved
-  (`logs/TCGA-CHOL-refusal-*.log`, `logs/refusal-pre-state.txt`).
-- Evidence: `logs/TCGA-CHOL-reuse-derived-nonet.log`,
-  `logs/TCGA-CHOL-reuse-noop-nonet.log`, `audit/derived-context.json`.
+- Formal v1.1.0 archive verified (digest, sidecar, internal `SHA256SUMS`,
+  manifest, engine v1.1.0, GENCODE, DTT WSL identity), installed into the
+  dedicated isolated validation HOME, `--version` = 1.1.0, `--doctor` PASS.
+- Real installed-product acquisition: TCGA-BRCA, All samples + All,
+  2026-09-30T20:11:44Z -> 2026-09-30T21:10:34Z, exit 0, **COMPLETE
+  1226/1226**, no failed samples, no repair needed.
+- Result tree: `/home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/home/Lab_Project/Public_GDC/TCGA_BRCA`
+  (retained outside Git; 2.5 GB with all continuation publications).
+- Independently verified (`brca-reconstruction-identity.txt`,
+  `brca-reconstruction-verify.json`): GDC release 46.0; run id
+  `20260930T201144Z_f1604e91`; **1226 delivered expression samples, 1106 Primary
+  Tumor samples, 1095 cases**; 60,660 GENCODE v36 gene rows; 1226 unique
+  byte-ordered canonical sample columns; canonical raw/display axes identical;
+  Run README seven sections with two Methods sentences; no derived artifacts and
+  no subtype output (v1.1.0 default run).
+- Canonical identity of the reconstruction:
+  - raw `03_expression/TCGA_BRCA_all_samples_all_genes_unstranded_raw_counts.tsv`
+    SHA-256 `ff745cbcb14d37d458240853c4cdaf46ccef869a49063801c404d7e44337416f`
+  - display `03_expression/TCGA_BRCA_all_samples_all_genes_log2_fpkm_uq_plus_1.tsv`
+    SHA-256 `ba10423b735d51fd4a3d3b8bcb73a882779d26e84a81c63872b533dfe55c3591`
+  - pre-upgrade complete byte/hash baseline: `brca-pre-upgrade-baseline.tsv`
+    (18 files, 922,222,943 bytes, baseline SHA-256 `b90abc8b4cbcf663513ead9dd026757fdc505a2aa948c942a07053448b55372c`).
+- This tree is Stage C qualification evidence generated with Formal v1.1.0; it is
+  **not** the lost historical v1.1.0 Stage C tree.
 
-## 5. Real accepted TCGA-BRCA context (Issue #7 §6) — NOT AVAILABLE
+## 5. Real v1.1.0 -> final v1.2.0 compatibility
 
-The preserved accepted release-46 TCGA-BRCA COMPLETE result tree is genuinely
-unavailable in this execution environment. The exact searches and their empty
-results are recorded in `brca-availability.txt`:
+Established on the same isolated validation installation (`brca-lifecycle-compat.txt`):
 
-- `/home/yangeforever/SOP_GDC_Validation` and
-  `/home/yangeforever/SOP_GDC_Validation/stage-c/...` do not exist;
-- `~/Lab_Project/Public_GDC/` contains only two stopped TCGA-LAML run records;
-- no `TCGA_BRCA`/`TCGA_CHOL`/`TCGA_ACC` result directory exists under `/home`,
-  `/mnt/c`, `/opt`, or `/srv` (bounded depth 6-8, heavy directories pruned);
-- no `SUCCESS` marker exists under any `TCGA*` path.
+- Formal v1.1.0 installed and verified (`--version` 1.1.0, `--doctor` PASS).
+- Supported lifecycle upgrade to the final candidate: `Upgraded: SOP-GDC-001 1.1.0 -> 1.2.0`;
+  installed `--version` 1.2.0; `--doctor` PASS; v1.1.0 retained for rollback
+  (`previous_releases` `['1.1.0']`, both release trees present).
+- **The accepted BRCA tree is byte-identical across the reinstall and the
+  upgrade** (38/38 files at the pre-upgrade snapshot; observed PASS for both
+  transitions).
+- Re-running `TCGA-BRCA` verified the accepted authority locally and entered
+  CORE_REUSE (entry message present), not NEW and not COMPLETE_REFUSE; the
+  default selection was reported as already available and the tree was
+  byte-identical afterwards.
+- The stable core remains identical to the reconstruction baseline after all
+  continuation publications: canonical raw/display and the `00_source` /
+  `01_metadata` / `02_annotation` records are unchanged; `canonical_core_run_id`
+  remains `20260930T201144Z_f1604e91`.
 
-Per Issue #7 §6 the full BRCA expression source was **not** re-downloaded and no
-different release was substituted. Consequently the following could not be
-executed and are recorded as the Stage C evidence gap: the v1.1.0 -> v1.2.0
-accepted-tree compatibility sequence, plain derived reuse on the real BRCA tree,
-first-fetch/later-reuse PAM50 and Clinical receptor publication on a real BRCA
-tree, the full 1106-sample **matrix/output** audit, and the edge review of a real
-published BRCA tree.
+## 6. Real BRCA derived and subtype publication (final candidate)
 
-Substitute qualification performed (real public release-46 data, full universe,
-classification/mapping/provenance layer only): `brca_universe_audit.py` rebuilt
-the eligible universe with the product's own selection code and classified all
-1106 Primary Tumor columns with the product's classifier against the live pinned
-artifact. **BRCA_UNIVERSE_AUDIT PASS** (`logs/brca-universe-audit.txt`):
+All runs used the installed final candidate; each reported
+`Expression downloads this run: 0` with no DTT invocation.
 
-- accepted expression samples 1226; Primary Tumor columns 1106; cases 1095;
-- PAM50: Luminal A 565, Luminal B 217, HER2-enriched 82, Basal-like 186,
-  Normal-like 39, Unclassified 17 (5 CLOW + 12 without a published sample-level
-  assignment); classified coverage 1089/1106;
-- Clinical receptor: HR+/HER2- 693, HR+/HER2+ 126, HR-/HER2+ 38, TNBC 180,
-  Unclassified 69; classified coverage 1037/1106; reason distribution 48 + 1 + 1
-  + 1 + 17 + 1 exactly as frozen;
-- one assignment row per eligible column, no duplicate/foreign identity,
-  disjoint classes, union = all 1106, no non-Primary leakage, full evidence-field
-  re-derivation from the published rows, and 11/11 no-broadcast checks for the
-  columns whose case carries a published call.
-- Edge review (`audit/brca-edge-review.txt`): all 5 CLOW rows with raw value
-  preserved; all 12 no-assignment samples; every Clinical Unclassified reason
-  group with its members and evidence values; the 11 multiple-Primary cases with
-  sample-level PAM50 and case-level Clinical classes; anomaly scan found no
-  unexpected reason code and no non-Primary identity.
+- Plain derived reuse: All samples + lncRNA raw/display pair published from the
+  accepted core; an independent audit confirms the pair is the exact canonical
+  subset with the requested gene axis and accepted ordering; previously accepted
+  expression artifacts were preserved byte-identically; the exact repeat was a
+  byte-identical already-available no-op (manifest/inventory/SUCCESS unchanged).
+- PAM50: the historical first publication (Primary + protein_coding, candidate
+  `bc7197c6...`) demonstrated annotation-only acquisition (1 artifact), inner
+  `mmc2.xlsx` SHA-256 verification before use, transient-only workbook, no XLSX
+  published, `subtype_assignments_pam50.tsv`, exact manifest `subtype_evidence`,
+  the flat `pam50/` folder with all five classes + Unclassified, and exact
+  sample-level identity without case broadcast. Under the final candidate,
+  Primary + lncRNA published its class matrices while **reusing the accepted
+  PAM50 assignment record byte-identically with no annotation refetch**
+  (`... acquired: 0`); the existing protein_coding selection remains a
+  byte-identical no-op.
+- Clinical receptor: first publication under the final candidate (Primary +
+  protein_coding) performed the annotation-only first fetch (1 artifact, inner
+  SHA verified, 0 expression downloads) and published
+  `subtype_assignments_clinical_receptor.tsv` plus all class matrices; Primary +
+  lncRNA then reused the accepted Clinical assignment record with no refetch;
+  the exact repeat was a no-op.
+- Final generation authority: `run_id` `20260930T212906Z_82a6ce6a`, status
+  COMPLETE, 54 cumulative derived artifacts, both `subtype_evidence` entries,
+  one `run_manifest.json` / `artifact_inventory.tsv` / `SUCCESS`; no XLSX
+  anywhere in the tree.
 
-The real 2212-row assignment record used for the edge review is retained outside
-Git at
-`/home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/audit/brca-assignments-both-systems.tsv`.
+## 7. Full published-tree 1106-sample audit
 
-## 6. Native macOS arm64 qualification (Issue #7 §8) — NOT AVAILABLE
+`audit_published_brca_tree.py` audited the real published tree over all 1106
+eligible Primary Tumor columns for both systems and both published gene types
+(protein_coding and lncRNA): **BRCA_TREE_AUDIT PASS**
+(`logs/published-tree-audit.log`, `brca-published-tree-audit.json`).
 
-No macOS hardware or remote route is reachable from this environment. All safe
-WSL qualification items were completed, and the exact continuation checklist is
-`MACOS_CONTINUATION_CHECKLIST.md`. No final dual-platform v1.2.0 qualification
-is claimed, and Issue #7 remains open.
+- PAM50 (both gene types): Luminal A **565**, Luminal B **217**, HER2-enriched
+  **82**, Basal-like **186**, Normal-like **39**, Unclassified **17**
+  (**5 CLOW** + **12** without a published sample-level assignment); classified
+  coverage **1089/1106**.
+- Clinical receptor (both gene types): HR+/HER2- **693**, HR+/HER2+ **126**,
+  HR-/HER2+ **38**, TNBC **180**, Unclassified **69**; classified coverage
+  **1037/1106**; reasons exactly **48** ER and PR both `[Not Evaluated]`,
+  **1** ER Indeterminate, **1** PR Indeterminate, **1** PR `[Not Evaluated]`,
+  **17** HER2 Indeterminate, **1** HER2 `CopyNum Not Available`.
+- Machine checks over the whole universe for every published set: exactly one
+  assignment row per eligible column, no duplicate/foreign/missing identity,
+  disjoint class partitions unioning to all 1106, class matrix headers exactly
+  equal to the assignment subsets in accepted canonical order, raw/display axes
+  identical, raw and display values exactly equal to the canonical subsets, the
+  requested gene axis exact per class matrix, assignment evidence fully
+  re-derived, inventory covering every published artifact, manifest
+  `subtype_evidence` matching the pinned identity, folder READMEs consistent,
+  Run README seven sections with <= 3 Methods sentences and the subtype sentence
+  present, no transient XLSX.
+- Published-tree edge review (`brca-published-tree-edge-review.txt`): all 5 CLOW
+  rows with the raw value preserved, all 12 no-assignment samples, every Clinical
+  Unclassified reason group with members and evidence, all 11 multiple-Primary
+  cases, and matrix-membership agreement for all four published sets
+  (1106 columns each) with no membership conflict or mismatch.
 
-## 7. Defects, fixes, and rerun impact (Issue #7 §9)
+## 8. Defects, fixes, and rerun impact
 
 | # | Class | Finding | Correction | Rerun impact |
 | --- | --- | --- | --- | --- |
-| 1 | Product | A non-BRCA accepted COMPLETE core could still be shown the BRCA subtype system menu in reuse mode (`choose_reuse_subtype` lacked a project gate), which would have allowed a non-pilot project to attempt a BRCA published-annotation classification. Found by the Stage C focused reuse qualification. | `choose_reuse_subtype` now requires the target project to be TCGA-BRCA; a focused test records the gating. Commit `2522f11`. | Product bytes changed: Stage C candidate rebuilt as `bc7197c6...` (Stage B `a16cd608...` preserved as historical). All six suites rerun on the new source (108/108 OK). The CHOL fresh acquisition, reuse, no-op, and refusal evidence were produced with the new candidate. |
-| 2 | Audit script | Derived-subset reconstruction misaligned `csv.reader` iteration (zip over source and derived readers). | Consume the derived reader only for the requested gene rows and compare the five gene-identity columns. | Re-ran the derived audit; no product impact. |
-| 3 | Audit script | `acquire_subtype_evidence` temporary directory was closed before parsing, and the oracle mapping used a wrong facts key. | Parse inside the temporary-directory context; corrected the fact key. | Re-ran the universe audit; no product impact. |
+| 1 | Product | A non-BRCA accepted COMPLETE core could still be offered the BRCA subtype menu in reuse mode. Found by the focused reuse qualification. | Project gate on the subtype choice; focused test. `2522f11`. | Candidate rebuilt `bc7197c6...`; suites rerun; CHOL evidence re-established. |
+| 2 | Audit script | Derived-subset reconstruction misaligned `csv.reader` iteration; annotation temp directory closed before parsing; wrong facts key. | Corrected the audit scripts. | Audits re-run; no product impact. |
+| 3 | Product | Requesting an already-published subtype system with a different gene type was refused as `incomplete_existing_derived_selection` because the shared system records were treated as part of each per-request set. Found by the real-tree qualification. | `expected_derived_units` now separates selection units from shared system records; documentation records are excluded from conflict comparison; focused test. `8ed0fd5` / `83a9611`. | Candidate rebuilt `948b51e8...` then `df316ec7...`; all six suites rerun (110/110 OK) and the real-tree continuation re-run end to end. |
+| 4 | Environment/audit | Loading the Formal v1.1.0 engine from the extracted bundle wrote `__pycache__` into the bundle tree, which the lifecycle then refused as inventory extras. | Bytecode writing disabled in the audit script; the extracted bundle cleaned; the preserved pre-fix refusal record moved to `audit/preserved-run-records/` as evidence. | Reinstall/upgrade sequence re-run cleanly; no product impact. |
 
-The Stage B focused tests and oracle replay were rerun on the Stage C source as
-part of the 108/108 result; Stage B evidence is superseded by the Stage C rerun
-for the affected responsibilities.
+Historical candidate identities are preserved; the final candidate is
+`df316ec7...` from source `83a9611`.
 
-## 8. Inherited evidence and justification (Issue #7 §2, §9)
+## 9. Inherited evidence and justification
 
-- The accepted v1.1.0 WSL2 33/33 TCGA acquisition/harmonization qualification is
-  inherited: Stage C did not change acquisition, exclusion, replicate
-  precedence, transfer, canonical construction, GENCODE identity, value
-  transformation, or COMPLETE/PARTIAL semantics. The CHOL fresh regression
-  re-exercised the fresh path end to end at proportionate scale.
-- The accepted v1.1.0 native macOS arm64 lifecycle evidence is inherited for
-  platform behavior that Stage C did not change; the v1.2.0 macOS affected-path
-  qualification itself remains outstanding (§6).
-- The Stage B regression and oracle evidence is inherited only where the Stage C
-  fix does not touch it; the full suite was rerun on the Stage C source.
+- The accepted v1.1.0 WSL2 33/33 TCGA acquisition/harmonization qualification
+  remains inherited: Stage C changed no acquisition, exclusion,
+  replicate-precedence, transfer, canonical-construction, GENCODE, value, or
+  COMPLETE/PARTIAL behavior. The real BRCA reconstruction additionally
+  re-exercised that path at full scale (1226/1226, one repair-free COMPLETE run).
+- The accepted v1.1.0 native macOS lifecycle evidence is inherited for unchanged
+  platform behavior; the v1.2.0 macOS affected-path qualification remains
+  outstanding.
+- The historical Stage C CHOL and universe-audit evidence remains valid for the
+  layers it proves; the real-tree audit supersedes the earlier
+  classification-layer-only substitution for the matrix/output/provenance
+  evidence.
 
-## 9. Remaining limitations and unresolved items
+## 10. Retained results and committed evidence
 
-1. No real accepted TCGA-BRCA tree in this environment (exact search in
-   `brca-availability.txt`): the real BRCA derived/subtype publication,
-   v1.1.0 -> v1.2.0 accepted-tree compatibility, and the 1106-sample
-   matrix/output audit remain unexecuted. The full-universe classification,
-   mapping, and provenance layer was audited 100% on real release-46 data, but
-   matrix-level publication evidence for BRCA is only available from the Stage B
-   synthetic accepted-core end-to-end run plus the real CHOL derived-pair audit.
-2. No macOS hardware: the affected-path macOS qualification and the final
-   dual-platform claim remain outstanding; the exact continuation checklist is
-   provided.
-3. The Europe PMC supplementary archive is repackaged between fetches (a
-   further distinct archive SHA-256 was observed), while the pinned inner
-   `mmc2.xlsx` SHA-256 remained byte-stable and was verified by the product
-   before any value was consumed; the inner artifact remains the recorded
-   identity.
-4. The BRCA universe audit depends on the current GDC release (46.0); a later
-   release would be a new evidence question.
+- Retained outside Git:
+  - reconstructed tree `/home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/home/Lab_Project/Public_GDC/TCGA_BRCA`
+    (1226 canonical columns; canonical hashes above; 76 files).
+  - validation HOME, extracted Formal v1.1.0 and candidate bundles, run logs,
+    baselines, audits, and the preserved pre-fix refusal records under
+    `/home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/`.
+- Committed under `validation/stage-c-v1.2.0/`: `STAGE_C_REPORT.md`,
+  `coverage.tsv`, `candidate-identity.txt`, `SOURCE_IDENTITY.txt`,
+  `MACOS_CONTINUATION_CHECKLIST.md`, `brca-availability.txt`,
+  `brca-reconstruction-identity.txt`, `brca-reconstruction-verify.json`,
+  `brca-pre-upgrade-baseline.tsv`, `brca-pre-upgrade-snapshot-v2.tsv`,
+  `brca-lifecycle-compat.txt`, `brca-published-tree-audit.json`,
+  `brca-published-tree-edge-review.txt`, the audit scripts, and focused
+  `logs/`. No matrices, expression downloads, raw `mmc2.xlsx`, candidate
+  archives, credentials, or caches were committed.
 
-Stage C is therefore **not complete as a dual-platform, real-BRCA qualification**.
-The Issue remains open for reviewer acceptance and completion of the two
-recorded continuations.
+## 11. Remaining limitations
+
+1. **Native macOS arm64 qualification is still outstanding** (no macOS hardware
+   or remote route in this environment). The exact continuation checklist
+   (`MACOS_CONTINUATION_CHECKLIST.md`) now targets the final candidate
+   `df316ec7...` from source `83a9611`. No dual-platform claim is made.
+2. The reconstructed BRCA tree is new qualification evidence generated with
+   Formal v1.1.0; it is not the lost historical Stage C tree, and the historical
+   tree's absence remains recorded in `brca-availability.txt`.
+3. The Europe PMC outer supplementary archive is repackaged between fetches; the
+   pinned inner `mmc2.xlsx` SHA-256 remains the verified identity.
+4. The reconstruction and audit depend on GDC release 46.0; a later release would
+   be a new evidence question.
+
+Stage C is **not** complete as a dual-platform qualification: the remaining
+responsibility is the native macOS arm64 affected-path qualification using the
+final candidate identity. Issue #7 remains open.

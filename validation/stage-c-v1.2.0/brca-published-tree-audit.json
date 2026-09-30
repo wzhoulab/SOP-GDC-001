@@ -1,0 +1,206 @@
+{
+  "audit_sets": {
+    "clinical_receptor/lncRNA": {
+      "classes": {
+        "hr_neg_her2_pos": {
+          "columns": 38,
+          "label": "HR-/HER2+"
+        },
+        "hr_pos_her2_neg": {
+          "columns": 693,
+          "label": "HR+/HER2-"
+        },
+        "hr_pos_her2_pos": {
+          "columns": 126,
+          "label": "HR+/HER2+"
+        },
+        "tnbc": {
+          "columns": 180,
+          "label": "TNBC"
+        },
+        "unclassified": {
+          "columns": 69,
+          "label": "Unclassified"
+        }
+      },
+      "counts": {
+        "HR+/HER2+": 126,
+        "HR+/HER2-": 693,
+        "HR-/HER2+": 38,
+        "TNBC": 180,
+        "Unclassified": 69
+      },
+      "reasons": {
+        "her2_unresolved_copynum_not_available": 1,
+        "her2_unresolved_indeterminate": 17,
+        "hr_unresolved_er_and_pr_unresolved": 48,
+        "hr_unresolved_er_indeterminate": 1,
+        "hr_unresolved_pr_indeterminate": 1,
+        "hr_unresolved_pr_not_evaluated": 1
+      },
+      "rows": 1106
+    },
+    "clinical_receptor/protein_coding": {
+      "classes": {
+        "hr_neg_her2_pos": {
+          "columns": 38,
+          "label": "HR-/HER2+"
+        },
+        "hr_pos_her2_neg": {
+          "columns": 693,
+          "label": "HR+/HER2-"
+        },
+        "hr_pos_her2_pos": {
+          "columns": 126,
+          "label": "HR+/HER2+"
+        },
+        "tnbc": {
+          "columns": 180,
+          "label": "TNBC"
+        },
+        "unclassified": {
+          "columns": 69,
+          "label": "Unclassified"
+        }
+      },
+      "counts": {
+        "HR+/HER2+": 126,
+        "HR+/HER2-": 693,
+        "HR-/HER2+": 38,
+        "TNBC": 180,
+        "Unclassified": 69
+      },
+      "reasons": {
+        "her2_unresolved_copynum_not_available": 1,
+        "her2_unresolved_indeterminate": 17,
+        "hr_unresolved_er_and_pr_unresolved": 48,
+        "hr_unresolved_er_indeterminate": 1,
+        "hr_unresolved_pr_indeterminate": 1,
+        "hr_unresolved_pr_not_evaluated": 1
+      },
+      "rows": 1106
+    },
+    "pam50/lncRNA": {
+      "classes": {
+        "basal_like": {
+          "columns": 186,
+          "label": "Basal-like"
+        },
+        "her2_enriched": {
+          "columns": 82,
+          "label": "HER2-enriched"
+        },
+        "luminal_a": {
+          "columns": 565,
+          "label": "Luminal A"
+        },
+        "luminal_b": {
+          "columns": 217,
+          "label": "Luminal B"
+        },
+        "normal_like": {
+          "columns": 39,
+          "label": "Normal-like"
+        },
+        "unclassified": {
+          "columns": 17,
+          "label": "Unclassified"
+        }
+      },
+      "counts": {
+        "Basal-like": 186,
+        "HER2-enriched": 82,
+        "Luminal A": 565,
+        "Luminal B": 217,
+        "Normal-like": 39,
+        "Unclassified": 17
+      },
+      "reasons": {
+        "no_published_assignment_for_sample_identity": 12,
+        "published_class_outside_pam50_taxonomy_clow": 5
+      },
+      "rows": 1106
+    },
+    "pam50/protein_coding": {
+      "classes": {
+        "basal_like": {
+          "columns": 186,
+          "label": "Basal-like"
+        },
+        "her2_enriched": {
+          "columns": 82,
+          "label": "HER2-enriched"
+        },
+        "luminal_a": {
+          "columns": 565,
+          "label": "Luminal A"
+        },
+        "luminal_b": {
+          "columns": 217,
+          "label": "Luminal B"
+        },
+        "normal_like": {
+          "columns": 39,
+          "label": "Normal-like"
+        },
+        "unclassified": {
+          "columns": 17,
+          "label": "Unclassified"
+        }
+      },
+      "counts": {
+        "Basal-like": 186,
+        "HER2-enriched": 82,
+        "Luminal A": 565,
+        "Luminal B": 217,
+        "Normal-like": 39,
+        "Unclassified": 17
+      },
+      "reasons": {
+        "no_published_assignment_for_sample_identity": 12,
+        "published_class_outside_pam50_taxonomy_clow": 5
+      },
+      "rows": 1106
+    }
+  },
+  "canonical_gene_rows": 60660,
+  "canonical_sample_columns": 1226,
+  "core_run_id": "20260930T201144Z_f1604e91",
+  "primary_columns": 1106,
+  "problems": [],
+  "root": "/home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/home/Lab_Project/Public_GDC/TCGA_BRCA",
+  "run_id": "20260930T212906Z_82a6ce6a",
+  "status": "COMPLETE",
+  "subtype_sets": {
+    "clinical_receptor/lncRNA": [
+      "hr_neg_her2_pos",
+      "hr_pos_her2_neg",
+      "hr_pos_her2_pos",
+      "tnbc",
+      "unclassified"
+    ],
+    "clinical_receptor/protein_coding": [
+      "hr_neg_her2_pos",
+      "hr_pos_her2_neg",
+      "hr_pos_her2_pos",
+      "tnbc",
+      "unclassified"
+    ],
+    "pam50/lncRNA": [
+      "basal_like",
+      "her2_enriched",
+      "luminal_a",
+      "luminal_b",
+      "normal_like",
+      "unclassified"
+    ],
+    "pam50/protein_coding": [
+      "basal_like",
+      "her2_enriched",
+      "luminal_a",
+      "luminal_b",
+      "normal_like",
+      "unclassified"
+    ]
+  }
+}

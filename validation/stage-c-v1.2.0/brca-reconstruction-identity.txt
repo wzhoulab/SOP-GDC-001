@@ -1,0 +1,20 @@
+canonical_display	{"path": "/home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/home/Lab_Project/Public_GDC/TCGA_BRCA/03_expression/TCGA_BRCA_all_samples_all_genes_log2_fpkm_uq_plus_1.tsv", "sha256": "ba10423b735d51fd4a3d3b8bcb73a882779d26e84a81c63872b533dfe55c3591", "size": 664265920}
+canonical_gene_rows	60660
+canonical_raw	{"path": "/home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/home/Lab_Project/Public_GDC/TCGA_BRCA/03_expression/TCGA_BRCA_all_samples_all_genes_unstranded_raw_counts.tsv", "sha256": "ff745cbcb14d37d458240853c4cdaf46ccef869a49063801c404d7e44337416f", "size": 206772301}
+canonical_sample_columns	1226
+cases	1095
+completed_at_utc	2026-09-30T21:10:33Z
+delivered_samples	1226
+derived_artifacts	[]
+gdc_data_release	46.0
+inventory_entries	16
+methods_sentences	2
+planning_release	46.0
+primary_samples	1106
+resume_fingerprint	6a55aba3491a4c89dd4dbc54473f5457a0240f41e7028c9b99f84845eca3bba3
+root	/home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/home/Lab_Project/Public_GDC/TCGA_BRCA
+run_id	20260930T201144Z_f1604e91
+source_universe_hash	a1079d1b5255397d7cd72a83a72e85abd08b3e3a8d9c36833f1ded6159dcf79c
+started_at_utc	2026-09-30T20:11:44Z
+status	COMPLETE
+subtype_folders	[]

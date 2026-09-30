@@ -38,8 +38,8 @@ HOME = BRCA / "home"
 LOGS = BRCA / "logs"
 TREE = HOME / "Lab_Project/Public_GDC/TCGA_BRCA"
 COMMAND = HOME / ".local/bin/SOP-GDC-001"
-CANDIDATE = Path("/tmp/opencode/stageC-candidate-final/SOP-GDC-001-v1.2.0.tar.gz")
-CANDIDATE_SHA256 = "948b51e822acb52b9f12e8cdfa47a02099bc8e0c2c9ad9d21ffaec4aec74b919"
+CANDIDATE = Path("/tmp/opencode/stageC-candidate-final2/SOP-GDC-001-v1.2.0.tar.gz")
+CANDIDATE_SHA256 = "df316ec779627cadb8baa9bbc28f5efa7d1e72a039c514fa7e44efbc428a0230"
 CANONICAL_RAW = "03_expression/TCGA_BRCA_all_samples_all_genes_unstranded_raw_counts.tsv"
 CANONICAL_DISPLAY = "03_expression/TCGA_BRCA_all_samples_all_genes_log2_fpkm_uq_plus_1.tsv"
 PAM50_SHA = "a14aafe4acc0700d4d0a40032904380988ba266b3d226ee8e8540df0cc8d623f"
@@ -110,8 +110,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if 2 in run_steps:
         print("== step 2: final candidate verify + upgrade + byte-identity ==")
-        require(sha256_file(CANDIDATE) == CANDIDATE_SHA256, "final Stage C candidate archive digest matches 948b51e8...")
-        candidate_parent = BRCA / "tree-v1.2.0-final"
+        require(sha256_file(CANDIDATE) == CANDIDATE_SHA256, "final Stage C candidate archive digest matches df316ec7...")
+        candidate_parent = BRCA / "tree-v1.2.0-final2"
         candidate_tree = candidate_parent / "SOP-GDC-001-v1.2.0"
         if not candidate_tree.is_dir():
             candidate_parent.mkdir(parents=True, exist_ok=True)
@@ -142,12 +142,12 @@ def main(argv: list[str] | None = None) -> int:
         require(sha256_file(TREE / CANONICAL_RAW) == baseline[CANONICAL_RAW], "canonical raw unchanged")
 
     if 4 in run_steps:
-        print("== step 4: real derived pair publication (All tumors + lncRNA) ==")
+        print("== step 4: real derived pair publication (All samples + lncRNA) ==")
         prior = expression_artifacts(TREE)
-        code, output = run_product(["2", "3", "1", "P"], "TCGA-BRCA-derived-pair-lncrna-final.log")
+        code, output = run_product(["1", "3", "1", "P"], "TCGA-BRCA-derived-pair-all-samples-lncrna-final.log")
         require(code == 0, "derived publication exited 0")
         require("Expression downloads this run: 0; published annotation artifacts acquired: 0." in output, "zero downloads and zero annotation artifacts")
-        derived = [TREE / "03_expression/TCGA_BRCA_all_tumors_lncRNA_unstranded_raw_counts.tsv", TREE / "03_expression/TCGA_BRCA_all_tumors_lncRNA_log2_fpkm_uq_plus_1.tsv"]
+        derived = [TREE / "03_expression/TCGA_BRCA_all_samples_lncRNA_unstranded_raw_counts.tsv", TREE / "03_expression/TCGA_BRCA_all_samples_lncRNA_log2_fpkm_uq_plus_1.tsv"]
         require(all(path.is_file() for path in derived), "derived raw/display pair published")
         require(sha256_file(TREE / CANONICAL_RAW) == baseline[CANONICAL_RAW] and sha256_file(TREE / CANONICAL_DISPLAY) == baseline[CANONICAL_DISPLAY], "canonical bytes unchanged")
         after_prior = {key: value for key, value in expression_artifacts(TREE).items() if key in prior}
@@ -159,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
     if 5 in run_steps:
         print("== step 5: derived pair exact repeat -> no-op ==")
         before = {"manifest": sha256_file(TREE / "08_manifest/run_manifest.json"), "success": sha256_file(TREE / "SUCCESS"), "inventory": sha256_file(TREE / "08_manifest/artifact_inventory.tsv")}
-        code, output = run_product(["2", "3", "1", "P"], "TCGA-BRCA-derived-pair-lncrna-noop-final.log")
+        code, output = run_product(["1", "3", "1", "P"], "TCGA-BRCA-derived-pair-all-samples-lncrna-noop-final.log")
         require(code == 0, "no-op run exited 0")
         require("already available byte-identically" in output, "already-available no-op reported")
         after = {"manifest": sha256_file(TREE / "08_manifest/run_manifest.json"), "success": sha256_file(TREE / "SUCCESS"), "inventory": sha256_file(TREE / "08_manifest/artifact_inventory.tsv")}

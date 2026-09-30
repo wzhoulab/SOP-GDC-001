@@ -9,15 +9,15 @@ until these are done and recorded on Issue #7.
 ## Inputs
 
 - Stage C candidate archive: `SOP-GDC-001-v1.2.0.tar.gz`
-  - SHA-256 `948b51e822acb52b9f12e8cdfa47a02099bc8e0c2c9ad9d21ffaec4aec74b919`
+  - SHA-256 `df316ec779627cadb8baa9bbc28f5efa7d1e72a039c514fa7e44efbc428a0230`
   - built from the Stage C source commit recorded on Issue #7; it supersedes the
     Stage B candidate `a16cd6085d2006aded118c1598755c1a109e454600c81989e5f8bde0c1a02237`
     because of the non-BRCA subtype-menu fix.
 - Stage C branch: `work/v1.2.0-stage-c` (contains the evidence and the exact
-  source). The final Stage C candidate was rebuilt at source commit `8ed0fd5`
+  source). The final Stage C candidate was rebuilt at source commit `83a9611`
   after two bounded Stage C product fixes (non-BRCA subtype-menu gate; same
   system additional gene-type publication + gene-type-neutral subtype folder
-  README), so it supersedes candidate `bc7197c6...`.
+  README; generated folder README is documentation, not a conflict), so it supersedes candidate `bc7197c6...`.
 - Real accepted COMPLETE validation tree for reuse: the TCGA-CHOL tree produced
   by the WSL Stage C fresh regression. WSL path:
   `/home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/home/Lab_Project/Public_GDC/TCGA_CHOL`

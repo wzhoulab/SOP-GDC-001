@@ -1,0 +1,49 @@
+[STAGE] Checking accepted result...
+Accepted COMPLETE result found.
+Project: TCGA-BRCA
+Output: /home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/home/Lab_Project/Public_GDC/TCGA_BRCA
+Accepted core run: 20260930T211852Z_7dede2fa
+GDC release: 46.0 (2026-08-10)
+Delivered expression samples: 1226
+Primary Tumor samples eligible for subtype output: 1106
+Mode: local derived selection from the accepted COMPLETE core (no expression download).
+The accepted canonical raw and display matrices stay byte-identical.
+A first-time subtype request may acquire only the pinned published annotation evidence.
+No expression data are downloaded and the GDC Data Transfer Tool is not invoked.
+Sample scope or Quit [Q]:
+  1. All samples
+  2. All tumors
+  3. Primary
+  4. Relapse and metastasis
+  5. Normal
+
+Selection:
+Selected sample scope: All samples
+Gene type or Quit [Q]:
+  1. All
+  2. protein_coding
+  3. lncRNA
+  4. miRNA (GDC miRNA-seq recommended; backup only)
+  5. snRNA
+  6. snoRNA
+  7. rRNA
+  Or enter one exact gene_type from the current GENCODE v36 reference.
+
+Selection:
+Selected gene type: lncRNA
+The accepted canonical pair is reused locally; this selection adds its corresponding derived raw/display pair without expression download.
+Subtype system or Quit [Q]:
+  1. No subtype output
+  2. Clinical receptor
+  3. PAM50
+
+Selection:
+Proceed [P] / Quit [Q]
+[STAGE] Building local derived artifacts...
+PASS: SOP-GDC-001 1.2.0 published /home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/home/Lab_Project/Public_GDC/TCGA_BRCA (COMPLETE)
+[SUCCESS] SOP-GDC-001 completed.
+Status: COMPLETE; delivered 1226/1226 samples (accepted core reused).
+Expression downloads this run: 0; published annotation artifacts acquired: 0.
+Added: 03_expression/TCGA_BRCA_all_samples_lncRNA_log2_fpkm_uq_plus_1.tsv
+Added: 03_expression/TCGA_BRCA_all_samples_lncRNA_unstranded_raw_counts.tsv
+Results: /home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/home/Lab_Project/Public_GDC/TCGA_BRCA

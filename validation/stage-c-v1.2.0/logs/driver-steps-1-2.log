@@ -1,0 +1,56 @@
+== step 1: verify reconstruction and write baseline ==
+BRCA_RECONSTRUCTION_VERIFY PASS
+  status: COMPLETE
+  run_id: 20260930T201144Z_f1604e91
+  gdc_data_release: 46.0
+  started_at_utc: 2026-09-30T20:11:44Z
+  completed_at_utc: 2026-09-30T21:10:33Z
+  delivered_samples: 1226
+  primary_samples: 1106
+  cases: 1095
+  canonical_gene_rows: 60660
+  canonical_sample_columns: 1226
+  methods_sentences: 2
+  derived_artifacts: []
+  subtype_folders: []
+  canonical_raw_sha256: ff745cbcb14d37d458240853c4cdaf46ccef869a49063801c404d7e44337416f
+  canonical_display_sha256: ba10423b735d51fd4a3d3b8bcb73a882779d26e84a81c63872b533dfe55c3591
+
+  ok: Formal v1.1.0 reconstruction verification passed
+{
+  "baseline_sha256": "b90abc8b4cbcf663513ead9dd026757fdc505a2aa948c942a07053448b55372c",
+  "canonical": {
+    "03_expression/TCGA_BRCA_all_samples_all_genes_log2_fpkm_uq_plus_1.tsv": "ba10423b735d51fd4a3d3b8bcb73a882779d26e84a81c63872b533dfe55c3591",
+    "03_expression/TCGA_BRCA_all_samples_all_genes_unstranded_raw_counts.tsv": "ff745cbcb14d37d458240853c4cdaf46ccef869a49063801c404d7e44337416f"
+  },
+  "files": 18,
+  "root": "/home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/home/Lab_Project/Public_GDC/TCGA_BRCA",
+  "total_bytes": 922222943
+}
+
+  ok: pre-upgrade baseline written
+== step 2: candidate verify + upgrade + byte-identity ==
+  ok: Stage C candidate archive digest matches bc7197c6...
+Traceback (most recent call last):
+  File "/tmp/opencode/SOP-GDC-001-stageC/validation/stage-c-v1.2.0/run_brca_continuation.py", line 227, in <module>
+    raise SystemExit(main())
+                     ~~~~^^
+  File "/tmp/opencode/SOP-GDC-001-stageC/validation/stage-c-v1.2.0/run_brca_continuation.py", line 118, in main
+    subprocess.run(["sha256sum", "-c", "--strict", "SHA256SUMS"], cwd=str(BRCA / "tree-v1.2.0/SOP-GDC-001-v1.2.0"), check=True, capture_output=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/yangeforever/miniconda3/lib/python3.14/subprocess.py", line 555, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/yangeforever/miniconda3/lib/python3.14/subprocess.py", line 1039, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                        pass_fds, cwd, env,
+                        ^^^^^^^^^^^^^^^^^^^
+    ...<5 lines>...
+                        gid, gids, uid, umask,
+                        ^^^^^^^^^^^^^^^^^^^^^^
+                        start_new_session, process_group)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/yangeforever/miniconda3/lib/python3.14/subprocess.py", line 1990, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/tree-v1.2.0/SOP-GDC-001-v1.2.0'

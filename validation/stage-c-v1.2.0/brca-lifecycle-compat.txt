@@ -1,0 +1,28 @@
+Stage C BRCA continuation — lifecycle compatibility record
+date_utc: 2026-09-30T21:32:09Z
+validation_home: /home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/home
+result_tree: /home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/home/Lab_Project/Public_GDC/TCGA_BRCA
+
+== observed lifecycle sequence (final candidate df316ec7...) ==
+rollback: Rolled back: SOP-GDC-001 1.2.0 -> 1.1.0 (previous candidate; historical)
+uninstall: Uninstalled: SOP-GDC-001 (product objects only; user result tree preserved)
+reinstall Formal v1.1.0: Installed: SOP-GDC-001 1.1.0
+upgrade: Upgraded: SOP-GDC-001 1.1.0 -> 1.2.0 (final candidate df316ec7...)
+
+== current installed identity (re-verified) ==
+SOP-GDC-001 1.2.0
+DOCTOR: PASS
+No incomplete or failed SOP-GDC-001 delivery was found.
+active_release 1.2.0 previous_releases ['1.1.0'] available ['1.1.0', '1.2.0']
+
+== accepted-tree byte identity across the final candidate lifecycle (observed) ==
+- after reinstalling Formal v1.1.0: tree identical to pre-upgrade-snapshot-v2 (38/38 files) -> PASS
+- after upgrading to the final candidate df316ec7...: tree identical to pre-upgrade-snapshot-v2 (38/38 files) -> PASS
+- the snapshot comparison above was taken before the authorized continuation publications; the tree
+  then grew by the expected published artifacts (final file count below)
+
+== stable core re-verification against the Formal v1.1.0 reconstruction baseline (current) ==
+- canonical raw/display and 00_source/01_metadata/02_annotation unchanged: PASS
+- canonical raw SHA-256: ff745cbcb14d37d458240853c4cdaf46ccef869a49063801c404d7e44337416f
+- canonical display SHA-256: ba10423b735d51fd4a3d3b8bcb73a882779d26e84a81c63872b533dfe55c3591
+- files now: 76 (reconstruction baseline 18; published artifacts added by the continuation)

@@ -1,0 +1,47 @@
+== step 3: CORE_REUSE compatibility run (default selection) ==
+  ok: compatibility run exited 0
+  ok: CORE_REUSE entry message present
+  ok: default selection reported as already available
+  ok: expression downloads 0
+  ok: tree byte-identical after the compatibility run
+  ok: canonical raw unchanged
+== step 4: real derived pair publication (All samples + lncRNA) ==
+  ok: derived publication exited 0
+  ok: zero downloads and zero annotation artifacts
+  ok: derived raw/display pair published
+  ok: canonical bytes unchanged
+  ok: previously accepted expression artifacts preserved byte-identically
+  ok: canonical_core identity preserved
+  ok: no XLSX published
+== step 5: derived pair exact repeat -> no-op ==
+  ok: no-op run exited 0
+  ok: already-available no-op reported
+  ok: manifest/inventory/SUCCESS unchanged by the no-op
+  ok: canonical raw unchanged by the no-op
+== step 6: PAM50 additional gene type (Primary + lncRNA) -> local reuse ==
+  ok: PAM50 lncRNA publication exited 0
+  ok: accepted PAM50 assignment authority reused without refetch
+  ok: accepted PAM50 assignment record reused byte-identically
+  ok: PAM50 lncRNA class matrices published
+  ok: earlier PAM50 gene type retained
+  ok: no XLSX published
+  ok: canonical raw unchanged
+== step 7: PAM50 existing gene type (Primary + protein_coding) -> no-op ==
+  ok: PAM50 protein_coding exact repeat is a no-op
+  ok: PAM50 no-op left the authority unchanged
+== step 8: Clinical receptor first publication (Primary + protein_coding) ==
+  ok: Clinical publication exited 0
+  ok: annotation-only first fetch with zero expression downloads
+  ok: subtype_assignments_clinical_receptor.tsv published
+  ok: manifest subtype_evidence carries the pinned artifact hash
+  ok: no XLSX published
+  ok: canonical raw unchanged
+== step 9: Clinical additional gene type (Primary + lncRNA) -> local reuse ==
+  ok: Clinical lncRNA publication exited 0
+  ok: accepted Clinical assignment authority reused without refetch
+  ok: accepted Clinical assignment record reused byte-identically
+  ok: Clinical lncRNA class matrices published
+== step 10: Clinical exact repeat -> no-op ==
+  ok: Clinical exact repeat is a no-op
+  ok: Clinical no-op left the authority unchanged
+DRIVER: all requested steps completed

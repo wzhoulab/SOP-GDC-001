@@ -1,0 +1,16 @@
+BRCA_TREE_AUDIT PASS root=/home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/brca/home/Lab_Project/Public_GDC/TCGA_BRCA
+  status: COMPLETE
+  run_id: 20260930T212906Z_82a6ce6a
+  core_run_id: 20260930T201144Z_f1604e91
+  primary_columns: 1106
+  canonical_sample_columns: 1226
+  canonical_gene_rows: 60660
+  subtype_sets: {'clinical_receptor/lncRNA': ['hr_neg_her2_pos', 'hr_pos_her2_neg', 'hr_pos_her2_pos', 'tnbc', 'unclassified'], 'clinical_receptor/protein_coding': ['hr_neg_her2_pos', 'hr_pos_her2_neg', 'hr_pos_her2_pos', 'tnbc', 'unclassified'], 'pam50/lncRNA': ['basal_like', 'her2_enriched', 'luminal_a', 'luminal_b', 'normal_like', 'unclassified'], 'pam50/protein_coding': ['basal_like', 'her2_enriched', 'luminal_a', 'luminal_b', 'normal_like', 'unclassified']}
+  clinical_receptor/lncRNA: counts={'HR+/HER2+': 126, 'HR+/HER2-': 693, 'HR-/HER2+': 38, 'TNBC': 180, 'Unclassified': 69}
+  clinical_receptor/lncRNA: reasons={'her2_unresolved_copynum_not_available': 1, 'her2_unresolved_indeterminate': 17, 'hr_unresolved_er_and_pr_unresolved': 48, 'hr_unresolved_er_indeterminate': 1, 'hr_unresolved_pr_indeterminate': 1, 'hr_unresolved_pr_not_evaluated': 1}
+  clinical_receptor/protein_coding: counts={'HR+/HER2+': 126, 'HR+/HER2-': 693, 'HR-/HER2+': 38, 'TNBC': 180, 'Unclassified': 69}
+  clinical_receptor/protein_coding: reasons={'her2_unresolved_copynum_not_available': 1, 'her2_unresolved_indeterminate': 17, 'hr_unresolved_er_and_pr_unresolved': 48, 'hr_unresolved_er_indeterminate': 1, 'hr_unresolved_pr_indeterminate': 1, 'hr_unresolved_pr_not_evaluated': 1}
+  pam50/lncRNA: counts={'Basal-like': 186, 'HER2-enriched': 82, 'Luminal A': 565, 'Luminal B': 217, 'Normal-like': 39, 'Unclassified': 17}
+  pam50/lncRNA: reasons={'no_published_assignment_for_sample_identity': 12, 'published_class_outside_pam50_taxonomy_clow': 5}
+  pam50/protein_coding: counts={'Basal-like': 186, 'HER2-enriched': 82, 'Luminal A': 565, 'Luminal B': 217, 'Normal-like': 39, 'Unclassified': 17}
+  pam50/protein_coding: reasons={'no_published_assignment_for_sample_identity': 12, 'published_class_outside_pam50_taxonomy_clow': 5}
