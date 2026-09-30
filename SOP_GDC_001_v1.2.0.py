@@ -116,6 +116,7 @@ SMALL_RNA_GENE_TYPES = ("miRNA", "snRNA", "snoRNA", "rRNA")
 # independent: neither may infer, repair, fill, or override the other.
 # ---------------------------------------------------------------------------
 SUBTYPE_SYSTEMS = ("clinical_receptor", "pam50")
+SUBTYPE_PROJECT_ID = "TCGA-BRCA"
 SUBTYPE_SYSTEM_LABELS = {"clinical_receptor": "Clinical receptor", "pam50": "PAM50"}
 SUBTYPE_ELIGIBLE_SCOPES = frozenset({"All samples", "All tumors", "Primary"})
 SUBTYPE_SOURCE_ID = "thennavan2021_data_s1"
@@ -3315,8 +3316,14 @@ def reuse_preflight_lines(plan: Mapping[str, Any], metadata: MetadataRun, output
     ]
 
 
-def choose_reuse_subtype(scope: str, input_fn: Callable[[], str]) -> tuple[bool, str]:
-    """Return (proceed, system); an empty system means no subtype output."""
+def choose_reuse_subtype(project_id: str, scope: str, input_fn: Callable[[], str]) -> tuple[bool, str]:
+    """Return (proceed, system); an empty system means no subtype output.
+
+    The subtype pilot is limited to TCGA-BRCA; other projects never see the
+    subtype menu even for an otherwise eligible scope.
+    """
+    if project_id != SUBTYPE_PROJECT_ID:
+        return True, ""
     if scope not in SUBTYPE_ELIGIBLE_SCOPES:
         print(f"Subtype output is not offered for the {scope} scope; eligible scopes are All samples, All tumors, and Primary.")
         return True, ""
@@ -3541,7 +3548,7 @@ def execute_reuse(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[
             print_cancelled(reuse=True)
             return 3
         scope, gene_type = selection
-        proceed, subtype_system = choose_reuse_subtype(scope, input_fn)
+        proceed, subtype_system = choose_reuse_subtype(project_id, scope, input_fn)
         if not proceed:
             print_cancelled(reuse=True)
             return 3

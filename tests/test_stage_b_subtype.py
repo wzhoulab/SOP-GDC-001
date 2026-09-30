@@ -52,6 +52,26 @@ class SubtypeScienceTests(unittest.TestCase):
             code = sop.execute_run("TCGA-BRCA", input_fn=iter(inputs).__next__)
         return code, stdout.getvalue(), stderr.getvalue()
 
+    # ---- menu gating ---------------------------------------------------
+    def test_subtype_menu_is_limited_to_the_brca_pilot(self):
+        consumed: list[str] = []
+
+        def fake_input() -> str:
+            consumed.append("called")
+            return "3"
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            # a non-BRCA project never sees the subtype menu and consumes no input
+            self.assertEqual(sop.choose_reuse_subtype("TCGA-CHOL", "Primary", fake_input), (True, ""))
+            self.assertEqual(consumed, [])
+            # a non-eligible scope never sees it either
+            self.assertEqual(sop.choose_reuse_subtype("TCGA-BRCA", "Normal", fake_input), (True, ""))
+            self.assertEqual(consumed, [])
+            # the BRCA pilot exposes the choice for an eligible scope
+            self.assertEqual(sop.choose_reuse_subtype("TCGA-BRCA", "Primary", lambda: "3"), (True, "pam50"))
+            self.assertEqual(sop.choose_reuse_subtype("TCGA-BRCA", "All tumors", lambda: "2"), (True, "clinical_receptor"))
+            self.assertEqual(sop.choose_reuse_subtype("TCGA-BRCA", "All samples", lambda: "1"), (True, ""))
+
     # ---- parser structure --------------------------------------------
     def test_workbook_structure_refusals(self):
         base = F.workbook_records()
