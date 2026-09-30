@@ -1,0 +1,10 @@
+Stage C source identity
+
+stage_b_accepted_base: 4b862c4e8bced45a7be12a9df8019349855d3ee1 (accepted Stage B source)
+stage_c_product_fix: 2522f11 (non-BRCA subtype-menu gate; the only product change in Stage C)
+stage_c_evidence: 37c48a2 (Stage C qualification evidence, reports, scripts, and logs)
+final_branch_tip: the commit that contains this file on work/v1.2.0-stage-c;
+  its exact SHA is recorded in the Stage C final Issue comment after the
+  non-force push and remote readback.
+stage_c_candidate_sha256: bc7197c6fb72a173ed7fc61d0fc76fc416fcc13034ce7d050b5c3a8a2039e9df
+stage_b_candidate_sha256: a16cd6085d2006aded118c1598755c1a109e454600c81989e5f8bde0c1a02237 (historical)
