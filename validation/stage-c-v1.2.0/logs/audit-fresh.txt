@@ -1,0 +1,10 @@
+AUDIT PASS mode=fresh project=TCGA-CHOL
+  status: COMPLETE
+  accepted_run_id: 20260930T193736Z_5948caa4
+  core_run_id: 20260930T193736Z_5948caa4
+  delivered_samples: 44
+  canonical_gene_rows: 60660
+  canonical_sample_columns: 44
+  methods_sentences: 2
+  subtype_folders: []
+  derived_artifacts: []

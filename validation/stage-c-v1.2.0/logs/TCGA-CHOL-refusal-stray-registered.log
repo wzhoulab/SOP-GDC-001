@@ -1,0 +1,8 @@
+[STAGE] Checking accepted result...
+[FAIL] SOP-GDC-001 stopped during execution.
+State: STOPPED_FOR_REVIEW; unregistered_expression_artifact
+Reason: expression artifact is not registered in the accepted authority: 03_expression/TCGA_CHOL_stray_unregistered.tsv
+Evidence: /home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/refusal-home/Lab_Project/Public_GDC/_run_records/TCGA-CHOL_20260930T194206Z_31f4bb91_STOPPED_FOR_REVIEW
+For more information, run from Home:
+  cd ~
+  SOP-GDC-001 --doctor

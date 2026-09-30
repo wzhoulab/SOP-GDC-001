@@ -1,0 +1,7 @@
+[FAIL] SOP-GDC-001 stopped during preflight.
+State: UNSAFE_REFUSE; unsafe_existing_state
+Reason: artifact inventory does not match final bytes; no network or mutation.
+Evidence: no run evidence was retained for this early stop.
+For more information, run from Home:
+  cd ~
+  SOP-GDC-001 --doctor

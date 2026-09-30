@@ -1,0 +1,3 @@
+inventory_entries_pre 18 post 18 changed []
+manifest_sha256_now 17db32a70e48cd7c164b847b209021b6d09ce8861ded02f54162cd1402b1ed2d
+success_sha256_now 67108c88c2d2957f05ad481480a72f7d249ecc589922e8179b30198ca659eb41

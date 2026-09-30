@@ -1,0 +1,13 @@
+DOCTOR: PASS
+No incomplete or failed SOP-GDC-001 delivery was found.
+- Platform key: wsl2-x86_64
+- macOS ProductVersion / BuildVersion: unavailable / unavailable
+- Darwin kernel: 6.18.33.2-microsoft-standard-WSL2
+- Hardware/process architecture: x86_64
+- Rosetta state: native arm64 inferred; sysctl unavailable
+- Python: /usr/bin/python3.14 / 3.14.4 / x86_64
+- Release manifest format: 2
+- Filesystem modes: HOME=0755 release=0755
+- License/provenance payload present: True
+- DTT macos-arm64: /home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/home/.local/share/SOP-GDC-001/releases/1.2.0/dtt/macos-arm64/gdc-client / c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b / NOT_EXECUTED_FOREIGN_PAYLOAD
+- DTT wsl2-x86_64: /home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/home/.local/share/SOP-GDC-001/releases/1.2.0/dtt/wsl2-x86_64/gdc-client / 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96 / 2.3

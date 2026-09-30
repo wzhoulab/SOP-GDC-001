@@ -1,0 +1,2 @@
+Installed: SOP-GDC-001 1.2.0
+Command: /home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/home/.local/bin/SOP-GDC-001

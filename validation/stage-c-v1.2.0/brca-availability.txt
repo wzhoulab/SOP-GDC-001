@@ -1,0 +1,21 @@
+Preserved accepted release-46 TCGA-BRCA result availability check (Stage C)
+
+The preserved accepted v1.1.0 Stage C TCGA-BRCA COMPLETE tree is not present in
+this execution environment. Exact checks and observed results:
+
+1) find /home /mnt/c /opt /srv /data -maxdepth 4 -type d -name "SOP_GDC_Validation"
+   -> no matches (/data does not exist)
+2) ls -la /home/yangeforever/SOP_GDC_Validation               -> No such file or directory
+3) find /home /mnt/c /opt /srv -maxdepth 6 -type d \( -name "TCGA_BRCA" -o -name "TCGA_CHOL" -o -name "TCGA_ACC" \)
+   -> no matches
+4) find /home/yangeforever -maxdepth 8 (miniconda3/.cache/.npm/.bun/Public_GEO*/\.git pruned) -type d -name "TCGA_*"
+   -> no matches
+5) find /home/yangeforever /mnt/c -maxdepth 7 (miniconda3/Public_GEO_RNAseq_FASTQ pruned) -type f -name "SUCCESS" -path "*TCGA*"
+   -> no matches
+6) ls ~/Lab_Project/Public_GDC/  -> only _run_records (two stopped TCGA-LAML records)
+7) /mnt/c contains Windows system directories only; /mnt/c/SOP_GDC_Recovery_20260828 is absent
+
+No different GDC release was substituted and the full BRCA expression source was
+not re-downloaded, per Issue #7 section 6. The real release-46 universe was
+audited at the classification/mapping/provenance layer instead (see
+logs/brca-universe-audit.txt and audit/brca-edge-review.txt).

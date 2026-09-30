@@ -89,3 +89,14 @@ the reproducible Stage A oracle replay script and its real-data output, the
 candidate archive identity with the isolated install/basic-entry verification,
 and the report that records inherited v1.1.0 evidence and the remaining Stage C
 qualification scope. See `stage-b-v1.2.0/STAGE_B_REPORT.md`.
+
+## v1.2.0 Stage C evidence
+
+`stage-c-v1.2.0/` holds the Stage C (Issue #7) impact-based qualification
+evidence: the candidate identity, the real TCGA-CHOL fresh-acquisition
+regression and real accepted-COMPLETE reuse (with a network-isolated reuse run,
+byte-identical no-op, and real refusal paths), the full release-46 TCGA-BRCA
+classification/mapping/provenance universe audit with its edge review, the
+recorded unavailability of the preserved accepted BRCA tree, and the exact
+native macOS arm64 continuation checklist. See
+`stage-c-v1.2.0/STAGE_C_REPORT.md`.

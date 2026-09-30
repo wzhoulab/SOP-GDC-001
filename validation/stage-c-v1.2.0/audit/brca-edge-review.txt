@@ -1,0 +1,127 @@
+== CLOW rows (PAM50 outside the five-class taxonomy) ==
+- TCGA-A2-A4S1-01A case=TCGA-A2-A4S1 raw=CLOW class=Unclassified clinical=HR+/HER2-
+- TCGA-AC-A2QH-01A case=TCGA-AC-A2QH raw=CLOW class=Unclassified clinical=TNBC
+- TCGA-AC-A2QJ-01A case=TCGA-AC-A2QJ raw=CLOW class=Unclassified clinical=TNBC
+- TCGA-AC-A7VC-01A case=TCGA-AC-A7VC raw=CLOW class=Unclassified clinical=TNBC
+- TCGA-BH-A6R9-01A case=TCGA-BH-A6R9 raw=CLOW class=Unclassified clinical=HR+/HER2-
+
+== PAM50 columns without a published sample-level assignment ==
+- TCGA-A7-A0DB-01C case=TCGA-A7-A0DB mapping=NO_ASSIGNMENT class=Unclassified
+- TCGA-A7-A0DC-01B case=TCGA-A7-A0DC mapping=NO_ASSIGNMENT class=Unclassified
+- TCGA-A7-A13D-01B case=TCGA-A7-A13D mapping=NO_ASSIGNMENT class=Unclassified
+- TCGA-A7-A13E-01B case=TCGA-A7-A13E mapping=NO_ASSIGNMENT class=Unclassified
+- TCGA-A7-A13G-01B case=TCGA-A7-A13G mapping=NO_ASSIGNMENT class=Unclassified
+- TCGA-A7-A26E-01B case=TCGA-A7-A26E mapping=NO_ASSIGNMENT class=Unclassified
+- TCGA-A7-A26F-01B case=TCGA-A7-A26F mapping=NO_ASSIGNMENT class=Unclassified
+- TCGA-A7-A26I-01B case=TCGA-A7-A26I mapping=NO_ASSIGNMENT class=Unclassified
+- TCGA-A7-A26J-01B case=TCGA-A7-A26J mapping=NO_ASSIGNMENT class=Unclassified
+- TCGA-AC-A2QH-01B case=TCGA-AC-A2QH mapping=NO_ASSIGNMENT class=Unclassified
+- TCGA-AC-A3OD-01B case=TCGA-AC-A3OD mapping=NO_ASSIGNMENT class=Unclassified
+- TCGA-AC-A3QQ-01B case=TCGA-AC-A3QQ mapping=NO_ASSIGNMENT class=Unclassified
+
+== Clinical Unclassified reason groups ==
+- her2_unresolved_copynum_not_available: 1
+    TCGA-B6-A0I6-01A case=TCGA-B6-A0I6 evidence=ER=Negative;PR=Negative;HER2=CopyNum Not Available
+- her2_unresolved_indeterminate: 17
+    TCGA-3C-AALJ-01A case=TCGA-3C-AALJ evidence=ER=Positive;PR=Positive;HER2=Indeterminate
+    TCGA-A2-A25E-01A case=TCGA-A2-A25E evidence=ER=Positive;PR=Positive;HER2=Indeterminate
+    TCGA-AC-A7VB-01A case=TCGA-AC-A7VB evidence=ER=Positive;PR=Negative;HER2=Indeterminate
+    TCGA-AN-A041-01A case=TCGA-AN-A041 evidence=ER=Positive;PR=Negative;HER2=Indeterminate
+    TCGA-B6-A0I1-01A case=TCGA-B6-A0I1 evidence=ER=Negative;PR=Negative;HER2=Indeterminate
+    TCGA-B6-A0IN-01A case=TCGA-B6-A0IN evidence=ER=Positive;PR=Negative;HER2=Indeterminate
+    TCGA-B6-A0X1-01A case=TCGA-B6-A0X1 evidence=ER=Negative;PR=Negative;HER2=Indeterminate
+    TCGA-B6-A1KC-01B case=TCGA-B6-A1KC evidence=ER=Positive;PR=Negative;HER2=Indeterminate
+    TCGA-BH-A18L-01A case=TCGA-BH-A18L evidence=ER=Positive;PR=Positive;HER2=Indeterminate
+    TCGA-BH-A18S-01A case=TCGA-BH-A18S evidence=ER=Positive;PR=Positive;HER2=Indeterminate
+    TCGA-BH-A1FG-01A case=TCGA-BH-A1FG evidence=ER=Positive;PR=Positive;HER2=Indeterminate
+    TCGA-BH-A42T-01A case=TCGA-BH-A42T evidence=ER=Positive;PR=Positive;HER2=Indeterminate
+    TCGA-C8-A12M-01A case=TCGA-C8-A12M evidence=ER=Positive;PR=Negative;HER2=Indeterminate
+    TCGA-C8-A130-01A case=TCGA-C8-A130 evidence=ER=Positive;PR=Positive;HER2=Indeterminate
+    TCGA-E2-A105-01A case=TCGA-E2-A105 evidence=ER=Positive;PR=Positive;HER2=Indeterminate
+    TCGA-E2-A1IG-01A case=TCGA-E2-A1IG evidence=ER=Positive;PR=Positive;HER2=Indeterminate
+    TCGA-EW-A1PH-01A case=TCGA-EW-A1PH evidence=ER=Negative;PR=Negative;HER2=Indeterminate
+- hr_unresolved_er_and_pr_unresolved: 48
+    TCGA-A7-A0CH-01A case=TCGA-A7-A0CH evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-AC-A2FM-01A case=TCGA-AC-A2FM evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Indeterminate
+    TCGA-B6-A0I2-01A case=TCGA-B6-A0I2 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-B6-A0I8-01A case=TCGA-B6-A0I8 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=CopyNum Not Available
+    TCGA-BH-A203-01A case=TCGA-BH-A203 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-BH-A204-01A case=TCGA-BH-A204 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Indeterminate
+    TCGA-BH-A208-01A case=TCGA-BH-A208 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-C8-A12K-01A case=TCGA-C8-A12K evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-C8-A12Y-01A case=TCGA-C8-A12Y evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-C8-A275-01A case=TCGA-C8-A275 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Positive
+    TCGA-C8-A8HR-01A case=TCGA-C8-A8HR evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A1N3-01A case=TCGA-E9-A1N3 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A1QZ-01A case=TCGA-E9-A1QZ evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A1R0-01A case=TCGA-E9-A1R0 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A1R3-01A case=TCGA-E9-A1R3 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A1R4-01A case=TCGA-E9-A1R4 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A1R5-01A case=TCGA-E9-A1R5 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Indeterminate
+    TCGA-E9-A1R6-01A case=TCGA-E9-A1R6 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A1R7-01A case=TCGA-E9-A1R7 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Indeterminate
+    TCGA-E9-A1RA-01A case=TCGA-E9-A1RA evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A1RB-01A case=TCGA-E9-A1RB evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A1RC-01A case=TCGA-E9-A1RC evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A1RD-01A case=TCGA-E9-A1RD evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A1RE-01A case=TCGA-E9-A1RE evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Indeterminate
+    TCGA-E9-A1RF-01A case=TCGA-E9-A1RF evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A1RG-01A case=TCGA-E9-A1RG evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A1RH-01A case=TCGA-E9-A1RH evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A1RI-01A case=TCGA-E9-A1RI evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Indeterminate
+    TCGA-E9-A226-01A case=TCGA-E9-A226 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A228-01A case=TCGA-E9-A228 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Positive
+    TCGA-E9-A229-01A case=TCGA-E9-A229 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A243-01A case=TCGA-E9-A243 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A244-01A case=TCGA-E9-A244 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A245-01A case=TCGA-E9-A245 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A247-01A case=TCGA-E9-A247 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A248-01A case=TCGA-E9-A248 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A249-01A case=TCGA-E9-A249 evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A24A-01A case=TCGA-E9-A24A evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A2JS-01A case=TCGA-E9-A2JS evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Indeterminate
+    TCGA-E9-A2JT-01A case=TCGA-E9-A2JT evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A3HO-01A case=TCGA-E9-A3HO evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A3QA-01A case=TCGA-E9-A3QA evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-E9-A5UO-01A case=TCGA-E9-A5UO evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Indeterminate
+    TCGA-E9-A5UP-01A case=TCGA-E9-A5UP evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Positive
+    TCGA-PL-A8LV-01A case=TCGA-PL-A8LV evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-PL-A8LX-01A case=TCGA-PL-A8LX evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-PL-A8LY-01A case=TCGA-PL-A8LY evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+    TCGA-PL-A8LZ-01A case=TCGA-PL-A8LZ evidence=ER=[Not Evaluated];PR=[Not Evaluated];HER2=Negative
+- hr_unresolved_er_indeterminate: 1
+    TCGA-BH-A18R-01A case=TCGA-BH-A18R evidence=ER=Indeterminate;PR=Negative;HER2=Positive
+- hr_unresolved_pr_indeterminate: 1
+    TCGA-BH-A1F0-01A case=TCGA-BH-A1F0 evidence=ER=Negative;PR=Indeterminate;HER2=Negative
+- hr_unresolved_pr_not_evaluated: 1
+    TCGA-E9-A1N8-01A case=TCGA-E9-A1N8 evidence=ER=Negative;PR=[Not Evaluated];HER2=Negative
+
+== Multiple accepted Primary Tumor samples per case ==
+- TCGA-A7-A0DB TCGA-A7-A0DB-01A: pam50=Luminal A (determinate) clinical=HR+/HER2- (determinate)
+- TCGA-A7-A0DB TCGA-A7-A0DB-01C: pam50=Unclassified (no_published_assignment_for_sample_identity) clinical=HR+/HER2- (determinate)
+- TCGA-A7-A0DC TCGA-A7-A0DC-01A: pam50=Luminal A (determinate) clinical=HR+/HER2- (determinate)
+- TCGA-A7-A0DC TCGA-A7-A0DC-01B: pam50=Unclassified (no_published_assignment_for_sample_identity) clinical=HR+/HER2- (determinate)
+- TCGA-A7-A13D TCGA-A7-A13D-01A: pam50=Basal-like (determinate) clinical=HR+/HER2- (determinate)
+- TCGA-A7-A13D TCGA-A7-A13D-01B: pam50=Unclassified (no_published_assignment_for_sample_identity) clinical=HR+/HER2- (determinate)
+- TCGA-A7-A13E TCGA-A7-A13E-01A: pam50=Basal-like (determinate) clinical=HR+/HER2- (determinate)
+- TCGA-A7-A13E TCGA-A7-A13E-01B: pam50=Unclassified (no_published_assignment_for_sample_identity) clinical=HR+/HER2- (determinate)
+- TCGA-A7-A13G TCGA-A7-A13G-01A: pam50=Luminal A (determinate) clinical=HR+/HER2- (determinate)
+- TCGA-A7-A13G TCGA-A7-A13G-01B: pam50=Unclassified (no_published_assignment_for_sample_identity) clinical=HR+/HER2- (determinate)
+- TCGA-A7-A26E TCGA-A7-A26E-01A: pam50=Luminal A (determinate) clinical=HR+/HER2- (determinate)
+- TCGA-A7-A26E TCGA-A7-A26E-01B: pam50=Unclassified (no_published_assignment_for_sample_identity) clinical=HR+/HER2- (determinate)
+- TCGA-A7-A26F TCGA-A7-A26F-01A: pam50=Basal-like (determinate) clinical=TNBC (determinate)
+- TCGA-A7-A26F TCGA-A7-A26F-01B: pam50=Unclassified (no_published_assignment_for_sample_identity) clinical=TNBC (determinate)
+- TCGA-A7-A26I TCGA-A7-A26I-01A: pam50=Basal-like (determinate) clinical=TNBC (determinate)
+- TCGA-A7-A26I TCGA-A7-A26I-01B: pam50=Unclassified (no_published_assignment_for_sample_identity) clinical=TNBC (determinate)
+- TCGA-A7-A26J TCGA-A7-A26J-01A: pam50=Luminal A (determinate) clinical=HR+/HER2- (determinate)
+- TCGA-A7-A26J TCGA-A7-A26J-01B: pam50=Unclassified (no_published_assignment_for_sample_identity) clinical=HR+/HER2- (determinate)
+- TCGA-AC-A2QH TCGA-AC-A2QH-01A: pam50=Unclassified (published_class_outside_pam50_taxonomy_clow) clinical=TNBC (determinate)
+- TCGA-AC-A2QH TCGA-AC-A2QH-01B: pam50=Unclassified (no_published_assignment_for_sample_identity) clinical=TNBC (determinate)
+- TCGA-AC-A3OD TCGA-AC-A3OD-01A: pam50=Luminal A (determinate) clinical=HR+/HER2- (determinate)
+- TCGA-AC-A3OD TCGA-AC-A3OD-01B: pam50=Unclassified (no_published_assignment_for_sample_identity) clinical=HR+/HER2- (determinate)
+
+== Anomaly scan ==
+- assignment rows: 2212 (pam50=1106, clinical=1106)
+- distinct reason codes: 9
+- unexpected reason codes: none
+- non-Primary sample types inside the subtype universe: none

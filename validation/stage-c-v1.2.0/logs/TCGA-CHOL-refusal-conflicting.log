@@ -1,0 +1,43 @@
+[STAGE] Checking accepted result...
+Accepted COMPLETE result found.
+Project: TCGA-CHOL
+Output: /home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/refusal-home/Lab_Project/Public_GDC/TCGA_CHOL
+Accepted core run: 20260930T194056Z_16ea5490
+GDC release: 46.0 (2026-08-10)
+Delivered expression samples: 44
+Primary Tumor samples eligible for subtype output: 35
+Mode: local derived selection from the accepted COMPLETE core (no expression download).
+The accepted canonical raw and display matrices stay byte-identical.
+A first-time subtype request may acquire only the pinned published annotation evidence.
+No expression data are downloaded and the GDC Data Transfer Tool is not invoked.
+Sample scope or Quit [Q]:
+  1. All samples
+  2. All tumors
+  3. Primary
+  4. Relapse and metastasis
+  5. Normal
+
+Selection:
+Selected sample scope: All tumors
+Gene type or Quit [Q]:
+  1. All
+  2. protein_coding
+  3. lncRNA
+  4. miRNA (GDC miRNA-seq recommended; backup only)
+  5. snRNA
+  6. snoRNA
+  7. rRNA
+  Or enter one exact gene_type from the current GENCODE v36 reference.
+
+Selection:
+Selected gene type: protein_coding
+The accepted canonical pair is reused locally; this selection adds its corresponding derived raw/display pair without expression download.
+Proceed [P] / Quit [Q]
+[STAGE] Building local derived artifacts...
+[FAIL] SOP-GDC-001 stopped during execution.
+State: STOPPED_FOR_REVIEW; conflicting_derived_artifact
+Reason: existing derived artifact conflicts with the requested selection: 03_expression/TCGA_CHOL_all_tumors_protein_coding_unstranded_raw_counts.tsv
+Evidence: /home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/refusal-home/Lab_Project/Public_GDC/_run_records/TCGA-CHOL_20260930T194213Z_2fb5cde9_STOPPED_FOR_REVIEW
+For more information, run from Home:
+  cd ~
+  SOP-GDC-001 --doctor

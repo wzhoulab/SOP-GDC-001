@@ -1,0 +1,160 @@
+{
+  "accepted_samples": 1226,
+  "artifact_records": 1198,
+  "artifact_sha256": "a14aafe4acc0700d4d0a40032904380988ba266b3d226ee8e8540df0cc8d623f",
+  "clinical_receptor_counts": {
+    "HR+/HER2+": 126,
+    "HR+/HER2-": 693,
+    "HR-/HER2+": 38,
+    "TNBC": 180,
+    "Unclassified": 69
+  },
+  "clinical_receptor_reasons": {
+    "her2_unresolved_copynum_not_available": 1,
+    "her2_unresolved_indeterminate": 17,
+    "hr_unresolved_er_and_pr_unresolved": 48,
+    "hr_unresolved_er_indeterminate": 1,
+    "hr_unresolved_pr_indeterminate": 1,
+    "hr_unresolved_pr_not_evaluated": 1
+  },
+  "clow_samples": [
+    "TCGA-A2-A4S1-01A",
+    "TCGA-AC-A2QH-01A",
+    "TCGA-AC-A2QJ-01A",
+    "TCGA-AC-A7VC-01A",
+    "TCGA-BH-A6R9-01A"
+  ],
+  "gdc_release": "46.0",
+  "multiple_primary_cases": {
+    "TCGA-A7-A0DB": [
+      "TCGA-A7-A0DB-01A",
+      "TCGA-A7-A0DB-01C"
+    ],
+    "TCGA-A7-A0DC": [
+      "TCGA-A7-A0DC-01A",
+      "TCGA-A7-A0DC-01B"
+    ],
+    "TCGA-A7-A13D": [
+      "TCGA-A7-A13D-01A",
+      "TCGA-A7-A13D-01B"
+    ],
+    "TCGA-A7-A13E": [
+      "TCGA-A7-A13E-01A",
+      "TCGA-A7-A13E-01B"
+    ],
+    "TCGA-A7-A13G": [
+      "TCGA-A7-A13G-01A",
+      "TCGA-A7-A13G-01B"
+    ],
+    "TCGA-A7-A26E": [
+      "TCGA-A7-A26E-01A",
+      "TCGA-A7-A26E-01B"
+    ],
+    "TCGA-A7-A26F": [
+      "TCGA-A7-A26F-01A",
+      "TCGA-A7-A26F-01B"
+    ],
+    "TCGA-A7-A26I": [
+      "TCGA-A7-A26I-01A",
+      "TCGA-A7-A26I-01B"
+    ],
+    "TCGA-A7-A26J": [
+      "TCGA-A7-A26J-01A",
+      "TCGA-A7-A26J-01B"
+    ],
+    "TCGA-AC-A2QH": [
+      "TCGA-AC-A2QH-01A",
+      "TCGA-AC-A2QH-01B"
+    ],
+    "TCGA-AC-A3OD": [
+      "TCGA-AC-A3OD-01A",
+      "TCGA-AC-A3OD-01B"
+    ]
+  },
+  "pam50_case_broadcast_checked": [
+    {
+      "case": "TCGA-A7-A0DB",
+      "case_class": "Luminal A",
+      "sample": "TCGA-A7-A0DB-01C"
+    },
+    {
+      "case": "TCGA-A7-A0DC",
+      "case_class": "Luminal A",
+      "sample": "TCGA-A7-A0DC-01B"
+    },
+    {
+      "case": "TCGA-A7-A13D",
+      "case_class": "Basal-like",
+      "sample": "TCGA-A7-A13D-01B"
+    },
+    {
+      "case": "TCGA-A7-A13E",
+      "case_class": "Basal-like",
+      "sample": "TCGA-A7-A13E-01B"
+    },
+    {
+      "case": "TCGA-A7-A13G",
+      "case_class": "Luminal A",
+      "sample": "TCGA-A7-A13G-01B"
+    },
+    {
+      "case": "TCGA-A7-A26E",
+      "case_class": "Luminal A",
+      "sample": "TCGA-A7-A26E-01B"
+    },
+    {
+      "case": "TCGA-A7-A26F",
+      "case_class": "Basal-like",
+      "sample": "TCGA-A7-A26F-01B"
+    },
+    {
+      "case": "TCGA-A7-A26I",
+      "case_class": "Basal-like",
+      "sample": "TCGA-A7-A26I-01B"
+    },
+    {
+      "case": "TCGA-A7-A26J",
+      "case_class": "Luminal A",
+      "sample": "TCGA-A7-A26J-01B"
+    },
+    {
+      "case": "TCGA-AC-A2QH",
+      "case_class": "Unclassified",
+      "sample": "TCGA-AC-A2QH-01B"
+    },
+    {
+      "case": "TCGA-AC-A3OD",
+      "case_class": "Luminal A",
+      "sample": "TCGA-AC-A3OD-01B"
+    }
+  ],
+  "pam50_counts": {
+    "Basal-like": 186,
+    "HER2-enriched": 82,
+    "Luminal A": 565,
+    "Luminal B": 217,
+    "Normal-like": 39,
+    "Unclassified": 17
+  },
+  "pam50_no_assignment_samples": [
+    "TCGA-A7-A0DB-01C",
+    "TCGA-A7-A0DC-01B",
+    "TCGA-A7-A13D-01B",
+    "TCGA-A7-A13E-01B",
+    "TCGA-A7-A13G-01B",
+    "TCGA-A7-A26E-01B",
+    "TCGA-A7-A26F-01B",
+    "TCGA-A7-A26I-01B",
+    "TCGA-A7-A26J-01B",
+    "TCGA-AC-A2QH-01B",
+    "TCGA-AC-A3OD-01B",
+    "TCGA-AC-A3QQ-01B"
+  ],
+  "pam50_reasons": {
+    "no_published_assignment_for_sample_identity": 12,
+    "published_class_outside_pam50_taxonomy_clow": 5
+  },
+  "primary_cases": 1095,
+  "primary_columns": 1106,
+  "problems": []
+}

@@ -1,0 +1,12 @@
+BRCA_UNIVERSE_AUDIT PASS gdc_release=46.0 archive_sha256=246965c27ec70b94df33bd0ae372588a39d74e5cfb61cdb5a884a624beecad60
+  accepted_samples: 1226
+  primary_columns: 1106
+  primary_cases: 1095
+  pam50_counts: {'Basal-like': 186, 'HER2-enriched': 82, 'Luminal A': 565, 'Luminal B': 217, 'Normal-like': 39, 'Unclassified': 17}
+  pam50_reasons: {'no_published_assignment_for_sample_identity': 12, 'published_class_outside_pam50_taxonomy_clow': 5}
+  clinical_receptor_counts: {'HR+/HER2+': 126, 'HR+/HER2-': 693, 'HR-/HER2+': 38, 'TNBC': 180, 'Unclassified': 69}
+  clinical_receptor_reasons: {'her2_unresolved_copynum_not_available': 1, 'her2_unresolved_indeterminate': 17, 'hr_unresolved_er_and_pr_unresolved': 48, 'hr_unresolved_er_indeterminate': 1, 'hr_unresolved_pr_indeterminate': 1, 'hr_unresolved_pr_not_evaluated': 1}
+  pam50_no_assignment_samples: 12
+  pam50_no_assignment_case_broadcast_checks: 11
+  clow_samples: ['TCGA-A2-A4S1-01A', 'TCGA-AC-A2QH-01A', 'TCGA-AC-A2QJ-01A', 'TCGA-AC-A7VC-01A', 'TCGA-BH-A6R9-01A']
+  multiple_primary_cases: 11
