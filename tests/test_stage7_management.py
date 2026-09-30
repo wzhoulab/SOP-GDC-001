@@ -25,7 +25,7 @@ def load_module(name, path):
     return module
 
 
-sop = load_module("sop_gdc_001_v1_1_0_management", ROOT / "SOP_GDC_001_v1.1.0.py")
+sop = load_module("sop_gdc_001_v1_2_0_management", ROOT / "SOP_GDC_001_v1.2.0.py")
 doctor = load_module("sop_gdc_001_doctor", ROOT / "python" / "doctor.py")
 maintenance = load_module("sop_gdc_001_maintenance", ROOT / "python" / "maintenance.py")
 

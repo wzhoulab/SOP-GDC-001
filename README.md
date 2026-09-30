@@ -5,8 +5,11 @@
 SOP-GDC-001 delivers one exact TCGA GDC project as a controlled RNA-seq
 expression package. It confirms the project from GDC metadata, selects released
 open harmonized STAR - Counts files, applies the approved exclusions, and
-organizes canonical and requested derived outputs. It does not perform
-normalization, batch correction, downstream statistics, or downstream analysis.
+organizes canonical and requested derived outputs. An accepted COMPLETE result
+can additionally produce local sample-scope, gene-type, and TCGA-BRCA subtype
+outputs from its accepted canonical core without downloading expression data
+again. It does not perform normalization, batch correction, downstream
+statistics, or downstream analysis.
 
 ## Supported scope
 
@@ -16,6 +19,15 @@ with workflow `STAR - Counts` and format TSV. DNU, `Center QC failed`, and
 Redaction exclusions are applied to their entity lineage. For duplicate RNA
 file candidates, Broad GDAC RNA precedence is `H > R > T`, followed by later
 plate and then the full aliquot barcode.
+
+An accepted `COMPLETE` result is a reusable canonical core. From that core the
+product can publish additional derived sample-scope/gene-type raw and display
+pairs locally, and, for the TCGA-BRCA pilot, two independent subtype systems:
+Clinical receptor and published PAM50. Subtype output is limited to eligible
+Primary Tumor columns and is generated only for the `All samples`, `All tumors`,
+and `Primary` scopes. A first subtype request may acquire the pinned published
+annotation evidence; it never reacquires expression data, and later requests
+reuse the accepted assignment record locally.
 
 The supported runtime profiles are:
 
@@ -127,6 +139,18 @@ full or as `P`/`Q`.
 Canonical all-samples, all-genes raw and display matrices are always produced;
 a non-default request also receives its corresponding derived raw/display pair.
 
+### Reusing an accepted COMPLETE core
+
+If the project already has an accepted `COMPLETE` result, the same command
+opens local derived-selection mode instead of a fresh acquisition. The accepted
+canonical matrices are verified and reused; the GDC Data Transfer Tool is not
+invoked and expression downloads are `0`. The menu offers the same sample scope
+and gene type, and, for `All samples`, `All tumors`, or `Primary`, a subtype
+system choice (`No subtype output`, `Clinical receptor`, or `PAM50`). An
+identical request that is already present is reported as already available and
+changes nothing. An accepted `PARTIAL` result still continues its repair path
+first, and subtype output requires a complete core.
+
 During execution the terminal shows `[STAGE] {STEP}...` messages when each step
 starts and `Downloaded: n/m samples` progress at every 50 verified samples plus
 the final actual count. `n` counts verified unique samples in the current
@@ -178,11 +202,25 @@ limitations before using the matrices in a downstream analysis.
 
 `COMPLETE` is a fully validated delivery. `PARTIAL` records permanently failed
 transfers and omits their samples rather than creating all-NA columns; its
-accepted tree remains repairable under the same frozen plan. `COMPLETE_REFUSE`
-protects an accepted result from clobbering. Resume is allowed only when the
-same project, source universe, planning release, scope, gene type, and frozen
-fingerprint remain valid. A failure or stopped review leaves the accepted tree
-unchanged; use `SOP-GDC-001 --doctor` from `HOME` to inspect preserved evidence.
+accepted tree remains repairable under the same frozen plan. An accepted
+`COMPLETE` core is reusable for further local derived and subtype selections;
+only an accepted-result version inside the frozen compatibility contract (v1.1.0
+and v1.2.0) enters that reuse, and older accepted results keep their original
+protection. `COMPLETE_REFUSE` protects those older accepted results from
+clobbering. Resume is allowed only when the same project, source universe,
+planning release, scope, gene type, and frozen fingerprint remain valid. A
+failure or stopped review leaves the accepted tree unchanged; use
+`SOP-GDC-001 --doctor` from `HOME` to inspect preserved evidence.
+
+Subtype output lives in flat folders under `03_expression/`: `pam50/` and
+`clinical_receptor/`. Each system contains all class matrices plus
+`Unclassified` (raw and display per class), a short folder `README.md`, and one
+machine assignment record per system at
+`08_manifest/subtype_assignments_<system>.tsv`. Subtype matrices always contain
+only eligible Primary Tumor columns, use the requested gene type on the
+GENCODE v36 axis, and are never mixed between the two independent systems.
+`Unclassified` is not a biological subtype; each column keeps its raw published
+value and reason in the assignment record.
 
 A completed run — `COMPLETE` or an accepted `PARTIAL` delivery — ends with
 `[SUCCESS]`, the actual result path, and the delivered count; a `PARTIAL`
@@ -298,10 +336,14 @@ It supports only WSL2 x86_64 and native macOS arm64 with Python >=3.11 and does
 not support native Linux or other unqualified platforms.
 
 v1.1.0 is the Current Formal release; v1.0.0 remains a protected historical
-release identity. A Formal claim for any version requires the annotated tag and
-same-Release archive/sidecar identity described above. Development branches and
-locally built candidates are not release identity. Stage and qualification
-evidence is organized in the repository's `validation/` directory with a
-location mapping; the accepted Stage C validation on WSL2 x86_64 and native
-macOS arm64 and the v1.1.0 closeout verification are recorded there. That
-evidence is development material and is not part of the product bundle.
+release identity. v1.2.0 is the current development candidate: it adds
+accepted-core reuse, the TCGA-BRCA Clinical receptor and PAM50 subtype pilot,
+and the researcher-facing `All` gene-type wording, while preserving the
+acquisition/harmonization contract. A Formal claim for any version requires the
+annotated tag and same-Release archive/sidecar identity described above.
+Development branches and locally built candidates are not release identity.
+Stage and qualification evidence is organized in the repository's `validation/`
+directory with a location mapping; the accepted Stage C validation on WSL2
+x86_64 and native macOS arm64 and the v1.1.0 closeout verification are recorded
+there, and the v1.2.0 Stage B evidence is under `validation/stage-b-v1.2.0/`.
+That evidence is development material and is not part of the product bundle.

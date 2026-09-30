@@ -80,3 +80,12 @@ rebuilt candidate identity for the changed payload bytes, the generated Run
 README checks, and the release verification record. See
 `closeout-v1.1.0/RELEASE_RECORD.md` for the candidate digest, source commit,
 verification results, and the inherited-evidence basis.
+
+## v1.2.0 Stage B evidence
+
+`stage-b-v1.2.0/` holds the Stage B (Issue #6) implementation evidence for the
+accepted-core reuse and TCGA-BRCA subtype candidate: the focused test results,
+the reproducible Stage A oracle replay script and its real-data output, the
+candidate archive identity with the isolated install/basic-entry verification,
+and the report that records inherited v1.1.0 evidence and the remaining Stage C
+qualification scope. See `stage-b-v1.2.0/STAGE_B_REPORT.md`.

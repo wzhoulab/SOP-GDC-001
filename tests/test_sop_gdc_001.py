@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location("sop_gdc_001_v1_1_0", ROOT / "SOP_GDC_001_v1.1.0.py")
+SPEC = importlib.util.spec_from_file_location("sop_gdc_001_v1_2_0", ROOT / "SOP_GDC_001_v1.2.0.py")
 assert SPEC is not None and SPEC.loader is not None
 sop = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = sop
@@ -197,7 +197,7 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(raw.read_text().splitlines()[0], "gdc_gene_id\tofficial_gene_symbol\tentrez_gene_id\tensembl_gene_id\tgene_type\tTCGA-X-01A")
             self.assertEqual(display.read_text().splitlines()[1].split("\t")[-1], "1.58496250072")
             derived = root / "derived.tsv"
-            sop.derive_matrix(raw, derived, "Primary", "protein_coding", {"TCGA-X-01A"})
+            sop.derive_matrix(raw, derived, "protein_coding", {"TCGA-X-01A"})
             self.assertEqual(len(derived.read_text().splitlines()), 2)
 
     def test_reference_is_exactly_60660_and_fingerprint_resume(self):
@@ -581,7 +581,7 @@ class ContractTests(unittest.TestCase):
         dtt_paths = {"wsl2-x86_64": ROOT / "unused-wsl-dtt", "macos-arm64": ROOT / "unused-mac-dtt"}
         engine = f"SOP_GDC_001_v{sop.VERSION}.py"
         self.assertEqual((ROOT / "VERSION").read_text(encoding="ascii"), f"{sop.VERSION}\n")
-        self.assertEqual(sop.VERSION, "1.1.0")
+        self.assertEqual(sop.VERSION, "1.2.0")
         self.assertEqual(life.VERSION, sop.VERSION)
         self.assertEqual(builder.VERSION, sop.VERSION)
         self.assertEqual(builder.ARCHIVE_ROOT, f"SOP-GDC-001-v{sop.VERSION}")
@@ -850,7 +850,7 @@ class ContractTests(unittest.TestCase):
         self.assertIn("Selection:", text)
         self.assertIn("Enter a number from 1 to 5", text)
         self.assertIn("Selected sample scope: All tumors", text)
-        self.assertIn("Selected gene type: ALL", text)
+        self.assertIn("Selected gene type: All", text)
         self.assertIn("Canonical all-samples/all-genes", text)
         self.assertLess(text.index("Selected sample scope: All tumors"), text.index("Gene type or Quit [Q]:"))
         with redirect_stdout(io.StringIO()):

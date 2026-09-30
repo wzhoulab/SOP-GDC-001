@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SOP-GDC-001 v1.1.0: dual-platform CLI and bundled runtime path.
+"""SOP-GDC-001 v1.2.0: dual-platform CLI and bundled runtime path.
 
 The module intentionally keeps one execution core. GDC API calls are the
 metadata plane; the only expression transfer backend is the dispatcher-selected
@@ -27,6 +27,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
+import zipfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence
@@ -35,11 +37,13 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 PRODUCT_NAME = "SOP-GDC-001"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 # Accepted-result manifests from these versions remain loadable so that an
 # existing COMPLETE result keeps its no-clobber protection and an existing
 # PARTIAL result can still be repaired under its frozen plan after upgrade.
-ACCEPTED_RESULT_VERSIONS = frozenset({"0.3.0", "1.0.0", VERSION})
+ACCEPTED_RESULT_VERSIONS = frozenset({"0.3.0", "1.0.0", "1.1.0", VERSION})
+# only these accepted-result versions enter additive local reuse
+REUSABLE_CORE_VERSIONS = frozenset({"1.1.0", VERSION})
 API_BASE = "https://api.gdc.cancer.gov"
 USER_AGENT = f"{PRODUCT_NAME}/{VERSION}"
 RELEASE_ROOT = Path(__file__).resolve().parent
@@ -101,6 +105,87 @@ GENE_TYPE_MENU = (
     ("rRNA", "rRNA"),
 )
 SMALL_RNA_GENE_TYPES = ("miRNA", "snRNA", "snoRNA", "rRNA")
+
+# ---------------------------------------------------------------------------
+# v1.2.0 accepted-core reuse and TCGA-BRCA subtype classification.
+#
+# The classification authority is one pinned published supplementary table.
+# Its exact SHA-256 is verified before any value is consumed, it is parsed with
+# a narrow standard-library reader for this exact workbook, and the raw
+# artifact is never published or redistributed.  The two systems are
+# independent: neither may infer, repair, fill, or override the other.
+# ---------------------------------------------------------------------------
+SUBTYPE_SYSTEMS = ("clinical_receptor", "pam50")
+SUBTYPE_SYSTEM_LABELS = {"clinical_receptor": "Clinical receptor", "pam50": "PAM50"}
+SUBTYPE_ELIGIBLE_SCOPES = frozenset({"All samples", "All tumors", "Primary"})
+SUBTYPE_SOURCE_ID = "thennavan2021_data_s1"
+SUBTYPE_EVIDENCE = {
+    "source_id": SUBTYPE_SOURCE_ID,
+    "citation": "Thennavan et al., Cell Genomics 2021;1(3):100067",
+    "doi": "10.1016/j.xgen.2021.100067",
+    "pmcid": "PMC9028992",
+    "artifact_name": "mmc2.xlsx",
+    "artifact_sha256": "a14aafe4acc0700d4d0a40032904380988ba266b3d226ee8e8540df0cc8d623f",
+    "worksheet": "TCGA Histologic type annotation",
+    "identity_field": "CLID",
+    "tumor_or_normal_field": "Tumor or Normal",
+    "archive_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC9028992/supplementaryFiles",
+    "archive_member": "mmc2.xlsx",
+    "fields": {
+        "pam50": "PAM50 and Claudin-low (CLOW) Molecular Subtype",
+        "er": "er_status_by_ihc",
+        "pr": "pr_status_by_ihc",
+        "her2": "HER2.newly.derived",
+    },
+}
+SUBTYPE_REQUIRED_HEADERS = (
+    SUBTYPE_EVIDENCE["identity_field"],
+    SUBTYPE_EVIDENCE["tumor_or_normal_field"],
+    SUBTYPE_EVIDENCE["fields"]["pam50"],
+    SUBTYPE_EVIDENCE["fields"]["er"],
+    SUBTYPE_EVIDENCE["fields"]["pr"],
+    SUBTYPE_EVIDENCE["fields"]["her2"],
+)
+SUBTYPE_CLASSES = {
+    "pam50": (
+        ("luminal_a", "Luminal A"),
+        ("luminal_b", "Luminal B"),
+        ("her2_enriched", "HER2-enriched"),
+        ("basal_like", "Basal-like"),
+        ("normal_like", "Normal-like"),
+        ("unclassified", "Unclassified"),
+    ),
+    "clinical_receptor": (
+        ("hr_pos_her2_neg", "HR+/HER2-"),
+        ("hr_pos_her2_pos", "HR+/HER2+"),
+        ("hr_neg_her2_pos", "HR-/HER2+"),
+        ("tnbc", "TNBC"),
+        ("unclassified", "Unclassified"),
+    ),
+}
+PAM50_PUBLISHED_CLASSES = {
+    "LumA": "Luminal A",
+    "LumB": "Luminal B",
+    "HER2E": "HER2-enriched",
+    "Basal": "Basal-like",
+    "normal-like": "Normal-like",
+}
+PAM50_CLOW_VALUE = "CLOW"
+PAM50_TRUE_NORMAL_VALUE = "True Normal"
+PAM50_PUBLISHED_VOCABULARY = frozenset({*PAM50_PUBLISHED_CLASSES, PAM50_CLOW_VALUE, PAM50_TRUE_NORMAL_VALUE})
+TUMOR_OR_NORMAL_VOCABULARY = frozenset({"Tumor", "normal"})
+RECEPTOR_PUBLISHED_VOCABULARY = {
+    "er_status_by_ihc": frozenset({"Positive", "Negative", "[Not Evaluated]", "Indeterminate", "Not Applicable", "N/A"}),
+    "pr_status_by_ihc": frozenset({"Positive", "Negative", "[Not Evaluated]", "Indeterminate", "Not Applicable", "N/A"}),
+    "HER2.newly.derived": frozenset({"Positive", "Negative", "Indeterminate", "CopyNum Not Available", "Not Applicable", "N/A"}),
+}
+SUBTYPE_ASSIGNMENT_FIELDS = (
+    "classification_system", "generation_run_id", "case_id", "case_submitter_id",
+    "sample_id", "sample_submitter_id", "classification_status", "assigned_class",
+    "mapping_status", "mapping_reason_code", "evidence_record_id", "evidence_value",
+    "evidence_source_id",
+)
+CLID_RE = re.compile(r"^TCGA-[A-Z0-9]{2}-[A-Z0-9]{4}-\d{2}[A-Z]$")
 EXPRESSION_FILTER = {
     "data_category": "Transcriptome Profiling",
     "data_type": "Gene Expression Quantification",
@@ -1142,7 +1227,7 @@ def validate_matrix(path: Path, genes: Sequence[Mapping[str, str]], expected_sam
     return header, observed_ids
 
 
-def derive_matrix(source: Path, destination: Path, scope: str, gene_type: str, sample_ids: set[str]) -> None:
+def derive_matrix(source: Path, destination: Path, gene_type: str, sample_ids: set[str]) -> None:
     with source.open("r", encoding="utf-8", newline="") as input_handle, destination.open("w", encoding="utf-8", newline="\n") as output_handle:
         reader = csv.reader(input_handle, delimiter="\t")
         header = next(reader)
@@ -1617,7 +1702,7 @@ def _read_control_or_value(input_fn: Callable[[], str]) -> tuple[str, str]:
     return "value", answer
 
 
-def choose_scope_and_gene(metadata: MetadataRun, input_fn: Callable[[], str]) -> tuple[str, str] | None:
+def choose_scope_and_gene(metadata: MetadataRun, input_fn: Callable[[], str], *, mode: str = "fresh") -> tuple[str, str] | None:
     while True:
         print("Sample scope or Quit [Q]:")
         for index, scope in enumerate(SCOPE_NAMES, 1):
@@ -1657,9 +1742,15 @@ def choose_scope_and_gene(metadata: MetadataRun, input_fn: Callable[[], str]) ->
             break
         print("Enter a number from 1 to 7, one exact GENCODE v36 gene_type, or Q to quit.")
     selected_count = sum(scope_member(row, scope) for row in metadata.sample_rows if row["disposition"] == "ACCEPTED")
-    print(f"Selected gene type: {gene_type}")
+    print(f"Selected gene type: {gene_type_display(gene_type)}")
+    reuse = mode == "reuse"
     if scope == "All samples" and gene_type == "ALL":
-        print(f"Canonical all-samples/all-genes raw and display matrices are always generated; no separate derived pair is produced for this default selection; samples={selected_count}.")
+        if reuse:
+            print(f"The accepted canonical all-samples/all-genes pair is reused; no separate derived pair is requested for this selection; samples={selected_count}.")
+        else:
+            print(f"Canonical all-samples/all-genes raw and display matrices are always generated; no separate derived pair is produced for this default selection; samples={selected_count}.")
+    elif reuse:
+        print("The accepted canonical pair is reused locally; this selection adds its corresponding derived raw/display pair without expression download.")
     else:
         print("Canonical all-samples/all-genes raw and display matrices are always generated; this selection adds its corresponding derived raw/display pair.")
     return scope, gene_type
@@ -1714,11 +1805,13 @@ def print_failure(step: str, state: str, error_code: str, message: str, *, evide
     print(f"  {PRODUCT_NAME} --doctor", file=sys.stderr)
 
 
-def print_cancelled(*, repair: bool = False) -> None:
+def print_cancelled(*, repair: bool = False, reuse: bool = False) -> None:
     """Report a normal pre-execution cancellation without failure guidance."""
     print(f"Cancelled: {PRODUCT_NAME} did not start; the formal action was not executed.", file=sys.stderr)
     print("State: STOPPED_FOR_REVIEW; user_quit", file=sys.stderr)
-    if repair:
+    if reuse:
+        print("The accepted COMPLETE result remains unchanged.", file=sys.stderr)
+    elif repair:
         print("The accepted PARTIAL result remains unchanged.", file=sys.stderr)
     else:
         print("No expression data were downloaded.", file=sys.stderr)
@@ -1730,6 +1823,16 @@ def print_success_results(root: Path, status_value: str, delivered: int, planned
         print(f"Status: PARTIAL; delivered {delivered}/{planned} samples. Failed samples are omitted and recorded in 08_manifest.")
     else:
         print(f"Status: COMPLETE; delivered {delivered}/{planned} samples.")
+    print(f"Results: {root}")
+
+
+def print_reuse_results(root: Path, delivered: int, planned: int, *, annotation_artifacts: int, produced: Sequence[str]) -> None:
+    """Report an accepted-core reuse outcome truthfully: no expression download."""
+    print(f"[SUCCESS] {PRODUCT_NAME} completed.")
+    print(f"Status: COMPLETE; delivered {delivered}/{planned} samples (accepted core reused).")
+    print(f"Expression downloads this run: 0; published annotation artifacts acquired: {annotation_artifacts}.")
+    for relative in sorted(produced, key=ascii_sort_key):
+        print(f"Added: {relative}")
     print(f"Results: {root}")
 
 
@@ -1867,6 +1970,16 @@ def load_accepted_plan(root: Path, project_id: str) -> dict[str, Any]:
     if not isinstance(source_universe, Mapping) or source_universe.get("project_id") != project_id or not text(manifest.get("source_universe_hash")):
         raise ReviewError("accepted result lacks frozen source identity", error_code="accepted_identity")
     verify_published(root, project_id)
+    # A v1.2.0 tree records the accepted canonical-core identity; when it is
+    # present it must agree with the accepted canonical bytes before the tree
+    # may serve as a reusable core or as a derived-generation baseline.
+    recorded_core = {key: text(manifest.get(key)) for key in ("canonical_raw_sha256", "canonical_display_sha256")}
+    if any(recorded_core.values()):
+        canonical_paths = output_paths(root, project_id)
+        inventory_digests = _inventory_map(root)
+        for key, path in (("canonical_raw_sha256", canonical_paths["canonical_raw"]), ("canonical_display_sha256", canonical_paths["canonical_display"])):
+            if recorded_core[key] != inventory_digests.get(path.relative_to(root).as_posix()):
+                raise ReviewError("accepted core identity does not match the accepted canonical bytes", error_code="accepted_identity")
     sample_rows = _read_required_tsv(root, "01_metadata/" + f"TCGA_{project_code(project_id)}_sample_disposition.tsv", SAMPLE_FIELDS)
     mapping_rows = _read_required_tsv(root, "01_metadata/" + f"TCGA_{project_code(project_id)}_sample_file_mapping.tsv", MAPPING_FIELDS)
     source_rows = _read_required_tsv(root, "08_manifest/gdc_source_manifest.tsv", SOURCE_MANIFEST_FIELDS)
@@ -1984,6 +2097,424 @@ def load_accepted_plan(root: Path, project_id: str) -> dict[str, Any]:
     }
 
 
+_XLSX_MAIN_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+_XLSX_REL_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+
+
+def _xlsx_column_index(reference: str) -> int:
+    match = re.match(r"([A-Z]+)", reference or "")
+    if not match:
+        return -1
+    index = 0
+    for character in match.group(1):
+        index = index * 26 + (ord(character) - 64)
+    return index - 1
+
+
+def _xlsx_cell_value(cell: ET.Element, shared: Sequence[str]) -> str:
+    kind = cell.get("t")
+    if kind == "inlineStr":
+        node = cell.find(f"{_XLSX_MAIN_NS}is")
+        return "".join(part.text or "" for part in node.iter(f"{_XLSX_MAIN_NS}t")) if node is not None else ""
+    node = cell.find(f"{_XLSX_MAIN_NS}v")
+    if node is None or node.text is None:
+        return ""
+    if kind == "s":
+        try:
+            return shared[int(node.text)]
+        except (ValueError, IndexError) as exc:
+            raise ReviewError("published annotation workbook has a broken shared-string reference", error_code="subtype_evidence_structure") from exc
+    return node.text
+
+
+def read_subtype_workbook(path: Path) -> dict[str, dict[str, str]]:
+    """Read and structurally validate the pinned annotation worksheet.
+
+    The reader is deliberately narrow: one named worksheet, the frozen header
+    set, unique sample-level identities, and the published controlled
+    vocabularies.  Any deviation refuses before a value is consumed.  This is
+    not a general spreadsheet parser.
+    """
+    try:
+        with zipfile.ZipFile(path) as archive:
+            workbook = ET.fromstring(archive.read("xl/workbook.xml"))
+            relationships = ET.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
+            shared: list[str] = []
+            if "xl/sharedStrings.xml" in archive.namelist():
+                shared_root = ET.fromstring(archive.read("xl/sharedStrings.xml"))
+                for node in shared_root.findall(f"{_XLSX_MAIN_NS}si"):
+                    shared.append("".join(part.text or "" for part in node.iter(f"{_XLSX_MAIN_NS}t")))
+            targets = {node.get("Id"): node.get("Target") for node in relationships}
+            sheets = [(node.get("name"), targets.get(node.get(f"{_XLSX_REL_NS}id"), "")) for node in workbook.iter(f"{_XLSX_MAIN_NS}sheet")]
+            matching = [target for name, target in sheets if name == SUBTYPE_EVIDENCE["worksheet"]]
+            if len(matching) != 1 or not matching[0]:
+                raise ReviewError("published annotation workbook does not contain the expected single worksheet", error_code="subtype_evidence_structure")
+            member = "xl/" + matching[0].lstrip("/")
+            if member not in archive.namelist():
+                raise ReviewError("published annotation worksheet part is missing", error_code="subtype_evidence_structure")
+            sheet = ET.fromstring(archive.read(member))
+    except (KeyError, OSError, zipfile.BadZipFile, ET.ParseError) as error:
+        raise ReviewError("published annotation workbook is unreadable", error_code="subtype_evidence_structure") from error
+    rows: list[list[str]] = []
+    for row in sheet.iter(f"{_XLSX_MAIN_NS}row"):
+        values: list[str] = []
+        for cell in row.findall(f"{_XLSX_MAIN_NS}c"):
+            position = _xlsx_column_index(cell.get("r", ""))
+            if position < 0:
+                raise ReviewError("published annotation cell lacks a column reference", error_code="subtype_evidence_structure")
+            while len(values) <= position:
+                values.append("")
+            values[position] = _xlsx_cell_value(cell, shared)
+        rows.append(values)
+    if not rows:
+        raise ReviewError("published annotation worksheet is empty", error_code="subtype_evidence_structure")
+    header = [value.strip() for value in rows[0]]
+    missing = [name for name in SUBTYPE_REQUIRED_HEADERS if name not in header]
+    if missing:
+        raise ReviewError(f"published annotation header is missing: {', '.join(missing)}", error_code="subtype_evidence_header")
+    positions = {name: header.index(name) for name in SUBTYPE_REQUIRED_HEADERS}
+    records: dict[str, dict[str, str]] = {}
+    for raw in rows[1:]:
+        cells = [value.strip() for value in raw]
+        if not any(cells):
+            continue
+        values = {name: (cells[position] if position < len(cells) else "") for name, position in positions.items()}
+        clid = values[SUBTYPE_EVIDENCE["identity_field"]]
+        if not CLID_RE.fullmatch(clid):
+            raise ReviewError(f"published annotation identity is not an exact TCGA sample barcode: {clid!r}", error_code="subtype_evidence_identity")
+        if clid in records:
+            raise ReviewError(f"published annotation identity is duplicated: {clid}", error_code="subtype_evidence_identity")
+        tumor_or_normal = values[SUBTYPE_EVIDENCE["tumor_or_normal_field"]]
+        if tumor_or_normal not in TUMOR_OR_NORMAL_VOCABULARY:
+            raise ReviewError(f"published annotation tumor/normal value is unexpected: {tumor_or_normal!r}", error_code="subtype_evidence_vocabulary")
+        pam50_value = values[SUBTYPE_EVIDENCE["fields"]["pam50"]]
+        if pam50_value not in PAM50_PUBLISHED_VOCABULARY:
+            raise ReviewError(f"published PAM50 value is unexpected: {pam50_value!r}", error_code="subtype_evidence_vocabulary")
+        for key in ("er", "pr", "her2"):
+            field = SUBTYPE_EVIDENCE["fields"][key]
+            value = values[field]
+            if value not in RECEPTOR_PUBLISHED_VOCABULARY[field]:
+                raise ReviewError(f"published receptor value is unexpected for {field}: {value!r}", error_code="subtype_evidence_vocabulary")
+        records[clid] = values
+    if not records:
+        raise ReviewError("published annotation worksheet contains no data rows", error_code="subtype_evidence_structure")
+    return records
+
+
+def acquire_subtype_evidence(workdir: Path) -> tuple[Path, str]:
+    """Fetch the pinned supplementary artifact into transient space and verify it."""
+    archive_path = workdir / "supplementary-archive.zip"
+    artifact_path = workdir / SUBTYPE_EVIDENCE["artifact_name"]
+    request = Request(SUBTYPE_EVIDENCE["archive_url"], headers={"User-Agent": USER_AGENT, "Accept": "application/zip"})
+    try:
+        with urlopen(request, timeout=180) as response:
+            content = response.read()
+    except (HTTPError, URLError, OSError) as error:
+        raise ReviewError(f"published annotation evidence is unavailable: {error}", error_code="subtype_evidence_unavailable") from error
+    archive_path.write_bytes(content)
+    archive_sha256 = hashlib.sha256(content).hexdigest()
+    try:
+        with zipfile.ZipFile(archive_path) as archive:
+            members = {PurePosixPath(name).name: name for name in archive.namelist()}
+            member = members.get(SUBTYPE_EVIDENCE["archive_member"])
+            if member is None:
+                raise ReviewError("published annotation archive does not contain the pinned artifact", error_code="subtype_evidence_structure")
+            artifact_path.write_bytes(archive.read(member))
+    except zipfile.BadZipFile as error:
+        raise ReviewError("published annotation archive is unreadable", error_code="subtype_evidence_structure") from error
+    artifact_sha256 = sha256_file(artifact_path)
+    if artifact_sha256 != SUBTYPE_EVIDENCE["artifact_sha256"]:
+        raise ReviewError(
+            f"published annotation artifact does not match the pinned SHA-256: {artifact_sha256}",
+            error_code="subtype_evidence_identity",
+        )
+    return artifact_path, archive_sha256
+
+
+def subtype_evidence_record(system: str, archive_sha256: str, retrieved_at: str) -> dict[str, Any]:
+    """One machine record per generated system; the raw artifact is never stored."""
+    return {
+        "source_id": SUBTYPE_SOURCE_ID,
+        "classification_system": system,
+        "citation": SUBTYPE_EVIDENCE["citation"],
+        "doi": SUBTYPE_EVIDENCE["doi"],
+        "pmcid": SUBTYPE_EVIDENCE["pmcid"],
+        "artifact_name": SUBTYPE_EVIDENCE["artifact_name"],
+        "artifact_sha256": SUBTYPE_EVIDENCE["artifact_sha256"],
+        "worksheet": SUBTYPE_EVIDENCE["worksheet"],
+        "identity_field": SUBTYPE_EVIDENCE["identity_field"],
+        "tumor_or_normal_field": SUBTYPE_EVIDENCE["tumor_or_normal_field"],
+        "fields": dict(SUBTYPE_EVIDENCE["fields"]),
+        "acquisition_route": SUBTYPE_EVIDENCE["archive_url"],
+        "acquisition_archive_sha256": archive_sha256,
+        "retrieved_at_utc": retrieved_at,
+        "assignment_record": f"08_manifest/subtype_assignments_{system}.tsv",
+    }
+
+
+def eligible_primary_samples(plan: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Accepted Primary Tumor matrix columns of the accepted COMPLETE core."""
+    rows = [
+        row for row in plan["sample_rows"]
+        if row.get("disposition") == "ACCEPTED" and row.get("transfer_status") == "DELIVERED"
+        and row.get("tissue_type") == "Tumor" and row.get("tumor_descriptor") == "Primary"
+    ]
+    return sorted(rows, key=lambda row: ascii_sort_key(row["sample_submitter_id"]))
+
+
+def _reason_token(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", value.strip("[] ").lower()).strip("_")
+
+
+def _clinical_case_evidence(authority: Mapping[str, Mapping[str, str]]) -> dict[str, list[tuple[str, Mapping[str, str]]]]:
+    by_case: dict[str, list[tuple[str, Mapping[str, str]]]] = {}
+    for clid in sorted(authority, key=ascii_sort_key):
+        if not CLID_RE.fullmatch(clid) or not clid.split("-")[3].startswith("01"):
+            continue
+        by_case.setdefault("-".join(clid.split("-")[:3]), []).append((clid, authority[clid]))
+    return by_case
+
+
+def classify_subtype_assignments(system: str, plan: Mapping[str, Any], authority: Mapping[str, Mapping[str, str]], run_id: str) -> list[dict[str, str]]:
+    """Map the published annotation to accepted Primary Tumor columns.
+
+    PAM50 uses exact published sample identity and never broadcasts a call to
+    another sample of the same case.  Clinical receptor uses the case's
+    primary-tumor authority row and applies the resulting class only to the
+    accepted Primary Tumor sample(s) of that case.  Unresolved, missing, and
+    out-of-taxonomy evidence stay Unclassified with a precise reason.
+    """
+    if system not in SUBTYPE_SYSTEMS:
+        raise CLIError(f"unsupported subtype system: {system}")
+    fields = SUBTYPE_EVIDENCE["fields"]
+    sample_rows = eligible_primary_samples(plan)
+    case_evidence = _clinical_case_evidence(authority) if system == "clinical_receptor" else {}
+    rows: list[dict[str, str]] = []
+    for sample in sample_rows:
+        base = {
+            "classification_system": system, "generation_run_id": run_id,
+            "case_id": sample["case_id"], "case_submitter_id": sample["case_submitter_id"],
+            "sample_id": sample["sample_id"], "sample_submitter_id": sample["sample_submitter_id"],
+            "evidence_source_id": SUBTYPE_SOURCE_ID,
+        }
+        if system == "pam50":
+            record = authority.get(sample["sample_submitter_id"])
+            if record is None:
+                rows.append({**base, "classification_status": "UNCLASSIFIED", "assigned_class": "Unclassified", "mapping_status": "NO_ASSIGNMENT", "mapping_reason_code": "no_published_assignment_for_sample_identity", "evidence_record_id": "", "evidence_value": ""})
+                continue
+            value = record[fields["pam50"]]
+            if record[SUBTYPE_EVIDENCE["tumor_or_normal_field"]] != "Tumor":
+                rows.append({**base, "classification_status": "UNCLASSIFIED", "assigned_class": "Unclassified", "mapping_status": "EXACT_SAMPLE", "mapping_reason_code": "authority_row_is_not_a_tumor_record", "evidence_record_id": sample["sample_submitter_id"], "evidence_value": value})
+            elif value in PAM50_PUBLISHED_CLASSES:
+                rows.append({**base, "classification_status": "ASSIGNED", "assigned_class": PAM50_PUBLISHED_CLASSES[value], "mapping_status": "EXACT_SAMPLE", "mapping_reason_code": "determinate", "evidence_record_id": sample["sample_submitter_id"], "evidence_value": value})
+            elif value == PAM50_CLOW_VALUE:
+                rows.append({**base, "classification_status": "UNCLASSIFIED", "assigned_class": "Unclassified", "mapping_status": "EXACT_SAMPLE", "mapping_reason_code": "published_class_outside_pam50_taxonomy_clow", "evidence_record_id": sample["sample_submitter_id"], "evidence_value": value})
+            else:
+                rows.append({**base, "classification_status": "UNCLASSIFIED", "assigned_class": "Unclassified", "mapping_status": "EXACT_SAMPLE", "mapping_reason_code": "published_value_is_not_a_pam50_primary_tumor_class", "evidence_record_id": sample["sample_submitter_id"], "evidence_value": value})
+            continue
+        pairs = case_evidence.get(sample["case_submitter_id"], [])
+        if not pairs:
+            rows.append({**base, "classification_status": "UNCLASSIFIED", "assigned_class": "Unclassified", "mapping_status": "NO_ASSIGNMENT", "mapping_reason_code": "no_published_primary_receptor_evidence_for_case", "evidence_record_id": "", "evidence_value": ""})
+            continue
+        record_ids = ";".join(clid for clid, _ in pairs)
+        combinations = {(record[fields["er"]], record[fields["pr"]], record[fields["her2"]]) for _, record in pairs}
+        if len(combinations) != 1:
+            rows.append({**base, "classification_status": "UNCLASSIFIED", "assigned_class": "Unclassified", "mapping_status": "CASE_PRIMARY", "mapping_reason_code": "conflicting_published_primary_receptor_evidence_for_case", "evidence_record_id": record_ids, "evidence_value": ""})
+            continue
+        er, pr, her2 = combinations.pop()
+        evidence_value = f"ER={er};PR={pr};HER2={her2}"
+        hr_state = "HR+" if er == "Positive" or pr == "Positive" else "HR-" if (er == "Negative" and pr == "Negative") else "UNRESOLVED"
+        if hr_state == "UNRESOLVED":
+            if er not in {"Positive", "Negative"} and pr not in {"Positive", "Negative"}:
+                reason = "hr_unresolved_er_and_pr_unresolved"
+            elif er not in {"Positive", "Negative"}:
+                reason = f"hr_unresolved_er_{_reason_token(er)}"
+            else:
+                reason = f"hr_unresolved_pr_{_reason_token(pr)}"
+            rows.append({**base, "classification_status": "UNCLASSIFIED", "assigned_class": "Unclassified", "mapping_status": "CASE_PRIMARY", "mapping_reason_code": reason, "evidence_record_id": record_ids, "evidence_value": evidence_value})
+            continue
+        if her2 not in {"Positive", "Negative"}:
+            rows.append({**base, "classification_status": "UNCLASSIFIED", "assigned_class": "Unclassified", "mapping_status": "CASE_PRIMARY", "mapping_reason_code": f"her2_unresolved_{_reason_token(her2)}", "evidence_record_id": record_ids, "evidence_value": evidence_value})
+            continue
+        if hr_state == "HR+" and her2 == "Negative":
+            label = "HR+/HER2-"
+        elif hr_state == "HR+" and her2 == "Positive":
+            label = "HR+/HER2+"
+        elif hr_state == "HR-" and her2 == "Positive":
+            label = "HR-/HER2+"
+        else:
+            label = "TNBC"
+        rows.append({**base, "classification_status": "ASSIGNED", "assigned_class": label, "mapping_status": "CASE_PRIMARY", "mapping_reason_code": "determinate", "evidence_record_id": record_ids, "evidence_value": evidence_value})
+    validate_subtype_partition(rows, system, [row["sample_submitter_id"] for row in sample_rows])
+    return rows
+
+
+def validate_subtype_partition(rows: Sequence[Mapping[str, str]], system: str, columns: Sequence[str]) -> dict[str, list[str]]:
+    """Verify one assignment row per column and a disjoint class partition."""
+    slug_of = {label: slug for slug, label in SUBTYPE_CLASSES[system]}
+    partitions: dict[str, list[str]] = {slug: [] for slug, _ in SUBTYPE_CLASSES[system]}
+    seen: set[str] = set()
+    for row in rows:
+        submitter = text(row.get("sample_submitter_id"))
+        label = text(row.get("assigned_class"))
+        if label not in slug_of:
+            raise TechnicalError(f"{system} assigned class is outside the frozen taxonomy: {label}", error_code="subtype_taxonomy")
+        if submitter in seen:
+            raise TechnicalError(f"{system} assignment repeats a sample column: {submitter}", error_code="subtype_partition")
+        seen.add(submitter)
+        partitions[slug_of[label]].append(submitter)
+    if seen != set(columns) or len(seen) != len(columns):
+        raise TechnicalError(f"{system} assignment does not partition the eligible Primary Tumor columns", error_code="subtype_partition")
+    for slug in partitions:
+        partitions[slug].sort(key=ascii_sort_key)
+    return partitions
+
+
+def load_published_assignments(root: Path, project_id: str, system: str, plan: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Reuse an accepted assignment record that verifies against the pinned source identity."""
+    path = assignment_path(root, system)
+    if not path.is_file():
+        raise ReviewError(f"accepted {system} assignment record is missing", error_code="incomplete_existing_derived_selection")
+    rows = _read_required_tsv(root, path.relative_to(root).as_posix(), SUBTYPE_ASSIGNMENT_FIELDS)
+    evidence = plan["manifest"].get("subtype_evidence")
+    record = evidence.get(system) if isinstance(evidence, Mapping) else None
+    if not isinstance(record, Mapping) or record.get("source_id") != SUBTYPE_SOURCE_ID or record.get("artifact_sha256") != SUBTYPE_EVIDENCE["artifact_sha256"]:
+        raise ReviewError(f"accepted {system} assignment source identity is not the pinned authority", error_code="subtype_evidence_identity")
+    columns = [row["sample_submitter_id"] for row in eligible_primary_samples(plan)]
+    labels = {label for _, label in SUBTYPE_CLASSES[system]}
+    for row in rows:
+        if row.get("classification_system") != system or row.get("assigned_class") not in labels or row.get("classification_status") not in {"ASSIGNED", "UNCLASSIFIED"} or row.get("evidence_source_id") != SUBTYPE_SOURCE_ID:
+            raise ReviewError(f"accepted {system} assignment record is inconsistent", error_code="subtype_evidence_identity")
+    validate_subtype_partition(rows, system, columns)
+    return rows
+
+
+def matrix_prefix(project_id: str, selection_token: str, gene_type: str) -> str:
+    """One naming helper for derived and subtype matrices."""
+    gene_token = "all_genes" if gene_type == "ALL" else gene_type
+    return f"TCGA_{project_code(project_id)}_{selection_token}_{gene_token}"
+
+
+def gene_type_display(value: str) -> str:
+    """Researcher-facing gene type label; the machine token remains ALL."""
+    return "All" if value == "ALL" else value
+
+
+def derived_pair_paths(root: Path, project_id: str, scope: str, gene_type: str) -> list[Path]:
+    prefix = matrix_prefix(project_id, SCOPE_SLUGS[scope], gene_type)
+    folder = root / "03_expression"
+    return [folder / f"{prefix}_unstranded_raw_counts.tsv", folder / f"{prefix}_log2_fpkm_uq_plus_1.tsv"]
+
+
+def subtype_folder(root: Path, system: str) -> Path:
+    return root / "03_expression" / system
+
+
+def assignment_path(root: Path, system: str) -> Path:
+    return root / "08_manifest" / f"subtype_assignments_{system}.tsv"
+
+
+def subtype_matrix_paths(root: Path, project_id: str, system: str, slug: str, gene_type: str) -> list[Path]:
+    prefix = matrix_prefix(project_id, f"{system}_{slug}", gene_type)
+    folder = subtype_folder(root, system)
+    return [folder / f"{prefix}_unstranded_raw_counts.tsv", folder / f"{prefix}_log2_fpkm_uq_plus_1.tsv"]
+
+
+def expected_derived_artifacts(root: Path, project_id: str, request: Mapping[str, str]) -> list[Path]:
+    expected: list[Path] = []
+    scope, gene_type = request["scope"], request["gene_type"]
+    if scope != "All samples" or gene_type != "ALL":
+        expected.extend(derived_pair_paths(root, project_id, scope, gene_type))
+    system = request.get("subtype_system", "")
+    if system:
+        for slug, _ in SUBTYPE_CLASSES[system]:
+            expected.extend(subtype_matrix_paths(root, project_id, system, slug, gene_type))
+        expected.append(subtype_folder(root, system) / "README.md")
+        expected.append(assignment_path(root, system))
+    return expected
+
+
+def registered_expression_paths(root: Path, project_id: str, plan: Mapping[str, Any]) -> set[str]:
+    paths = output_paths(root, project_id)
+    registered = {
+        paths["canonical_raw"].relative_to(root).as_posix(),
+        paths["canonical_display"].relative_to(root).as_posix(),
+    }
+    derived = plan["manifest"].get("derived_artifacts")
+    if isinstance(derived, list):
+        registered.update(text(value) for value in derived)
+    evidence = plan["manifest"].get("subtype_evidence")
+    if isinstance(evidence, Mapping):
+        for system in evidence:
+            registered.add(assignment_path(root, system).relative_to(root).as_posix())
+            registered.add((subtype_folder(root, system) / "README.md").relative_to(root).as_posix())
+    return registered
+
+
+def inspect_registered_expression_artifacts(root: Path, project_id: str, plan: Mapping[str, Any]) -> None:
+    """An accepted tree may contain only artifacts its own authority registers."""
+    registered = registered_expression_paths(root, project_id, plan)
+    expression_root = root / "03_expression"
+    for path in sorted(expression_root.rglob("*")):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(root).as_posix()
+        if relative not in registered:
+            raise ReviewError(f"expression artifact is not registered in the accepted authority: {relative}", error_code="unregistered_expression_artifact")
+    evidence = plan["manifest"].get("subtype_evidence")
+    if isinstance(evidence, Mapping):
+        for system in evidence:
+            if not subtype_folder(root, system).is_dir():
+                raise ReviewError(f"accepted subtype folder is missing for {system}", error_code="incomplete_existing_derived_selection")
+
+
+def subtype_folder_readme(project_id: str, system: str, gene_type: str, partitions: Mapping[str, Sequence[str]], column_count: int) -> str:
+    label = SUBTYPE_SYSTEM_LABELS[system]
+    class_lines = [
+        f"- {class_label}: {len(partitions.get(slug, []))} matrix column(s)"
+        for slug, class_label in SUBTYPE_CLASSES[system]
+    ]
+    scope_rule = (
+        "Assignments use exact published sample identity and are never broadcast to another sample of the same case."
+        if system == "pam50"
+        else "Assignments use the case's published primary-tumor receptor row and apply only to accepted Primary Tumor columns of that case."
+    )
+    return "\n".join((
+        f"# {label} subtype matrices — {project_id}",
+        "",
+        f"Classification source: {SUBTYPE_EVIDENCE['citation']} (Data S1, `{SUBTYPE_EVIDENCE['artifact_name']}`, SHA-256 `{SUBTYPE_EVIDENCE['artifact_sha256']}`).",
+        "",
+        f"This folder contains the raw and display matrices for every {label} class and for `Unclassified`.",
+        "",
+        *class_lines,
+        "",
+        f"Columns: the {column_count} eligible Primary Tumor samples of the accepted COMPLETE core; Normal, Recurrent, and Metastatic samples are never included.",
+        f"{scope_rule} `Unclassified` means the published evidence was missing, unresolved, conflicting, or outside the selected taxonomy; the exact reason is preserved per column in `../../08_manifest/subtype_assignments_{system}.tsv`.",
+        f"Gene axis: the requested gene type ({gene_type_display(gene_type)}) on the GENCODE v36 five-column axis. A class with no eligible sample remains a valid header-only matrix.",
+        f"Machine record: `../../08_manifest/subtype_assignments_{system}.tsv`.",
+        "",
+    ))
+
+
+def write_subtype_outputs(root: Path, project_id: str, system: str, assignments: Sequence[Mapping[str, str]], gene_type: str, genes: Sequence[Mapping[str, str]], columns: Sequence[str]) -> dict[str, Any]:
+    """Write one flat subtype folder: class matrices, folder README, assignment record."""
+    folder = subtype_folder(root, system)
+    folder.mkdir(parents=True, exist_ok=True)
+    partitions = validate_subtype_partition(assignments, system, columns)
+    canonical_raw = output_paths(root, project_id)["canonical_raw"]
+    canonical_display = output_paths(root, project_id)["canonical_display"]
+    classes: list[dict[str, Any]] = []
+    for slug, label in SUBTYPE_CLASSES[system]:
+        samples = partitions[slug]
+        raw_path, display_path = subtype_matrix_paths(root, project_id, system, slug, gene_type)
+        derive_matrix(canonical_raw, raw_path, gene_type, set(samples))
+        derive_matrix(canonical_display, display_path, gene_type, set(samples))
+        classes.append({"slug": slug, "label": label, "samples": list(samples), "raw": raw_path, "display": display_path})
+    write_tsv(assignment_path(root, system), SUBTYPE_ASSIGNMENT_FIELDS, assignments)
+    (folder / "README.md").write_text(subtype_folder_readme(project_id, system, gene_type, partitions, len(assignments)), encoding="utf-8", newline="\n")
+    return {"system": system, "label": SUBTYPE_SYSTEM_LABELS[system], "classes": classes, "assignments": len(assignments), "assignment_path": assignment_path(root, system)}
+
+
 def metadata_resume_payload(metadata: MetadataRun) -> dict[str, Any]:
     return {
         "project_id": metadata.project_id, "project": metadata.project, "cases": metadata.cases, "files": metadata.files,
@@ -2076,6 +2607,11 @@ def classify_local_state(parent: Path, project_id: str) -> LocalDispatch:
         except SOPError as error:
             return LocalDispatch("UNSAFE_REFUSE", root, reason=str(error))
         if accepted["status"] == "COMPLETE":
+            # Only versions inside the frozen compatibility contract enter
+            # additive local reuse; older accepted results keep their original
+            # protection semantics.
+            if text(accepted["manifest"].get("sop_version")) in REUSABLE_CORE_VERSIONS:
+                return LocalDispatch("CORE_REUSE", root, accepted=accepted, reason="accepted COMPLETE result is reusable for local derived selection")
             return LocalDispatch("COMPLETE_REFUSE", root, accepted=accepted, reason="accepted COMPLETE result is protected")
         candidates = local_staging_candidates(parent, name)
         if len(candidates) > 1:
@@ -2221,12 +2757,21 @@ RESEARCH_CHECK_MEANINGS: dict[str, tuple[str, str]] = {
     "canonical_raw_display": ("Canonical raw/display pair", "The canonical raw and display matrices carry the same gene axis and sample columns."),
     "scope_gene_selection": ("Requested selection consistency", "The delivered matrices reflect the requested sample scope and gene type; a derived matrix, when requested, uses the same sample and gene facts as the canonical pair."),
     "dtt_backend": ("Transfer backend identity", "All expression files were transferred by the bundle-owned GDC Data Transfer Tool 2.3; no GDC API data endpoint or fallback downloader was used."),
+    "canonical_core_identity": ("Canonical core stability", "The accepted canonical raw and display matrices kept exactly their accepted bytes; derived work did not change the scientific core."),
+    "derived_selection": ("Requested derived selection", "The added derived artifacts were filtered from the accepted canonical matrices with the same sample, gene, and axis identity rules."),
+    "reuse_no_expression_transfer": ("Local reuse boundary", "This generation reused an accepted COMPLETE core locally: no GDC API call, no GDC Data Transfer Tool invocation, and no expression download occurred."),
+    "subtype_classification": ("Subtype evidence identity", "Subtype classes come only from the pinned published annotation; its SHA-256 was verified before any value was consumed and every column keeps its raw evidence and reason."),
     "source_cleanup": ("Temporary source cleanup", "Downloaded source and temporary transfer objects were removed after final validation; the published tree contains the validated result artifacts."),
     "empty_reserved_dirs": ("Reserved directory boundary", "The reserved 04_results and 05_figures directories carry no downstream analysis or figure outputs from this SOP."),
 }
 
+SUBTYPE_METHODS_SENTENCES = {
+    "pam50": "PAM50 subtype assignments follow the published TCGA-BRCA annotation of Thennavan et al. (Cell Genomics 2021), mapped by exact sample identity to Primary Tumor columns.",
+    "clinical_receptor": "Receptor subtypes (HR+/HER2-, HR+/HER2+, HR-/HER2+, TNBC) follow the same publication's curated ER/PR/HER2 annotation, with HR positive when ER or PR is positive and negative only when both are negative.",
+}
 
-def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[str, str]], scope: str, gene_type: str, status: str, paths: Mapping[str, Path], derived_paths: Sequence[Path], checks: Sequence[Mapping[str, str]], genes: Sequence[Mapping[str, str]]) -> None:
+
+def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[str, str]], scope: str, gene_type: str, status: str, paths: Mapping[str, Path], derived_paths: Sequence[Path], checks: Sequence[Mapping[str, str]], genes: Sequence[Mapping[str, str]], subtype: Mapping[str, Any] | None = None, core_reuse: Mapping[str, Any] | None = None) -> None:
     """Generate the researcher-facing Run README.
 
     The seven sections follow the agreed BENEDICT Run README order and use only
@@ -2244,6 +2789,8 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
     release = metadata.state["data_release_version"]
     release_date = metadata.state["data_release_date"]
     derived_row_count = len([gene for gene in genes if gene_type == "ALL" or gene["gene_type"] == gene_type]) if derived_paths else 0
+    subtype_row_count = len([gene for gene in genes if gene_type == "ALL" or gene["gene_type"] == gene_type]) if subtype else 0
+    gene_label = gene_type_display(gene_type)
     check_rows: list[str] = []
     check_failures: list[str] = []
     for row in checks:
@@ -2279,21 +2826,27 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         main_limitation = f"{failed_count} of {planned} planned samples permanently failed transfer and are omitted from the matrices; the accepted tree remains repairable under its frozen plan."
     elif check_failures:
         main_limitation = f"Recorded validation checks did not pass: {', '.join(check_failures)}; see section 7 and 08_manifest/validation_checks.tsv."
-    elif derived_paths and gene_type in SMALL_RNA_GENE_TYPES:
+    elif (derived_paths or subtype) and gene_type in SMALL_RNA_GENE_TYPES:
         main_limitation = f"The {gene_type} derived output is an annotation-row extraction from standard RNA-seq and is not equivalent to a dedicated mature small-RNA quantification."
     else:
         main_limitation = "No run-specific limitation was recorded beyond the documented product boundaries."
     scope_planned = sum(1 for row in metadata.sample_rows if row.get("selected_file_id") and scope_member(row, scope))
     scope_delivered = sum(1 for row in delivered if scope_member(row, scope))
+    subtype_line = ""
+    subtype_coverage = ""
+    if subtype:
+        subtype_line = (f" {subtype['label']} subtype matrices cover {subtype['assignments']} Primary Tumor columns"
+                        f" in {len(SUBTYPE_CLASSES[subtype['system']])} classes.")
+        subtype_coverage = " Subtype matrices contain only eligible Primary Tumor columns and are never mixed between systems."
     if derived_paths:
         derived_note = "" if scope_delivered else " (no derived sample columns)"
-        delivered_line = (f"{delivered_count} of {planned} planned samples (one matrix column each); derived {gene_type} pair covers "
-                          f"{scope_delivered} of {scope_planned} planned sample columns in the {scope} scope and {derived_row_count} gene rows{derived_note}.")
+        delivered_line = (f"{delivered_count} of {planned} planned samples (one matrix column each); derived {gene_label} pair covers "
+                          f"{scope_delivered} of {scope_planned} planned sample columns in the {scope} scope and {derived_row_count} gene rows{derived_note}." + subtype_line)
         coverage_line = (f"{scope} scope selected; canonical matrices cover all delivered samples and all genes; the derived pair carries its own "
-                         f"sample columns for the requested scope and gene type.")
+                         f"sample columns for the requested scope and gene type." + subtype_coverage)
     else:
-        delivered_line = f"{delivered_count} of {planned} planned samples (one matrix column each); default selection, no separate derived pair."
-        coverage_line = "All samples and all genes; canonical matrices cover every delivered sample and the full GENCODE v36 axis."
+        delivered_line = f"{delivered_count} of {planned} planned samples (one matrix column each); no separate derived pair." + subtype_line
+        coverage_line = "All samples and all genes; canonical matrices cover every delivered sample and the full GENCODE v36 axis." + subtype_coverage
     methods = (
         f"Released open harmonized TCGA RNA-seq gene expression quantification files (STAR - Counts, TSV) for {project_id} were selected from GDC data release {release}, "
         "excluding DNU, Center QC failed, and Redaction lineages and resolving sample file replicates with Broad GDAC RNA precedence H > R > T. "
@@ -2301,14 +2854,24 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
     )
     if failed_count:
         methods += f" This draft covers only the {delivered_count} samples that passed transfer validation; the remaining samples are not represented in the matrices."
+    # The Methods draft never exceeds three sentences; the subtype sentence is
+    # only added when subtype output actually exists (which requires a COMPLETE
+    # accepted core, so it cannot collide with the PARTIAL coverage sentence).
+    if subtype and not failed_count:
+        methods += f" {SUBTYPE_METHODS_SENTENCES[subtype['system']]}"
 
     output_rows = [
         ("Canonical raw counts", paths["canonical_raw"], f"Unstranded counts for all delivered samples and the full GENCODE v36 axis ({len(genes)} genes)", "Primary matrix for count-based analysis; values are source counts without normalization."),
         ("Canonical display values", paths["canonical_display"], f"log2(FPKM-UQ + 1) values for the same samples and gene axis", "Display-scale companion of the canonical raw matrix for the same samples."),
     ]
     if derived_paths:
-        output_rows.append(("Derived raw counts", derived_paths[0], f"Unstranded counts restricted to {gene_type} genes ({derived_row_count} rows) for the {scope} scope", "Count matrix for the requested scope and gene type."))
+        output_rows.append(("Derived raw counts", derived_paths[0], f"Unstranded counts restricted to {gene_label} genes ({derived_row_count} rows) for the {scope} scope", "Count matrix for the requested scope and gene type."))
         output_rows.append(("Derived display values", derived_paths[1], "log2(FPKM-UQ + 1) for the same derived selection", "Display-scale companion of the derived raw matrix."))
+    if subtype:
+        for class_row in subtype["classes"]:
+            output_rows.append((f"{subtype['label']} {class_row['label']} raw counts", class_row["raw"], f"Unstranded counts for {len(class_row['samples'])} Primary Tumor column(s) assigned to {class_row['label']} ({subtype_row_count} gene rows)", "Count matrix for this subtype class; each column traces to the machine assignment record."))
+            output_rows.append((f"{subtype['label']} {class_row['label']} display values", class_row["display"], "log2(FPKM-UQ + 1) values for the same class columns and gene axis", "Display-scale companion of the class raw matrix."))
+        output_rows.append((f"{subtype['label']} assignment record", subtype["assignment_path"], f"One evidence row per Primary Tumor matrix column for {subtype['label']}", "Machine authority for class assignment, mapping status, and reason."))
     output_table = "\n".join(
         f"| {label} | {link(path.name, path)} | {contents} | {use} |" for label, path, contents, use in output_rows
     )
@@ -2317,10 +2880,13 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         limitations.append(f"{failed_count} of {planned} planned samples permanently failed transfer and are omitted from the matrices; the accepted tree remains repairable under its frozen plan.")
     if check_failures:
         limitations.append(f"Recorded validation checks did not pass: {', '.join(check_failures)}; see 08_manifest/validation_checks.tsv for the exact records.")
-    if derived_paths and gene_type in SMALL_RNA_GENE_TYPES:
+    if (derived_paths or subtype) and gene_type in SMALL_RNA_GENE_TYPES:
         limitations.append(f"The {gene_type} derived output is an annotation-row extraction from standard RNA-seq and is not equivalent to a dedicated mature small-RNA quantification.")
         if gene_type == "miRNA":
             limitations.append("For mature miRNA studies, independent GDC miRNA-seq data are recommended instead of this annotation-row extraction.")
+    if subtype:
+        unclassified_columns = next((len(class_row["samples"]) for class_row in subtype["classes"] if class_row["slug"] == "unclassified"), 0)
+        limitations.append(f"{subtype['label']} classes are published annotations; the {unclassified_columns} Unclassified column(s) are not a biological subtype and no class was inferred from another source.")
     if not limitations:
         limitations.append("No run-specific limitation was recorded beyond the documented product boundaries.")
     limitations.append("Normalization, batch correction, statistics, and downstream interpretation are outside this SOP and were not performed.")
@@ -2331,8 +2897,12 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         else "Use the canonical raw or display matrix as the starting point for downstream analysis; the key-output table above gives each file's role.",
         "Keep the derived pair's scope and gene-type selection in mind when combining it with the canonical all-samples/all-genes matrices."
         if derived_paths
-        else "The canonical all-samples/all-genes pair is the delivered result for this default selection; no separate derived pair was requested.",
+        else ("The canonical all-samples/all-genes pair is the delivered core; the subtype folders are the added result for this request."
+              if subtype
+              else "The canonical all-samples/all-genes pair is the delivered result for this default selection; no separate derived pair was requested."),
     ]
+    if subtype:
+        next_steps.append(f"Use the {subtype['label']} class matrices for class-level comparisons and keep `08_manifest/subtype_assignments_{subtype['system']}.tsv` as the per-column assignment authority; Unclassified columns are not a biological subtype.")
     if failed_count:
         next_steps.append(f"Re-run `SOP-GDC-001 {project_id}` from Home to attempt repair of the remaining {failed_count} samples; the accepted tree remains unchanged if repair is declined or fails.")
     else:
@@ -2348,7 +2918,10 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         "",
         f"**Outcome: {outcome}**",
         "",
-        f"Released open harmonized TCGA RNA-seq expression data for {project_id} (GDC data release {release}, {release_date}) were selected, transferred, and organized into canonical all-samples/all-genes matrices.",
+        (f"The accepted COMPLETE canonical core for {project_id} (GDC data release {release}, {release_date}; core run {core_reuse['run_id']}) was reused locally: "
+         "the requested output was organized from the accepted canonical matrices without expression reacquisition."
+         if core_reuse
+         else f"Released open harmonized TCGA RNA-seq expression data for {project_id} (GDC data release {release}, {release_date}) were selected, transferred, and organized into canonical all-samples/all-genes matrices."),
         "",
         f"- **Delivered:** {delivered_line}",
         f"- **Coverage:** {coverage_line}",
@@ -2377,23 +2950,29 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         "",
         f"- **Data source and input:** GDC project {project_id} ({text(metadata.project.get('name'))}), released open harmonized RNA-Seq STAR - Counts TSV expression files.",
         "- **Organism:** Homo sapiens (TCGA program).",
-        (f"- **Selected task:** Canonical all samples + all genes; requested derived selection: {scope} + {gene_type}." if derived_paths else "- **Selected task:** Canonical all samples + all genes; no separate derived selection was requested."),
+        (f"- **Selected task:** Accepted canonical all samples + all genes core"
+         + (f"; requested derived selection: {scope} + {gene_label}" if derived_paths else "")
+         + (f"; requested subtype system: {subtype['label']}" if subtype else "")
+         + "." if core_reuse else
+         (f"- **Selected task:** Canonical all samples + all genes; requested derived selection: {scope} + {gene_label}." if derived_paths
+          else "- **Selected task:** Canonical all samples + all genes; no separate derived selection was requested.")),
         "- **Analysis or delivery unit:** One unique GDC sample per matrix column, named by the exact sample.submitter_id.",
         "",
         "| Scope | Count and unit | Meaning |",
         "| --- | --- | --- |",
         f"| Selected for this task | {accepted_count} samples | Samples with accepted expression files after annotation exclusions and eligibility checks. |",
-        f"| Expected delivery | {planned} canonical sample columns" + (f" plus {derived_row_count} derived gene rows and up to {scope_planned} derived sample columns for the {scope} scope" if derived_paths else "") + (" | The canonical pair always covers all delivered samples and genes; the derived pair carries its own sample columns for the requested selection. |" if derived_paths else " | The canonical pair covers every delivered sample and the full gene axis for this default selection. |"),
-        f"| Accepted or delivered | {delivered_count} canonical samples" + (f"; derived {gene_type} pair carries {scope_delivered} sample columns" if derived_paths else "") + " | Samples whose selected file passed size and MD5 verification and is present in the matrices. |",
+        f"| Expected delivery | {planned} canonical sample columns" + (f" plus {derived_row_count} derived gene rows and up to {scope_planned} derived sample columns for the {scope} scope" if derived_paths else "") + (" | The canonical pair always covers all delivered samples and genes; the derived pair carries its own sample columns for the requested selection. |" if derived_paths else " | The canonical pair covers every delivered sample and the full gene axis for this selection. |"),
+        f"| Accepted or delivered | {delivered_count} canonical samples" + (f"; derived {gene_label} pair carries {scope_delivered} sample columns" if derived_paths else "") + (f"; {subtype['label']} subtype columns: {subtype['assignments']}" if subtype else "") + " | Samples whose selected file passed size and MD5 verification and is present in the matrices. |",
+        (f"| Subtype columns | {subtype['assignments']} Primary Tumor samples | Eligible Primary Tumor columns classified by {subtype['label']}; Normal, Recurrent, and Metastatic samples never inherit a subtype class. |" if subtype else ""),
         f"| Excluded before selection | {excluded_count} samples | Samples excluded by DNU, Center QC failed, Redaction, or unsupported-file eligibility; recorded in 01_metadata. |",
         f"| Not completed | {failed_count} samples | Planned samples whose transfer permanently failed; recorded in 08_manifest. |",
         "| Unresolved scope | None | The selection basis was fully resolved from the GDC release recorded for this run. |",
         "",
         "## 6. Processing and interpretation",
         "",
-        "GDC provided the source expression values; this SOP performed selection, exclusion, replicate resolution, matrix organization, and derived filtering."
-        if derived_paths
-        else "GDC provided the source expression values; this SOP performed selection, exclusion, replicate resolution, and canonical matrix organization. No separate derived filtering was requested for this run.",
+        ("GDC provided the source expression values; this SOP performed selection, exclusion, replicate resolution, matrix organization, and derived filtering."
+         if derived_paths
+         else "GDC provided the source expression values; this SOP performed selection, exclusion, replicate resolution, and canonical matrix organization. No separate derived filtering was requested for this run (subtype output, when present, is described below)."),
         "",
         "| Operation performed in this run | Actual method or choice | Effect on the delivered result |",
         "| --- | --- | --- |",
@@ -2402,15 +2981,18 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         "| Annotation exclusions | DNU, Center QC failed, Redaction lineages only | Removes affected sample lineages; other annotations remain recorded. |",
         "| Replicate resolution | Broad GDAC RNA precedence H > R > T, then later plate, then full aliquot barcode | Selects exactly one source file per sample. |",
         "| Canonical matrix construction | GENCODE v36 five-column gene axis; 60,660 genes; four STAR technical rows excluded | Produces the canonical raw/display pair. |",
-        ("| Derived selection | Exact gene_type and sample-scope filter | Produces the requested derived raw/display pair. |" if derived_paths else "| Derived selection | Not requested (default All samples + ALL) | No separate derived pair is produced. |"),
+        ("| Derived selection | Exact gene_type and sample-scope filter | Produces the requested derived raw/display pair. |" if derived_paths else "| Derived selection | Not requested | No separate derived pair is produced. |"),
+        (f"| Reuse of the accepted core | Local publication from the accepted COMPLETE canonical matrices (core run {core_reuse['run_id']}; 0 expression downloads) | Adds only the requested artifacts; accepted canonical bytes stay unchanged. |" if core_reuse else ""),
+        (f"| Subtype classification | {subtype['label']} from the pinned published annotation ({SUBTYPE_EVIDENCE['citation']}), artifact SHA-256 verified | Produces all class matrices and Unclassified; one evidence row per column stays in 08_manifest. |" if subtype else ""),
         "",
         "- **Reference used:** GENCODE v36 (GRCh38.p13), five-column gene table including gdc_gene_id, official symbol, Entrez, Ensembl, and gene_type.",
         "- **Data organization:** Matrix rows follow the GENCODE v36 axis order; columns are delivered samples named by sample.submitter_id in C-locale byte order.",
         "- **Values and scale:** Raw matrices contain unstranded counts; display matrices contain log2(FPKM-UQ + 1). Missing genes or values are NA; a source zero remains 0.",
-        "- **Relationship between outputs:** The canonical pair always covers all delivered samples and all genes; the derived pair is an exact scope/gene-type subset of the same identity rules."
-        if derived_paths
-        else "- **Relationship between outputs:** The canonical raw and display pair covers all delivered samples and the full gene axis; this default run requested no separate derived pair.",
-        "- **Outside this run's scope:** Normalization, batch correction, differential expression, statistical testing, clinical interpretation, and cross-project integration were not performed.",
+        ("- **Relationship between outputs:** The canonical pair always covers all delivered samples and all genes; the derived pair is an exact scope/gene-type subset of the same identity rules." + (" Subtype matrices are a further Primary-Tumor-only partition of the same canonical columns; PAM50 and Clinical receptor are independent and are never mixed." if subtype else "")
+         if derived_paths
+         else "- **Relationship between outputs:** The canonical raw and display pair covers all delivered samples and the full gene axis; no separate derived pair was requested." + (" Subtype matrices are a Primary-Tumor-only column partition of the same canonical matrices; PAM50 and Clinical receptor are independent and are never mixed." if subtype else "")),
+        (f"- **Outside this run's scope:** Normalization, batch correction, differential expression, statistical testing, and cross-project integration were not performed. Subtype classes are the published {subtype['label']} annotations recorded per column and are not a new clinical measurement." if subtype
+         else "- **Outside this run's scope:** Normalization, batch correction, differential expression, statistical testing, clinical interpretation, and cross-project integration were not performed."),
         "",
         "## 7. Checks and limitations",
         "",
@@ -2607,21 +3189,26 @@ def write_repair_record(candidate_root: Path, plan: Mapping[str, Any], run_id: s
     })
 
 
-def promote_repair(old_root: Path, candidate_root: Path, plan: Mapping[str, Any], candidate_run_id: str) -> Path:
+def _replace_accepted_tree(old_root: Path, candidate_root: Path, project_id: str, expected_baseline: Mapping[str, Any], *, tag: str, run_id: str, changed_code: str, atomicity_code: str, rollback_code: str, accepted_label: str) -> None:
+    """Atomically replace an accepted tree with a validated candidate generation.
+
+    One implementation of the existing quarantine/rename/verify/rollback
+    pattern serves both the frozen PARTIAL repair path and additive
+    derived/subtype publication.  The accepted baseline is rechecked
+    immediately before the first rename, so a concurrent change refuses with
+    the accepted tree untouched.
+    """
     try:
-        current_baseline = {"run_id": plan["run_id"], "success_sha256": sha256_file(old_root / "SUCCESS"), "run_manifest_sha256": sha256_file(old_root / "08_manifest/run_manifest.json"), "inventory_sha256": sha256_file(old_root / "08_manifest/artifact_inventory.tsv")}
+        current_baseline = {"run_id": expected_baseline["run_id"], "success_sha256": sha256_file(old_root / "SUCCESS"), "run_manifest_sha256": sha256_file(old_root / "08_manifest/run_manifest.json"), "inventory_sha256": sha256_file(old_root / "08_manifest/artifact_inventory.tsv")}
     except OSError as exc:
-        raise ReviewError("accepted PARTIAL disappeared during repair", error_code="repair_baseline_changed") from exc
-    if current_baseline != plan["baseline"]:
-        raise ReviewError("accepted PARTIAL changed during repair", error_code="repair_baseline_changed")
-    candidate_manifest = _read_json_object(candidate_root / "08_manifest" / "run_manifest.json", "repair_identity")
-    if candidate_manifest.get("project_id") != plan["project_id"] or candidate_manifest.get("resume_fingerprint") != plan["fingerprint"] or candidate_manifest.get("status") not in {"PARTIAL", "COMPLETE"}:
-        raise ReviewError("repair candidate identity is not exact", error_code="repair_identity")
+        raise ReviewError(f"{accepted_label} disappeared before publication", error_code=changed_code) from exc
+    if current_baseline != dict(expected_baseline):
+        raise ReviewError(f"{accepted_label} changed before publication", error_code=changed_code)
     parent = old_root.parent
-    quarantine = parent / f".{old_root.name}.repair-old-{candidate_run_id}"
-    failed_candidate = parent / f".{old_root.name}.repair-candidate-failed-{candidate_run_id}"
+    quarantine = parent / f".{old_root.name}.{tag}-old-{run_id}"
+    failed_candidate = parent / f".{old_root.name}.{tag}-candidate-failed-{run_id}"
     if quarantine.exists() or failed_candidate.exists():
-        raise TechnicalError("repair publication quarantine path already exists", error_code="repair_atomicity")
+        raise TechnicalError(f"{tag} publication quarantine path already exists", error_code=atomicity_code)
     old_moved = False
     candidate_moved = False
     try:
@@ -2629,7 +3216,7 @@ def promote_repair(old_root: Path, candidate_root: Path, plan: Mapping[str, Any]
         old_moved = True
         rename_noreplace(candidate_root, old_root)
         candidate_moved = True
-        verify_published(old_root, plan["project_id"])
+        verify_published(old_root, project_id)
     except Exception as error:
         try:
             if candidate_moved and old_root.exists():
@@ -2637,11 +3224,23 @@ def promote_repair(old_root: Path, candidate_root: Path, plan: Mapping[str, Any]
             if old_moved and not old_root.exists() and quarantine.exists():
                 rename_noreplace(quarantine, old_root)
         except Exception as rollback_error:
-            raise TechnicalError(f"repair rollback failed: {rollback_error}", error_code="repair_rollback") from error
+            raise TechnicalError(f"{tag} rollback failed: {rollback_error}", error_code=rollback_code) from error
         if isinstance(error, SOPError):
             raise
-        raise TechnicalError(f"repair publication failed: {error}", error_code="repair_atomicity") from error
+        raise TechnicalError(f"{tag} publication failed: {error}", error_code=atomicity_code) from error
     shutil.rmtree(quarantine)
+
+
+def promote_repair(old_root: Path, candidate_root: Path, plan: Mapping[str, Any], candidate_run_id: str) -> Path:
+    candidate_manifest = _read_json_object(candidate_root / "08_manifest" / "run_manifest.json", "repair_identity")
+    if candidate_manifest.get("project_id") != plan["project_id"] or candidate_manifest.get("resume_fingerprint") != plan["fingerprint"] or candidate_manifest.get("status") not in {"PARTIAL", "COMPLETE"}:
+        raise ReviewError("repair candidate identity is not exact", error_code="repair_identity")
+    _replace_accepted_tree(
+        old_root, candidate_root, plan["project_id"], plan["baseline"],
+        tag="repair", run_id=candidate_run_id,
+        changed_code="repair_baseline_changed", atomicity_code="repair_atomicity", rollback_code="repair_rollback",
+        accepted_label="accepted PARTIAL",
+    )
     record_path = output_paths(old_root, plan["project_id"])["repair_record"]
     record = _read_json_object(record_path, "repair_identity")
     record["replacement_verification"] = "PASS"
@@ -2649,6 +3248,20 @@ def promote_repair(old_root: Path, candidate_root: Path, plan: Mapping[str, Any]
     record["new_final_success_sha256"] = sha256_file(output_paths(old_root, plan["project_id"])["success"])
     json_dump(record_path, record)
     return old_root
+
+
+def promote_derived_generation(old_root: Path, candidate_root: Path, plan: Mapping[str, Any], candidate_run_id: str) -> None:
+    """Publish an additive derived/subtype candidate over the accepted COMPLETE tree."""
+    candidate_manifest = _read_json_object(candidate_root / "08_manifest" / "run_manifest.json", "derived_identity")
+    core_run_id = text(plan["manifest"].get("canonical_core_run_id")) or plan["run_id"]
+    if candidate_manifest.get("project_id") != plan["project_id"] or candidate_manifest.get("run_id") != candidate_run_id or candidate_manifest.get("status") != "COMPLETE" or candidate_manifest.get("canonical_core_run_id") != core_run_id:
+        raise ReviewError("derived candidate identity is not exact", error_code="derived_identity")
+    _replace_accepted_tree(
+        old_root, candidate_root, plan["project_id"], plan["baseline"],
+        tag="derived", run_id=candidate_run_id,
+        changed_code="accepted_core_changed", atomicity_code="derived_atomicity", rollback_code="derived_rollback",
+        accepted_label="accepted COMPLETE core",
+    )
 
 
 def frozen_target_files(client: GDCClient, plan: Mapping[str, Any], target_file_ids: Sequence[str]) -> tuple[dict[str, dict[str, str]], list[dict[str, Any]]]:
@@ -2672,6 +3285,324 @@ def frozen_target_files(client: GDCClient, plan: Mapping[str, Any], target_file_
             raise TechnicalError(f"frozen target project identity changed for {file_id}", error_code="repair_target_identity")
         available[file_id] = expected_row
     return available, calls
+
+
+def _inventory_map(root: Path) -> dict[str, str]:
+    rows = read_tsv(root / "08_manifest" / "artifact_inventory.tsv")
+    if not rows or rows[0] != ["relative_path", "artifact_role", "size_bytes", "sha256"]:
+        raise ReviewError("accepted artifact inventory header is invalid", error_code="accepted_identity")
+    result: dict[str, str] = {}
+    for row in rows[1:]:
+        if len(row) != 4 or row[0] in result:
+            raise ReviewError("accepted artifact inventory rows are invalid", error_code="accepted_identity")
+        result[row[0]] = row[3]
+    return result
+
+
+def reuse_preflight_lines(plan: Mapping[str, Any], metadata: MetadataRun, output: Path) -> list[str]:
+    manifest = plan["manifest"]
+    primary = eligible_primary_samples(plan)
+    return [
+        f"Project: {plan['project_id']}", f"Output: {output}",
+        f"Accepted core run: {plan['run_id']}",
+        f"GDC release: {metadata.state['data_release_version']} ({metadata.state['data_release_date']})",
+        f"Delivered expression samples: {len(plan['successful_sample_ids'])}",
+        f"Primary Tumor samples eligible for subtype output: {len(primary)}",
+        "Mode: local derived selection from the accepted COMPLETE core (no expression download).",
+        "The accepted canonical raw and display matrices stay byte-identical.",
+        "A first-time subtype request may acquire only the pinned published annotation evidence.",
+        "No expression data are downloaded and the GDC Data Transfer Tool is not invoked.",
+    ]
+
+
+def choose_reuse_subtype(scope: str, input_fn: Callable[[], str]) -> tuple[bool, str]:
+    """Return (proceed, system); an empty system means no subtype output."""
+    if scope not in SUBTYPE_ELIGIBLE_SCOPES:
+        print(f"Subtype output is not offered for the {scope} scope; eligible scopes are All samples, All tumors, and Primary.")
+        return True, ""
+    while True:
+        print("Subtype system or Quit [Q]:")
+        print("  1. No subtype output")
+        print("  2. Clinical receptor")
+        print("  3. PAM50")
+        print()
+        print("Selection:")
+        kind, answer = _read_control_or_value(input_fn)
+        if kind == "cancel":
+            return False, ""
+        normalized = answer.strip().lower()
+        if answer == "1" or normalized in {"none", "no"}:
+            return True, ""
+        if answer == "2" or normalized in {"clinical receptor", "clinical_receptor"}:
+            return True, "clinical_receptor"
+        if answer == "3" or normalized == "pam50":
+            return True, "pam50"
+        print("Enter 1, 2, or 3, or Q to quit.")
+
+
+def derived_validation_rows(plan: Mapping[str, Any], metadata: MetadataRun, delivered: Sequence[Mapping[str, str]], genes: Sequence[Mapping[str, str]], request: Mapping[str, str], canonical_hashes: Mapping[str, str], subtype_outputs: Mapping[str, Any] | None, annotation_artifacts: int) -> list[dict[str, str]]:
+    system = request.get("subtype_system", "")
+    observed_selection = f"{request['scope']}/{gene_type_display(request['gene_type'])}" + (f"/{SUBTYPE_SYSTEM_LABELS[system]}" if system else "")
+    rows = [
+        {"check_id": "project_is_exact_tcga", "status": "PASS", "expected": "TCGA project", "observed": plan["project_id"], "detail": "Project program metadata confirmed TCGA in the accepted core generation"},
+        {"check_id": "sample_uuid_authority", "status": "PASS", "expected": "unique sample UUIDs", "observed": str(len(metadata.samples)), "detail": "sample UUID drives selection; submitter ID is column label"},
+        {"check_id": "sample_header_sort", "status": "PASS", "expected": "C-locale submitter IDs", "observed": str(len(delivered)), "detail": "canonical columns sorted bytewise"},
+        {"check_id": "annotation_allowlist", "status": "PASS", "expected": "DNU/Center QC failed/Redaction only", "observed": str(metadata.annotation_counts), "detail": "inherited from the accepted core; no new annotation decision was made"},
+        {"check_id": "gencode_v36_axis", "status": "PASS", "expected": "60660", "observed": str(len(genes)), "detail": "four STAR technical rows excluded"},
+        {"check_id": "canonical_raw_display", "status": "PASS", "expected": "same five gene columns and sample axis", "observed": f"{len(genes)} x {len(delivered)}", "detail": "canonical raw and log2(FPKM-UQ+1) pairs unchanged"},
+        {"check_id": "canonical_core_identity", "status": "PASS", "expected": "stable accepted canonical bytes", "observed": f"raw {canonical_hashes['canonical_raw_sha256'][:12]}; display {canonical_hashes['canonical_display_sha256'][:12]}", "detail": "canonical raw/display SHA-256 values equal the accepted core bytes"},
+        {"check_id": "derived_selection", "status": "PASS", "expected": "requested derived selection", "observed": observed_selection, "detail": "added artifacts are filtered from the accepted canonical matrices with the same identity rules"},
+        {"check_id": "reuse_no_expression_transfer", "status": "PASS", "expected": "no expression acquisition", "observed": f"0 expression downloads; DTT not invoked; annotation artifacts acquired: {annotation_artifacts}", "detail": "the accepted canonical core was reused locally in this generation"},
+    ]
+    if subtype_outputs:
+        rows.append({"check_id": "subtype_classification", "status": "PASS", "expected": "pinned published annotation mapping", "observed": f"{subtype_outputs['assignments']} Primary Tumor columns / {subtype_outputs['label']}", "detail": f"{SUBTYPE_EVIDENCE['citation']} Data S1 artifact SHA-256 verified before classification"})
+    rows.extend([
+        {"check_id": "source_cleanup", "status": "PASS", "expected": "no source/temporary objects", "observed": "PASS", "detail": "candidate staging and any annotation evidence were removed after artifact validation"},
+        {"check_id": "empty_reserved_dirs", "status": "PASS", "expected": "04_results and 05_figures empty", "observed": "empty", "detail": "no 04_scripts created"},
+    ])
+    return rows
+
+
+def verify_carried_forward(accepted_inventory: Mapping[str, str], candidate_inventory: Mapping[str, str], regenerated: set[str]) -> None:
+    for relative, digest in accepted_inventory.items():
+        if relative in regenerated:
+            continue
+        if candidate_inventory.get(relative) != digest:
+            raise TechnicalError(f"accepted artifact was not carried forward byte-identically: {relative}", error_code="derived_carry_forward")
+
+
+def write_derived_report(root: Path, plan: Mapping[str, Any], request: Mapping[str, str], produced: Sequence[str], canonical_hashes: Mapping[str, str], annotation_artifacts: int) -> None:
+    prefix = f"TCGA_{project_code(plan['project_id'])}"
+    system = request.get("subtype_system", "")
+    lines = [
+        f"# {PRODUCT_NAME} run report: {plan['project_id']}", "",
+        "- Status: COMPLETE",
+        f"- Accepted core run: {plan['run_id']} (GDC data release {plan['planning_release']})",
+        "- This generation: local derived publication from the accepted canonical core",
+        f"- Requested sample scope: {request['scope']}; gene type: {gene_type_display(request['gene_type'])}; subtype system: {SUBTYPE_SYSTEM_LABELS.get(system, 'none')}",
+        "- Expression downloads this generation: 0; no GDC API call and no GDC Data Transfer Tool invocation",
+        f"- Published annotation artifacts acquired: {annotation_artifacts}",
+        f"- Canonical raw SHA-256: {canonical_hashes['canonical_raw_sha256']}",
+        f"- Canonical display SHA-256: {canonical_hashes['canonical_display_sha256']}",
+        f"- Added artifacts: {len(produced)}",
+        "- Machine authority: `08_manifest/run_manifest.json`, `08_manifest/artifact_inventory.tsv`, `08_manifest/validation_checks.tsv`, and the subtype assignment record when present.",
+        "- README contains the complete Methods; this report is an execution interpretation and does not create a competing Methods source.", "",
+    ]
+    (root / "06_reports" / f"{prefix}_run_report.md").write_text("\n".join(lines), encoding="utf-8", newline="\n")
+
+
+def subtype_authority(root: Path, project_id: str, plan: Mapping[str, Any], system: str, run_id: str) -> tuple[list[dict[str, str]], bool, str]:
+    """Reuse an accepted assignment record, or acquire the pinned evidence once."""
+    if assignment_path(root, system).is_file():
+        return load_published_assignments(root, project_id, system, plan), False, ""
+    with tempfile.TemporaryDirectory(prefix=".SOP-GDC-001-annotation-", dir=str(root.parent)) as directory:
+        artifact_path, archive_sha256 = acquire_subtype_evidence(Path(directory))
+        authority = read_subtype_workbook(artifact_path)
+    return classify_subtype_assignments(system, plan, authority, run_id), True, archive_sha256
+
+
+def build_derived_candidate(staging: Path, root: Path, project_id: str, plan: Mapping[str, Any], request: Mapping[str, str], metadata: MetadataRun, genes: Sequence[Mapping[str, str]], delivered: Sequence[Mapping[str, str]], run_id: str, started: str) -> dict[str, Any]:
+    """Build a complete candidate generation from the accepted bytes.
+
+    The accepted tree is only read here; every new artifact is written into
+    the candidate staging tree.  The accepted canonical raw/display SHA-256
+    values are re-asserted, and every carried-forward artifact is verified
+    byte-identical before the candidate may be published.
+    """
+    print_stage("Building local derived artifacts")
+    shutil.copytree(root, staging, dirs_exist_ok=True)
+    paths = output_paths(staging, project_id)
+    accepted_inventory = _inventory_map(root)
+    canonical_hashes = {
+        "canonical_raw_sha256": sha256_file(paths["canonical_raw"]),
+        "canonical_display_sha256": sha256_file(paths["canonical_display"]),
+    }
+    for key, path in (("canonical_raw_sha256", paths["canonical_raw"]), ("canonical_display_sha256", paths["canonical_display"])):
+        if accepted_inventory.get(path.relative_to(staging).as_posix()) != canonical_hashes[key]:
+            raise TechnicalError("accepted canonical matrix bytes changed before derived publication", error_code="canonical_core_changed")
+    scope, gene_type, system = request["scope"], request["gene_type"], request["subtype_system"]
+    produced: list[str] = []
+    derived_paths: list[Path] = []
+    expected_derived_genes = [gene for gene in genes if gene_type == "ALL" or gene["gene_type"] == gene_type]
+    if scope != "All samples" or gene_type != "ALL":
+        derived_paths = derived_pair_paths(staging, project_id, scope, gene_type)
+        chosen_sample_ids = {row["sample_submitter_id"] for row in delivered if scope_member(row, scope)}
+        derive_matrix(paths["canonical_raw"], derived_paths[0], gene_type, chosen_sample_ids)
+        derive_matrix(paths["canonical_display"], derived_paths[1], gene_type, chosen_sample_ids)
+        produced.extend(path.relative_to(staging).as_posix() for path in derived_paths)
+    accepted_evidence = plan["manifest"].get("subtype_evidence")
+    accepted_evidence = dict(accepted_evidence) if isinstance(accepted_evidence, Mapping) else {}
+    subtype_outputs: dict[str, Any] | None = None
+    annotation_artifacts = 0
+    evidence_records: dict[str, Any] = {}
+    if system:
+        rows, downloaded, archive_sha256 = subtype_authority(root, project_id, plan, system, run_id)
+        columns = [row["sample_submitter_id"] for row in eligible_primary_samples(plan)]
+        subtype_outputs = write_subtype_outputs(staging, project_id, system, rows, gene_type, genes, columns)
+        annotation_artifacts = 1 if downloaded else 0
+        for class_row in subtype_outputs["classes"]:
+            produced.extend(path.relative_to(staging).as_posix() for path in (class_row["raw"], class_row["display"]))
+        produced.append(subtype_outputs["assignment_path"].relative_to(staging).as_posix())
+        produced.append((subtype_folder(staging, system) / "README.md").relative_to(staging).as_posix())
+        evidence_records[system] = subtype_evidence_record(system, archive_sha256, utc_now()) if downloaded else accepted_evidence[system]
+    # Validate every produced matrix before any authority file is regenerated.
+    if derived_paths:
+        expected_samples = sorted({row["sample_submitter_id"] for row in delivered if scope_member(row, scope)}, key=ascii_sort_key)
+        validate_matrix(derived_paths[0], expected_derived_genes, expected_samples, False)
+        validate_matrix(derived_paths[1], expected_derived_genes, expected_samples, True)
+    if subtype_outputs:
+        for class_row in subtype_outputs["classes"]:
+            validate_matrix(class_row["raw"], expected_derived_genes, class_row["samples"], False)
+            validate_matrix(class_row["display"], expected_derived_genes, class_row["samples"], True)
+    derived_artifacts = sorted(set(text(value) for value in (plan["manifest"].get("derived_artifacts") or [])) | {value for value in produced if value.endswith(".tsv") and value.startswith("03_expression/")})
+    core_run_id = text(plan["manifest"].get("canonical_core_run_id")) or plan["run_id"]
+    new_manifest = dict(plan["manifest"])
+    new_manifest.update({
+        "schema_version": VERSION, "sop_version": VERSION, "run_id": run_id, "candidate_id": run_id, "status": "COMPLETE",
+        "started_at_utc": started, "completed_at_utc": utc_now(),
+        "canonical_core_run_id": core_run_id,
+        **canonical_hashes,
+        "derived_artifacts": derived_artifacts,
+        "subtype_evidence": {**accepted_evidence, **evidence_records},
+        "derived_generation": {
+            "mode": "local_derived_selection",
+            "requested_scope": scope, "requested_gene_type": gene_type, "subtype_system": system,
+            "accepted_baseline": dict(plan["baseline"]),
+            "canonical_core_run_id": core_run_id,
+            "expression_downloads": 0, "annotation_artifacts_acquired": annotation_artifacts,
+            "produced_artifacts": sorted(produced),
+            "created_at_utc": utc_now(),
+        },
+    })
+    json_dump(paths["run_manifest"], new_manifest)
+    checks = derived_validation_rows(plan, metadata, delivered, genes, request, canonical_hashes, subtype_outputs, annotation_artifacts)
+    write_tsv(paths["validation"], VALIDATION_FIELDS, checks)
+    write_readme(staging, metadata, delivered, scope, gene_type, "COMPLETE", paths, derived_paths, checks, genes, subtype=subtype_outputs, core_reuse={"run_id": plan["run_id"]})
+    write_derived_report(staging, plan, request, sorted(produced), canonical_hashes, annotation_artifacts)
+    paths["log"].write_text("\n".join((
+        f"{utc_now()} [EVENT] accepted core run={plan['run_id']}",
+        f"{utc_now()} [EVENT] requested scope={scope} gene_type={gene_type} subtype_system={system or 'none'}",
+        f"{utc_now()} [EVENT] expression downloads=0",
+        f"{utc_now()} [EVENT] annotation artifacts acquired={annotation_artifacts}",
+        f"{utc_now()} [EVENT] status=COMPLETE",
+        f"{utc_now()} [EVENT] final artifacts fixed before inventory",
+    )) + "\n", encoding="utf-8", newline="\n")
+    regenerated = set(produced) | {
+        "README.md",
+        paths["run_manifest"].relative_to(staging).as_posix(),
+        paths["validation"].relative_to(staging).as_posix(),
+        paths["report"].relative_to(staging).as_posix(),
+        paths["log"].relative_to(staging).as_posix(),
+    }
+    expected_inventory = artifact_rows(staging)
+    verify_carried_forward(accepted_inventory, {row["relative_path"]: row["sha256"] for row in expected_inventory}, regenerated)
+    write_tsv(paths["inventory"], ("relative_path", "artifact_role", "size_bytes", "sha256"), expected_inventory)
+    verify_inventory(staging, expected_inventory)
+    paths["success"].write_text(f"status=COMPLETE\nrun_id={run_id}\nartifact_inventory_sha256={sha256_file(paths['inventory'])}\n", encoding="utf-8", newline="\n")
+    return {"produced": sorted(produced), "annotation_artifacts": annotation_artifacts, "subtype": subtype_outputs, "canonical_hashes": canonical_hashes}
+
+
+def execute_reuse(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[], str], root: Path, started: str, run_id: str) -> int:
+    """Additive derived/subtype publication from an accepted COMPLETE core.
+
+    No GDC API call, no DTT invocation, and no expression transfer happens on
+    this path; only a first-time subtype request may acquire the pinned public
+    annotation artifact into transient space.  The accepted tree is never
+    mutated in place: a complete candidate generation is validated and then
+    promoted with the existing atomic pattern.
+    """
+    plan = dispatch.accepted
+    if plan is None:
+        print("UNSAFE_REFUSE: accepted COMPLETE identity is unavailable", file=sys.stderr)
+        return 3
+    staging: Path | None = None
+    metadata: MetadataRun | None = None
+    failure_context: dict[str, Any] = {
+        "failure_stage": "reuse_preflight",
+        "failure_observed_at_utc": "",
+        "request_scope": "",
+        "request_gene_type": "",
+        "request_fingerprint": request_fingerprint(project_id),
+        "evidence_refs": ["08_manifest/run_manifest.json", "08_manifest/artifact_inventory.tsv"],
+        "candidate_or_staging_ref": "",
+        "resume_eligibility": "NOT_APPLICABLE",
+    }
+    try:
+        print_stage("Checking accepted result")
+        inspect_registered_expression_artifacts(root, project_id, plan)
+        print("Accepted COMPLETE result found.")
+        metadata = repair_metadata(plan, dict(plan["manifest"].get("gdc_status") or {}), [], [])
+        for line in reuse_preflight_lines(plan, metadata, root):
+            print(line)
+        genes = load_gene_table()
+        delivered = sorted((row for row in plan["sample_rows"] if row.get("transfer_status") == "DELIVERED"), key=lambda row: ascii_sort_key(row["sample_submitter_id"]))
+        selection = choose_scope_and_gene(metadata, input_fn, mode="reuse")
+        if selection is None:
+            print_cancelled(reuse=True)
+            return 3
+        scope, gene_type = selection
+        proceed, subtype_system = choose_reuse_subtype(scope, input_fn)
+        if not proceed:
+            print_cancelled(reuse=True)
+            return 3
+        request = {"scope": scope, "gene_type": gene_type, "subtype_system": subtype_system}
+        failure_context.update({
+            "request_scope": scope, "request_gene_type": gene_type,
+            "request_fingerprint": request_fingerprint(project_id, scope, gene_type),
+        })
+        if not confirm_proceed(input_fn):
+            print_cancelled(reuse=True)
+            return 3
+        expected = expected_derived_artifacts(root, project_id, request)
+        if not expected:
+            print_reuse_results(root, len(delivered), len(plan["selected_by_sample"]), annotation_artifacts=0, produced=[])
+            print("Requested selection matches the accepted canonical pair; nothing was added.")
+            return 0
+        present = [path for path in expected if path.exists()]
+        if present and len(present) != len(expected):
+            missing = [path.relative_to(root).as_posix() for path in expected if not path.exists()]
+            raise ReviewError(f"existing derived selection is incomplete: {', '.join(missing)}", error_code="incomplete_existing_derived_selection")
+        failure_context["failure_stage"] = "derived_build"
+        staging = root.parent / f".SOP-GDC-001_TCGA_{project_code(project_id)}_{run_id}.staging"
+        staging.mkdir(parents=True, exist_ok=False)
+        failure_context.update({
+            "candidate_or_staging_ref": staging.relative_to(root.parent).as_posix(),
+            "resume_eligibility": "NO",
+            "evidence_refs": [f"{staging.relative_to(root.parent).as_posix()}/08_manifest/run_manifest.json"],
+            "failure_stage": "derived_validation",
+        })
+        build = build_derived_candidate(staging, root, project_id, plan, request, metadata, genes, delivered, run_id, started)
+        if present:
+            differing = [path.relative_to(root).as_posix() for path in expected if (staging / path.relative_to(root)).read_bytes() != path.read_bytes()]
+            if differing:
+                raise ReviewError(f"existing derived artifact conflicts with the requested selection: {differing[0]}", error_code="conflicting_derived_artifact")
+            shutil.rmtree(staging)
+            staging = None
+            print_reuse_results(root, len(delivered), len(plan["selected_by_sample"]), annotation_artifacts=0, produced=[])
+            print("All requested derived artifacts are already available byte-identically; the accepted result is unchanged.")
+            return 0
+        failure_context["failure_stage"] = "derived_publication"
+        promote_derived_generation(root, staging, plan, run_id)
+        staging = None
+        print(f"PASS: {PRODUCT_NAME} {VERSION} published {root} (COMPLETE)")
+        print_reuse_results(root, len(delivered), len(plan["selected_by_sample"]), annotation_artifacts=build["annotation_artifacts"], produced=build["produced"])
+        return 0
+    except KeyboardInterrupt:
+        error = ReviewError("reuse interrupted before derived publication", error_code="keyboard_interrupt")
+        write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
+        print_failure(FAILURE_STEP_NAMES.get(text(failure_context.get("failure_stage")), "execution"), error.state, error.error_code, str(error), evidence=failure_evidence_path(Path.home(), project_id, run_id, error.state))
+        return 3
+    except ReviewError as error:
+        if staging is not None and text(failure_context.get("failure_stage")) == "derived_validation":
+            shutil.rmtree(staging, ignore_errors=True)
+            staging = None
+        write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
+        print_failure(FAILURE_STEP_NAMES.get(text(failure_context.get("failure_stage")), "execution"), error.state, error.error_code, str(error), evidence=failure_evidence_path(Path.home(), project_id, run_id, error.state))
+        return 3
+    except SOPError as error:
+        write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
+        print_failure(FAILURE_STEP_NAMES.get(text(failure_context.get("failure_stage")), "execution"), error.state, error.error_code, str(error), evidence=failure_evidence_path(Path.home(), project_id, run_id, error.state))
+        return 1
 
 
 def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[], str], api_client: GDCClient, root: Path, started: str, run_id: str) -> int:
@@ -2777,10 +3708,9 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
         chosen_sample_ids = {row["sample_submitter_id"] for row in delivered if scope_member(row, scope)}
         derived_paths: list[Path] = []
         if scope != "All samples" or gene_type != "ALL":
-            prefix = f"TCGA_{project_code(project_id)}_{SCOPE_SLUGS[scope]}_{gene_type if gene_type != 'ALL' else 'all_genes'}"
-            derived_paths = [paths["canonical_raw"].parent / f"{prefix}_unstranded_raw_counts.tsv", paths["canonical_display"].parent / f"{prefix}_log2_fpkm_uq_plus_1.tsv"]
-            derive_matrix(paths["canonical_raw"], derived_paths[0], scope, gene_type, chosen_sample_ids)
-            derive_matrix(paths["canonical_display"], derived_paths[1], scope, gene_type, chosen_sample_ids)
+            derived_paths = derived_pair_paths(staging, project_id, scope, gene_type)
+            derive_matrix(paths["canonical_raw"], derived_paths[0], gene_type, chosen_sample_ids)
+            derive_matrix(paths["canonical_display"], derived_paths[1], gene_type, chosen_sample_ids)
         status_value = "COMPLETE" if len(delivered) == len(metadata.selected_files) else "PARTIAL"
         universe_payload = source_universe_payload(metadata)
         universe_hash = stable_sha256(universe_payload)
@@ -2816,6 +3746,9 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
         write_tsv(paths["validation"], VALIDATION_FIELDS, checks)
         json_dump(paths["run_manifest"], {
             "schema_version": VERSION, "sop_name": PRODUCT_NAME, "sop_version": VERSION, "run_id": run_id, "candidate_id": run_id, "repair": None,
+            "canonical_core_run_id": run_id,
+            "canonical_raw_sha256": sha256_file(paths["canonical_raw"]), "canonical_display_sha256": sha256_file(paths["canonical_display"]),
+            "derived_generation": None, "subtype_evidence": {},
             "request_fingerprint": failure_context["request_fingerprint"],
             "status": status_value, "project_id": project_id, "output_root": str(root), "started_at_utc": started, "completed_at_utc": utc_now(),
             "gdc_status": metadata.state, "gdc_data_release": metadata.state["data_release_version"], "planning_release": metadata.state["data_release_version"], "expression_contract": EXPRESSION_FILTER,
@@ -2949,10 +3882,9 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         chosen_sample_ids = {row["sample_submitter_id"] for row in delivered if scope_member(row, plan["scope"])}
         derived_paths: list[Path] = []
         if plan["scope"] != "All samples" or plan["gene_type"] != "ALL":
-            prefix = f"TCGA_{project_code(project_id)}_{SCOPE_SLUGS[plan['scope']]}_{plan['gene_type'] if plan['gene_type'] != 'ALL' else 'all_genes'}"
-            derived_paths = [paths["canonical_raw"].parent / f"{prefix}_unstranded_raw_counts.tsv", paths["canonical_display"].parent / f"{prefix}_log2_fpkm_uq_plus_1.tsv"]
-            derive_matrix(paths["canonical_raw"], derived_paths[0], plan["scope"], plan["gene_type"], chosen_sample_ids)
-            derive_matrix(paths["canonical_display"], derived_paths[1], plan["scope"], plan["gene_type"], chosen_sample_ids)
+            derived_paths = derived_pair_paths(staging, project_id, plan["scope"], plan["gene_type"])
+            derive_matrix(paths["canonical_raw"], derived_paths[0], plan["gene_type"], chosen_sample_ids)
+            derive_matrix(paths["canonical_display"], derived_paths[1], plan["gene_type"], chosen_sample_ids)
         status_value = "COMPLETE" if len(delivered) == len(plan["planned_sample_ids"]) else "PARTIAL"
         attempted_file_ids = {text(record.get("file_id")) for record in attempts if record.get("file_id")}
         attempted_sample_ids = [sample_id for sample_id in plan["failed_sample_ids"] if plan["selected_by_sample"][sample_id]["file_id"] in attempted_file_ids or plan["selected_by_sample"][sample_id]["file_id"] in new_source_ids]
@@ -2983,6 +3915,9 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         write_tsv(paths["validation"], VALIDATION_FIELDS, checks)
         new_run_manifest = {
             "schema_version": VERSION, "sop_name": PRODUCT_NAME, "sop_version": VERSION, "run_id": run_id, "candidate_id": run_id,
+            "canonical_core_run_id": run_id,
+            "canonical_raw_sha256": sha256_file(paths["canonical_raw"]), "canonical_display_sha256": sha256_file(paths["canonical_display"]),
+            "derived_generation": None, "subtype_evidence": {},
             "request_fingerprint": failure_context["request_fingerprint"],
             "status": status_value, "project_id": project_id, "output_root": str(root), "started_at_utc": started, "completed_at_utc": utc_now(),
             "gdc_status": current_state, "gdc_data_release": current_state["data_release_version"], "planning_release": plan["planning_release"], "current_repair_execution_release": current_state["data_release_version"], "expression_contract": EXPRESSION_FILTER,
@@ -3045,6 +3980,11 @@ def execute_run(project_id: str, input_fn: Callable[[], str] | None = None, clie
         print_failure("preflight", "UNSAFE_REFUSE", "unsafe_existing_state", f"{dispatch.reason}; no network or mutation.", evidence=None)
         return 3
     started, run_id = utc_now(), new_run_id()
+    # An accepted COMPLETE result is reused locally: the derived path makes no
+    # GDC API call and never constructs a transfer client, so no expression
+    # data can be reacquired by routing here.
+    if dispatch.outcome == "CORE_REUSE":
+        return execute_reuse(project_id, dispatch, input_fn, root, started, run_id)
     api_client = client or GDCClient()
     if dispatch.outcome in {"PARTIAL_REPAIR"} or (dispatch.outcome == "RESUME" and dispatch.accepted is not None):
         return execute_repair(project_id, dispatch, input_fn, api_client, root, started, run_id)
@@ -3077,12 +4017,24 @@ Home-only management commands:
 
 Routine TCGA project run:
   Use one exact ID such as SOP-GDC-001 TCGA-BRCA.
-  The run performs metadata preflight, asks for a sample scope and a gene type
-  through numbered menus (Q or Quit cancels; exact GENCODE v36 gene_type
+  A new project performs metadata preflight, asks for a sample scope and a gene
+  type through numbered menus (Q or Quit cancels; exact GENCODE v36 gene_type
   strings remain accepted), then asks Proceed [P] / Quit [Q] before expression
   data are downloaded.
   Canonical all-samples/all-genes raw and display matrices are always made;
   a non-default selection adds its corresponding derived raw/display pair.
+
+Accepted COMPLETE core reuse:
+  When an accepted COMPLETE result already exists, the same command opens local
+  derived-selection mode instead: the accepted canonical matrices are verified
+  and reused, the GDC Data Transfer Tool is not invoked, and expression
+  downloads are 0.  The menu adds a derived sample-scope/gene-type pair and,
+  for All samples, All tumors, or Primary, an optional TCGA-BRCA subtype
+  system (Clinical receptor or PAM50) limited to Primary Tumor columns.
+  A first-time subtype request acquires only the pinned published annotation
+  evidence; repeating an identical selection is a no-op.  An accepted PARTIAL
+  result still continues its repair path first.
+
   Stages are shown as [STAGE] lines and transfer progress as
   "Downloaded: n/m samples" at a 50-sample interval plus the final count.
 
@@ -3133,7 +4085,7 @@ Examples:
   SOP-GDC-001 --version
   SOP-GDC-001 --list
   SOP-GDC-001 TCGA-BRCA
-  SOP-GDC-001 --upgrade --from ~/Downloads/SOP-GDC-001-v1.1.0.tar.gz
+  SOP-GDC-001 --upgrade --from ~/Downloads/SOP-GDC-001-v1.2.0.tar.gz
 
 Boundaries:
   Supported runtimes are WSL2 x86_64 and native macOS arm64 (macOS >=14).

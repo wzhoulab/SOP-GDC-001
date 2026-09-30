@@ -1,0 +1,6 @@
+tests/test_sop_gdc_001.py                Ran 38 tests in 6.017s OK 
+tests/test_stage5_lifecycle.py           Ran 27 tests in 8.165s OK 
+tests/test_stage6_platform.py            Ran 8 tests in 0.325s OK 
+tests/test_stage7_management.py          Ran 13 tests in 0.009s OK 
+tests/test_stage_b_reuse.py              Ran 13 tests in 19.828s OK 
+tests/test_stage_b_subtype.py            Ran 8 tests in 11.493s OK 

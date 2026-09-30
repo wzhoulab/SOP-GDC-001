@@ -1,0 +1,34 @@
+candidate_archive: SOP-GDC-001-v1.2.0.tar.gz
+candidate_sha256: a16cd6085d2006aded118c1598755c1a109e454600c81989e5f8bde0c1a02237
+candidate_bytes: 33201558
+sidecar: a16cd6085d2006aded118c1598755c1a109e454600c81989e5f8bde0c1a02237  SOP-GDC-001-v1.2.0.tar.gz
+build_note: deterministic rebuild from the final source state reproduced the same archive SHA-256
+
+== internal payload ==
+manifest_format_version: 2
+sop_version: 1.2.0
+minimum_python: 3.11
+manifest_files: 20
+engine: engine/SOP_GDC_001_v1.2.0.py
+gencode_table_sha256: ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355
+gencode_data_rows: 60660
+dtt_sha256_by_platform: {"macos-arm64": "c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b", "wsl2-x86_64": "1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96"}
+inner_sha256sums: 20/20 OK
+
+== isolated install verification (fresh isolated HOME) ==
+install: Installed: SOP-GDC-001 1.2.0
+installed --version: SOP-GDC-001 1.2.0
+installed --doctor: DOCTOR: PASS
+installed manifest active_release: 1.2.0
+
+== installed first-time PAM50 subtype from an accepted core (real pinned artifact) ==
+Status: COMPLETE; delivered 16/16 samples (accepted core reused).
+Expression downloads this run: 0; published annotation artifacts acquired: 1.
+subtype artifact_sha256: a14aafe4acc0700d4d0a40032904380988ba266b3d226ee8e8540df0cc8d623f
+subtype archive_sha256_observed: a78a92ecc4f9ba20fcb4526fa4dac72e2acdf9cbc84890c0b6c8d3818c9d511e
+expression_downloads: 0
+annotation_artifacts_acquired: 1
+canonical_core_run_id: fixture-1.2.0-run
+derived_artifacts: 12
+subtype_matrices: 12
+published_xlsx_count: 0

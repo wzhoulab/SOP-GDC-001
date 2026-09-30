@@ -3,6 +3,49 @@
 This changelog records version-level changes that affect users. It does not
 replace the release identity, run records, or validation evidence.
 
+## 1.2.0 — development candidate
+
+Status: development candidate under Stage B (issue #6). Not a Formal release;
+v1.1.0 remains the Current Formal release until a later authorized release
+stage. The acquisition/harmonization scientific contract, COMPLETE/PARTIAL
+semantics, sample identity, GENCODE v36 axis, values, and supported platforms
+are unchanged.
+
+### User-visible changes
+
+- An accepted `COMPLETE` result is now a reusable canonical core. Running the
+  same project again opens local derived-selection mode: the accepted canonical
+  raw and display matrices keep exactly their accepted bytes, the GDC Data
+  Transfer Tool is not invoked, and expression downloads are reported as `0`.
+  Additional sample-scope/gene-type raw and display pairs are published from the
+  accepted core, and previously accepted derived/subtype outputs are carried
+  forward byte-identically.
+- TCGA-BRCA subtype pilot: two independent systems, Clinical receptor and
+  published PAM50, can be generated from an accepted `COMPLETE` core for the
+  `All samples`, `All tumors`, and `Primary` scopes. One system choice produces
+  all class matrices plus `Unclassified` under `03_expression/pam50/` or
+  `03_expression/clinical_receptor/`, each with a short folder README. Subtype
+  matrices contain only eligible Primary Tumor columns.
+- Subtype classifications come only from the pinned published annotation
+  (Thennavan et al., *Cell Genomics* 2021, Data S1 `mmc2.xlsx`); the artifact
+  SHA-256 is verified before any value is consumed, the raw workbook is never
+  published or redistributed, and each column keeps its raw value and reason in
+  `08_manifest/subtype_assignments_<system>.tsv`. First-time subtype generation
+  acquires only that annotation evidence; later requests reuse the accepted
+  assignment record locally and do not reclassify or refetch.
+- An identical selection that is already present is reported as already
+  available and changes nothing. A conflicting, incomplete, or unregistered
+  expression artifact is refused without overwriting the accepted tree, and an
+  accepted-baseline change before publication refuses cleanly.
+- The researcher-facing gene type is now `All`; the internal machine/scientific
+  token remains `ALL`.
+- An accepted `PARTIAL` result still continues its repair path first; subtype
+  and additive derived publication require a complete core.
+- `run_manifest.json` records the stable core identity
+  (`canonical_core_run_id`, `canonical_raw_sha256`, `canonical_display_sha256`)
+  and the current `derived_generation` operation, using the single existing
+  manifest/inventory/SUCCESS authority.
+
 ## 1.1.0 — Current Formal release
 
 Status: released. The annotated `v1.1.0` tag and the matching
