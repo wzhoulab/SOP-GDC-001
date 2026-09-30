@@ -72,6 +72,29 @@ class SubtypeScienceTests(unittest.TestCase):
             self.assertEqual(sop.choose_reuse_subtype("TCGA-BRCA", "All tumors", lambda: "2"), (True, "clinical_receptor"))
             self.assertEqual(sop.choose_reuse_subtype("TCGA-BRCA", "All samples", lambda: "1"), (True, ""))
 
+    def test_same_system_different_gene_type_publishes_and_reuses_assignment(self):
+        code, _, stderr = self.run_reuse(["3", "2", "3", "P"])  # Primary + protein_coding + PAM50
+        self.assertEqual(code, 0, stderr)
+        assignment = sop.assignment_path(self.root, "pam50")
+        digest = sop.sha256_file(assignment)
+        protein_matrix = sop.subtype_matrix_paths(self.root, "TCGA-BRCA", "pam50", "luminal_a", "protein_coding")[0]
+        self.assertTrue(protein_matrix.is_file())
+        code, stdout, stderr = self.run_reuse(["3", "3", "3", "P"])  # Primary + lncRNA + PAM50
+        self.assertEqual(code, 0, stderr)
+        self.assertIn("published annotation artifacts acquired: 0", stdout)
+        self.assertIn("Expression downloads this run: 0", stdout)
+        lncrna_matrix = sop.subtype_matrix_paths(self.root, "TCGA-BRCA", "pam50", "luminal_a", "lncRNA")[0]
+        self.assertTrue(lncrna_matrix.is_file(), "the same system with another gene type must publish its class matrices")
+        self.assertTrue(protein_matrix.is_file(), "the earlier gene-type matrices must remain")
+        for path in sop.derived_pair_paths(self.root, "TCGA-BRCA", "Primary", "lncRNA"):
+            self.assertTrue(path.is_file(), "the requested derived pair must publish with the subtype matrices")
+        self.assertEqual(sop.sha256_file(assignment), digest, "the accepted assignment record must be reused byte-identically")
+        folder_readme = (sop.subtype_folder(self.root, "pam50") / "README.md").read_text(encoding="utf-8")
+        self.assertIn("the matrix file name records that gene type", folder_readme)
+        code, stdout, _ = self.run_reuse(["3", "3", "3", "P"])  # exact repeat of the lncRNA request
+        self.assertEqual(code, 0)
+        self.assertIn("already available byte-identically", stdout)
+
     # ---- parser structure --------------------------------------------
     def test_workbook_structure_refusals(self):
         base = F.workbook_records()

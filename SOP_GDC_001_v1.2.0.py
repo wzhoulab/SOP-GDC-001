@@ -2421,18 +2421,35 @@ def subtype_matrix_paths(root: Path, project_id: str, system: str, slug: str, ge
     return [folder / f"{prefix}_unstranded_raw_counts.tsv", folder / f"{prefix}_log2_fpkm_uq_plus_1.tsv"]
 
 
-def expected_derived_artifacts(root: Path, project_id: str, request: Mapping[str, str]) -> list[Path]:
-    expected: list[Path] = []
+def expected_derived_units(root: Path, project_id: str, request: Mapping[str, str]) -> tuple[list[list[Path]], list[Path]]:
+    """Return (selection units, system records) for a reuse request.
+
+    A selection unit is a set of artifacts that is produced together and must be
+    wholly absent or wholly present; partial presence is an incomplete existing
+    selection.  The derived pair is one unit and a system's per-gene-type class
+    matrices are one unit.  The system-level records (assignment record and
+    folder README) are shared by every gene-type generation of that system, are
+    regenerated from the accepted authority, and therefore never count as an
+    incomplete selection on their own.
+    """
+    units: list[list[Path]] = []
     scope, gene_type = request["scope"], request["gene_type"]
     if scope != "All samples" or gene_type != "ALL":
-        expected.extend(derived_pair_paths(root, project_id, scope, gene_type))
+        units.append(derived_pair_paths(root, project_id, scope, gene_type))
+    records: list[Path] = []
     system = request.get("subtype_system", "")
     if system:
+        unit: list[Path] = []
         for slug, _ in SUBTYPE_CLASSES[system]:
-            expected.extend(subtype_matrix_paths(root, project_id, system, slug, gene_type))
-        expected.append(subtype_folder(root, system) / "README.md")
-        expected.append(assignment_path(root, system))
-    return expected
+            unit.extend(subtype_matrix_paths(root, project_id, system, slug, gene_type))
+        units.append(unit)
+        records.extend([assignment_path(root, system), subtype_folder(root, system) / "README.md"])
+    return units, records
+
+
+def expected_derived_artifacts(root: Path, project_id: str, request: Mapping[str, str]) -> list[Path]:
+    units, records = expected_derived_units(root, project_id, request)
+    return [path for unit in units for path in unit] + list(records)
 
 
 def registered_expression_paths(root: Path, project_id: str, plan: Mapping[str, Any]) -> set[str]:
@@ -2469,7 +2486,7 @@ def inspect_registered_expression_artifacts(root: Path, project_id: str, plan: M
                 raise ReviewError(f"accepted subtype folder is missing for {system}", error_code="incomplete_existing_derived_selection")
 
 
-def subtype_folder_readme(project_id: str, system: str, gene_type: str, partitions: Mapping[str, Sequence[str]], column_count: int) -> str:
+def subtype_folder_readme(project_id: str, system: str, partitions: Mapping[str, Sequence[str]], column_count: int) -> str:
     label = SUBTYPE_SYSTEM_LABELS[system]
     class_lines = [
         f"- {class_label}: {len(partitions.get(slug, []))} matrix column(s)"
@@ -2491,7 +2508,7 @@ def subtype_folder_readme(project_id: str, system: str, gene_type: str, partitio
         "",
         f"Columns: the {column_count} eligible Primary Tumor samples of the accepted COMPLETE core; Normal, Recurrent, and Metastatic samples are never included.",
         f"{scope_rule} `Unclassified` means the published evidence was missing, unresolved, conflicting, or outside the selected taxonomy; the exact reason is preserved per column in `../../08_manifest/subtype_assignments_{system}.tsv`.",
-        f"Gene axis: the requested gene type ({gene_type_display(gene_type)}) on the GENCODE v36 five-column axis. A class with no eligible sample remains a valid header-only matrix.",
+        f"Gene axis: each matrix carries its requested gene type on the GENCODE v36 five-column axis and the matrix file name records that gene type. A class with no eligible sample remains a valid header-only matrix.",
         f"Machine record: `../../08_manifest/subtype_assignments_{system}.tsv`.",
         "",
     ))
@@ -2512,7 +2529,7 @@ def write_subtype_outputs(root: Path, project_id: str, system: str, assignments:
         derive_matrix(canonical_display, display_path, gene_type, set(samples))
         classes.append({"slug": slug, "label": label, "samples": list(samples), "raw": raw_path, "display": display_path})
     write_tsv(assignment_path(root, system), SUBTYPE_ASSIGNMENT_FIELDS, assignments)
-    (folder / "README.md").write_text(subtype_folder_readme(project_id, system, gene_type, partitions, len(assignments)), encoding="utf-8", newline="\n")
+    (folder / "README.md").write_text(subtype_folder_readme(project_id, system, partitions, len(assignments)), encoding="utf-8", newline="\n")
     return {"system": system, "label": SUBTYPE_SYSTEM_LABELS[system], "classes": classes, "assignments": len(assignments), "assignment_path": assignment_path(root, system)}
 
 
@@ -3560,14 +3577,15 @@ def execute_reuse(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[
         if not confirm_proceed(input_fn):
             print_cancelled(reuse=True)
             return 3
-        expected = expected_derived_artifacts(root, project_id, request)
+        units, records = expected_derived_units(root, project_id, request)
+        expected = [path for unit in units for path in unit] + list(records)
         if not expected:
             print_reuse_results(root, len(delivered), len(plan["selected_by_sample"]), annotation_artifacts=0, produced=[])
             print("Requested selection matches the accepted canonical pair; nothing was added.")
             return 0
-        present = [path for path in expected if path.exists()]
-        if present and len(present) != len(expected):
-            missing = [path.relative_to(root).as_posix() for path in expected if not path.exists()]
+        partial_units = [unit for unit in units if any(path.exists() for path in unit) and not all(path.exists() for path in unit)]
+        if partial_units:
+            missing = [path.relative_to(root).as_posix() for unit in partial_units for path in unit if not path.exists()]
             raise ReviewError(f"existing derived selection is incomplete: {', '.join(missing)}", error_code="incomplete_existing_derived_selection")
         failure_context["failure_stage"] = "derived_build"
         staging = root.parent / f".SOP-GDC-001_TCGA_{project_code(project_id)}_{run_id}.staging"
@@ -3579,10 +3597,12 @@ def execute_reuse(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[
             "failure_stage": "derived_validation",
         })
         build = build_derived_candidate(staging, root, project_id, plan, request, metadata, genes, delivered, run_id, started)
+        present = [path for path in expected if path.exists()]
         if present:
-            differing = [path.relative_to(root).as_posix() for path in expected if (staging / path.relative_to(root)).read_bytes() != path.read_bytes()]
+            differing = [path.relative_to(root).as_posix() for path in present if (staging / path.relative_to(root)).read_bytes() != path.read_bytes()]
             if differing:
                 raise ReviewError(f"existing derived artifact conflicts with the requested selection: {differing[0]}", error_code="conflicting_derived_artifact")
+        if len(present) == len(expected):
             shutil.rmtree(staging)
             staging = None
             print_reuse_results(root, len(delivered), len(plan["selected_by_sample"]), annotation_artifacts=0, produced=[])
