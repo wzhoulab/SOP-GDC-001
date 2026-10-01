@@ -1,0 +1,44 @@
+Native local-reuse witness and negative controls
+
+Both new derived publication and exact repeat invoked the unmodified installed
+SOP-GDC-001 TCGA-CHOL command through /usr/bin/sandbox-exec using:
+  (version 1)
+  (allow default)
+  (deny network*)
+  (deny process-exec (literal "<installed-native-DTT>"))
+<installed-native-DTT> = <workspace>/_validation/SOP-GDC-001/stage-c-v120-mac/home-native/.local/share/SOP-GDC-001/releases/1.2.0/dtt/macos-arm64/gdc-client
+No production code, installed binary, persistent system policy or credentials
+were changed. DTT path is the exact manifest-owned native payload, not a PATH tool.
+
+Negative controls of these restrictions:
+  Python socket.connect_ex(('1.1.1.1',443)) under deny network*: errno 1 (EPERM)
+  exact installed native DTT --version under deny process-exec:
+    returncode 71; stderr contains Operation not permitted
+Both controls met their expected denial assertions.
+
+Installed derived request: All tumors / protein_coding / Proceed
+  exit 0; COMPLETE; 44/44 accepted expression samples retained
+  expression downloads 0; annotation artifacts acquired 0
+  two derived outputs: 35 columns, 19,962 GENCODE protein_coding rows
+  independent full-row/value/axis audit PASS
+  stable core 20261001T025004Z_2738c517 and canonical bytes unchanged
+  new accepted generation 20261001T025426Z_c180785d
+  accepted manifest/inventory/SUCCESS verify PASS
+
+Identical installed repeat under the same restrictions:
+  exit 0; already available byte-identically; expression/annotation acquisitions 0
+  complete accepted tree: 20/20 file paths and hashes identical
+  manifest/inventory/SUCCESS and accepted generation identical
+
+Q cancellation under the same restrictions:
+  exit 3; Cancelled / STOPPED_FOR_REVIEW / user_quit; no FAIL summary
+  accepted tree still matches all 20/20 file paths and hashes
+No Clinical receptor or PAM50 selection menu appeared for CHOL.
+
+Generation retention comparison against 18-file fresh baseline:
+  11 prior source/metadata/annotation/canonical files unchanged
+  seven generation authority/check/report files updated as normal
+  two new derived files added
+The first ad-hoc expected-change set omitted validation_checks.tsv; corrected
+after identifying normal generation-check publication, not a product defect.
+Exact corrected comparison PASS; no scientific assertion weakened.

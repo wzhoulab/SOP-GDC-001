@@ -1,0 +1,43 @@
+Native installed-entry lifecycle qualification, frozen candidate df316ec7...
+All commands used native Python 3.12.4 and the controlled PATH in PLATFORM_IDENTITY.txt.
+Isolated Homes only; no everyday installation or result tree touched.
+
+home-native:
+  extracted reconstructed bundle ./SOP-GDC-001 --install: exit 0, Installed 1.2.0
+  installed --version: SOP-GDC-001 1.2.0
+  installed --doctor: DOCTOR: PASS
+  installed --status: Active 1.2.0; Available 1.2.0; macos-arm64; HEALTHY
+
+home-lifecycle:
+  actual Formal v1.1.0 install/version/doctor/status: see formal-installed.txt
+  installed --upgrade --from <validation>/reconstructed-candidate/SOP-GDC-001-v1.2.0.tar.gz:
+    exit 0, Upgraded: SOP-GDC-001 1.1.0 -> 1.2.0
+  --version: SOP-GDC-001 1.2.0
+  --doctor: PASS
+  --status: Active 1.2.0; Available 1.2.0, 1.1.0; macos-arm64; HEALTHY
+  --rollback: exit 0, Rolled back: SOP-GDC-001 1.2.0 -> 1.1.0
+  --version: SOP-GDC-001 1.1.0
+  --doctor: PASS
+  --status: Active 1.1.0; Available 1.1.0, 1.2.0; macos-arm64;
+    LEGACY_ACTIVE_PLATFORM_SUPPORT_NOT_ASSERTED
+  --upgrade --from <same exact reconstructed archive>:
+    exit 0, Reactivated: SOP-GDC-001 1.1.0 -> 1.2.0
+  --version: SOP-GDC-001 1.2.0
+  --doctor: PASS
+  --status: Active 1.2.0; Available 1.2.0, 1.1.0; macos-arm64; HEALTHY
+  --uninstall, N: exit 0, cancelled, no files changed
+  --uninstall, Y: exit 0, Uninstalled: SOP-GDC-001
+  stable command absent afterwards; product-owned programs removed.
+  retained unrelated-retention-sentinel.txt SHA256:
+    a374e67123679671731a6d362631ac6dc164510ca2a96e9462e63398b18ec7e6
+  retained Lab_Project/retention-sentinel.txt SHA256:
+    9fce30b431bb2a4d1e9c08270acc7eeed8b41dbb14c8354039f933cfa8de2adc
+  actual CHOL result tree in independent home-native: all 20 file hashes
+    unchanged, established by no-op and post-uninstall/cancel snapshots.
+
+Installed Doctors observed native arm64 runtime but sysctl was unavailable in
+the restricted diagnostic sandbox. Separate permitted read-only sysctl check
+confirmed hw.optional.arm64=1 and sysctl.proc_translated=0; no Rosetta claim.
+Doctor validated both pinned DTT payload hashes and native 2.3 runtime;
+foreign WSL payload correctly NOT_EXECUTED_FOREIGN_PAYLOAD.
+<validation> = <workspace>/_validation/SOP-GDC-001/stage-c-v120-mac

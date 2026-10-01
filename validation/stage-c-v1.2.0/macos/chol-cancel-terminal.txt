@@ -1,0 +1,24 @@
+[STAGE] Checking accepted result...
+Accepted COMPLETE result found.
+Project: TCGA-CHOL
+Output: <workspace>/_validation/SOP-GDC-001/stage-c-v120-mac/home-native/Lab_Project/Public_GDC/TCGA_CHOL
+Accepted core run: 20261001T025426Z_c180785d
+GDC release: 46.0 (2026-08-10)
+Delivered expression samples: 44
+Primary Tumor samples eligible for subtype output: 35
+Mode: local derived selection from the accepted COMPLETE core (no expression download).
+The accepted canonical raw and display matrices stay byte-identical.
+A first-time subtype request may acquire only the pinned published annotation evidence.
+No expression data are downloaded and the GDC Data Transfer Tool is not invoked.
+Sample scope or Quit [Q]:
+  1. All samples
+  2. All tumors
+  3. Primary
+  4. Relapse and metastasis
+  5. Normal
+
+Selection:
+Q
+Cancelled: SOP-GDC-001 did not start; the formal action was not executed.
+State: STOPPED_FOR_REVIEW; user_quit
+The accepted COMPLETE result remains unchanged.

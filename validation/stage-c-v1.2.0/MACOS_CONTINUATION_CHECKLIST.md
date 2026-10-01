@@ -1,4 +1,11 @@
-# Stage C macOS arm64 continuation checklist
+# Stage C macOS arm64 continuation checklist — execution completed
+
+Native execution is now recorded in `macos/MACOS_STAGE_C_REPORT.md`, pending
+reviewer acceptance. Direct user instructions and Issue #7 amendment
+5923633922 replaced the unavailable transfer dependencies with deterministic
+candidate reconstruction and a new isolated **macOS Stage C qualification
+reconstruction**. The builder reproduced the exact frozen archive digest;
+this does not create a new candidate identity or historical WSL tree identity.
 
 Issue #7 requires focused native macOS arm64 qualification for the affected
 v1.2.0 paths. No macOS hardware is reachable from the WSL Stage C execution
@@ -18,11 +25,9 @@ until these are done and recorded on Issue #7.
   after two bounded Stage C product fixes (non-BRCA subtype-menu gate; same
   system additional gene-type publication + gene-type-neutral subtype folder
   README; generated folder README is documentation, not a conflict), so it supersedes candidate `bc7197c6...`.
-- Real accepted COMPLETE validation tree for reuse: the TCGA-CHOL tree produced
-  by the WSL Stage C fresh regression. WSL path:
-  `/home/yangeforever/SOP_GDC_Validation/stage-c-v1.2.0/home/Lab_Project/Public_GDC/TCGA_CHOL`
-  Copy it **byte-for-byte** (for example `tar` + `shasum` verification); do not
-  regenerate or re-download it.
+- Real COMPLETE validation tree for reuse: the newly authorized macOS Stage C
+  qualification reconstruction, generated through installed final v1.2.0
+  using TCGA-CHOL / All samples / All. Historical WSL transfer is not required.
 - Optional formal prerequisite: the published v1.1.0 archive
   (`SOP-GDC-001-v1.1.0.tar.gz`, SHA-256
   `7cd12d9955a34a68b9dd44ecbea56349e28cdb939563a38f9a2d105df6e8497f`) for the
@@ -32,7 +37,8 @@ until these are done and recorded on Issue #7.
 
 - Native macOS arm64, macOS >= 14, native arm64 `python3` >= 3.11 as the first
   `python3` in the calling `PATH` (Rosetta and Intel are unsupported).
-- Network access for the annotation first-fetch check only.
+- Network access for the authorized real fresh CHOL acquisition and annotation
+  first-fetch check; plain local reuse and no-op require neither network nor DTT.
 
 ## Steps
 
@@ -49,8 +55,8 @@ until these are done and recorded on Issue #7.
    archive, then run the v1.2.0 bundle root `./SOP-GDC-001 --upgrade`; confirm
    `1.1.0 -> 1.2.0`, v1.1.0 retained, `--version` 1.2.0, `--doctor` PASS, and
    `--rollback` returns to 1.1.0.
-4. Place the byte-identical accepted CHOL tree at
-   `$ISOLATED_HOME/Lab_Project/Public_GDC/TCGA_CHOL`; before any mutation verify
+4. Run installed TCGA-CHOL / All samples / All in an empty isolated Home.
+   Record actual release/timing/counts/core identity; after COMPLETE verify
    its `SUCCESS`/`artifact_inventory.tsv` binding with
    `python3 validation/stage-c-v1.2.0/audit_stage_c_context.py --root <tree>
    --project TCGA-CHOL --mode fresh`.
@@ -65,7 +71,7 @@ until these are done and recorded on Issue #7.
    Re-run the identical request and confirm the already-available no-op leaves
    manifest/SUCCESS/artifact bytes unchanged (`--expect-unchanged`).
 6. Focused subtype parser/classifier coverage natively:
-   `python3 tests/test_stage_b_subtype.py` (9 tests) and
+   `python3 tests/test_stage_b_subtype.py` (11 tests at the final source) and
    `python3 tests/test_stage_b_reuse.py` (13 tests).
 7. With network access, perform a real pinned annotation fetch/hash/parse check
    without publishing the workbook:

@@ -1,8 +1,12 @@
-# Native macOS Stage C continuation — in progress
+# Native macOS Stage C qualification — completed execution, pending review
 
 Owner authorization: [Issue #7 comment 5920190324](https://github.com/wzhoulab/SOP-GDC-001/issues/7#issuecomment-5920190324).
 The WSL continuation and its acceptance are comments 5920129906 and 5920156470.
-This record does not claim Mac qualification or Stage C acceptance.
+The CHOL reconstruction amendment is comment 5923633922; the deterministic
+candidate reconstruction amendment is comment 5923708542, also directly
+authorized by the user.
+This record reports completed native execution, not reviewer acceptance or
+Formal status.
 
 ## Source and environment
 
@@ -60,34 +64,119 @@ checksum command initially used the archive parent rather than bundle root;
 the corrected bundle-root check passed before installation. These are
 environment/evaluator observations; product bytes were not changed.
 
-## Required transfer and remaining evidence
+## Final candidate and installed lifecycle
 
-The frozen final v1.2.0 candidate archive/sidecar and WSL-qualified CHOL tree
-were not found in the local Downloads, attachments, or workspace validation
-storage. The user has been asked for a shared/transfer location. No candidate
-was rebuilt or substituted and no CHOL acquisition was started.
+The transfer paths were unavailable. Under the explicit reconstruction
+authorization, the existing `scripts/build_bundle.py` was executed from a clean
+isolated checkout at exact source `83a9611382283575f640856d3c0e1d34215e5dbf`.
+Both DTT inputs came from the verified actual Formal bundle. The native build
+reproduced **exactly**
+`df316ec779627cadb8baa9bbc28f5efa7d1e72a039c514fa7e44efbc428a0230`.
+No manual archive construction, product change, or new candidate identity was
+needed. Sidecar, all 19 internal checksums, manifest/platform/version/runtime,
+GENCODE table hash and 60,660 data rows passed. See `candidate-reconstruction.txt`.
 
-Required inputs:
+`home-native`: supported install PASS, version 1.2.0, Doctor PASS,
+status HEALTHY / macos-arm64. `home-lifecycle`: actual Formal 1.1.0 installation
+was followed by installed `--upgrade --from <reconstructed archive>`;
+upgrade to 1.2.0 PASS, retained 1.1.0, Doctor PASS, HEALTHY. Rollback returned
+1.1.0, Doctor PASS, both releases retained. Rollback status accurately reported
+`LEGACY_ACTIVE_PLATFORM_SUPPORT_NOT_ASSERTED` (not an invented HEALTHY claim).
+Re-upgrade reactivated identical 1.2.0, Doctor PASS / HEALTHY. Uninstall `N`
+cancelled without changes; subsequent `Y` removed only the isolated product
+installation. Unrelated and Lab_Project sentinel contents survived exactly;
+the independent real CHOL tree in `home-native` remained byte-identical.
+See `lifecycle-qualification.txt` and uninstall terminal excerpts.
 
-- `SOP-GDC-001-v1.2.0.tar.gz`, SHA-256
-  `df316ec779627cadb8baa9bbc28f5efa7d1e72a039c514fa7e44efbc428a0230`,
-  with its sidecar.
-- Byte-identical accepted WSL TCGA-CHOL tree from the recorded Stage C result
-  location, plus a WSL all-file hash manifest or equivalent recorded hashes.
-  Committed WSL canonical anchors: raw
-  `8ed0517840c5fb9fe2800010cca29d64a1aba14b8196631e39c8a962984ad37d`,
-  display `4a466559377dd9e29e3b83c4063f010ef05d29a0c1f0013de86187cbaeb0318c`,
-  core run `20260930T193736Z_5948caa4`, COMPLETE 44/44. These anchors alone do
-  not establish byte identity of the entire transferred tree.
+## macOS Stage C qualification reconstruction
 
-After exact transfer verification: verify candidate payload; native v1.2.0
-install/version/Doctor/status; actual v1.1.0 upgrade/rollback/reactivation;
-record CHOL pre-mutation baseline; inspect existing derived selections;
-publish a genuinely new selection through installed CORE_REUSE; audit exact
-canonical subsets/order and zero network/DTT/expression acquisition; prove
-repeat no-op and user-path behavior; qualify isolated uninstall and retention.
+This is a **new macOS Stage C qualification reconstruction**, not the
+historical WSL accepted tree. Normal installed-product acquisition selected
+TCGA-CHOL / All samples / All on GDC release **46.0** (2026-08-10).
+Acquisition start/end: **2026-10-01T02:50:04Z / 02:53:25Z**.
+Fresh run and stable core: **20261001T025004Z_2738c517**.
+Planned/delivered: **44/44**, failures 0, status **COMPLETE**.
+Canonical matrices have 60,660 rows and 44 unique delivered sample columns in
+byte order. No duplicate default derived pair or subtype output was created.
 
-No Mac completion, final handoff, or acceptance is claimed. Everyday
-installation/result trees were not used or modified; no product defect was
-identified in the independent checks. No Stage D, merge, tag, Release,
-Current Formal change, or Issue closure was performed.
+- Canonical raw SHA256:
+  `8ed0517840c5fb9fe2800010cca29d64a1aba14b8196631e39c8a962984ad37d`
+- Canonical display SHA256:
+  `4a466559377dd9e29e3b83c4063f010ef05d29a0c1f0013de86187cbaeb0318c`
+- Fresh manifest SHA256:
+  `8b722d947e3f2694f3168510f7d5284eaa97136d724fa9fa44eb3ba0602c43d7`
+- Fresh inventory SHA256:
+  `93f168eca57b2bed5082369898dd733a185f2dc069aea37bb90e11cdef28c882`
+- Fresh SUCCESS SHA256:
+  `774d39801ff80eb1962e7efe85bfc1efab0e4d914f03707aa74ea8ed1341a066`
+
+Equal canonical bytes to recorded WSL anchors do not make this the same tree:
+run, acquisition, manifest, inventory and SUCCESS identities are new.
+Fresh audit and 18-file baseline: `chol-fresh-audit.json`,
+`chol-fresh-snapshot.json`, `chol-fresh-terminal.txt`.
+
+## CORE_REUSE, derived publication, no-op and user paths
+
+Installed command locally verified COMPLETE and entered CORE_REUSE. The new
+request was **All tumors + protein_coding** (35 samples × 19,962 genes).
+Both derived matrices passed independent full-row/value/axis/subset auditing.
+New accepted generation: **20261001T025426Z_c180785d**. Stable canonical core
+remained **20261001T025004Z_2738c517**, with both canonical hashes unchanged.
+All 11 prior source/metadata/annotation/canonical files stayed byte-identical;
+only the seven normal generation authority/check/report records changed and
+the two new derived artifacts were added. Published authority verification PASS.
+
+Reuse and repeat ran through the unmodified installed entry under macOS
+`sandbox-exec` policy `(version 1)(allow default)(deny network*)` plus
+`(deny process-exec (literal <installed native DTT path>))`.
+Negative controls confirmed network errno 1 and DTT exit 71 / Operation not
+permitted. Real publication and repeat succeeded nonetheless: no network,
+no DTT, expression downloads **0**, annotation acquisitions **0**.
+This is a per-process qualification restriction, not a product or system change.
+
+Exact repeat reported already available, exit 0; **all 20 file paths/hashes**,
+manifest, inventory, SUCCESS and generation identity were byte-identical.
+Accepted generation authority hashes (also identical after cancellation):
+manifest `87de5b3ed7ff4cfdff00cba18da2019e55a1fe8821c558f515988bfc7990a1ba`;
+inventory `81d9db93e24e30948bafcd1d9da55331de15dad88157f09986dd7050c667cfbd`;
+SUCCESS `c5472477e2db7850385a17e1aa11fa1cf579d61ff05ac8c6c3af96d194b0c423`.
+
+Observed menus use `All`, no Clinical/PAM50 selection is offered for CHOL,
+local reuse/download-0 wording is present, and `Q` safely returns
+STOPPED_FOR_REVIEW / exit 3 with no FAIL and no result-tree byte change.
+Run README has all seven sections, two Methods sentences, and no inappropriate
+subtype processing claim. The terminal's `Accepted core run` label displays
+the current accepted generation after publication; the distinct stable core
+identity was checked against the manifest rather than inferred from that label.
+
+Evidence: `chol-derived-audit.json`, `chol-derived-snapshot.json`,
+`chol-noop-audit.json`, `chol-noop-snapshot.json`, terminal excerpts and
+`snapshot_reconstruction.py`. An initial ad-hoc retention comparator omitted
+the normal `validation_checks.tsv` generation update; the evaluator expectation
+was corrected, and the exact retention comparison then passed. No product
+change or weakened scientific assertion was made.
+
+## Final evidence, retention and boundaries
+
+At exact accepted source the native focused suites were rerun: **13/13 reuse**
+(47.779 s) and **11/11 subtype** (47.366 s), both PASS. Live actual final-source
+annotation acquisition/hash/parser was rerun: pinned inner SHA verified before
+parsing, 1198 records, transient cleanup, no published XLSX. The outer archive
+hash changed as expected for non-authoritative repackaging; see
+`live-annotation.json`.
+
+Retained local qualification root (personal prefix normalized):
+`<workspace>/_validation/SOP-GDC-001/stage-c-v120-mac/`.
+Reconstructed candidate is in `reconstructed-candidate/`; exact-source build
+checkout in `reconstruction-build-source/`; real reconstruction tree in
+`home-native/Lab_Project/Public_GDC/TCGA_CHOL/`. Full local terminal records and
+cancel snapshot are retained there. No archives, matrices, source downloads,
+workbooks or credentials are committed.
+
+Native execution scope is finished, pending reviewer acceptance. No claim is
+made that this reconstructed tree replaces unavailable historical WSL evidence.
+Accepted WSL BRCA full-universe evidence and v1.1.0 33/33 acquisition evidence
+remain inherited: product bytes and those scientific responsibilities were not
+changed. No second BRCA acquisition or 33-project rerun occurred.
+Everyday installations/results, main, tags, Release/assets and Current Formal
+remain untouched. Issue #7 stays open; no self-acceptance or Stage D action.

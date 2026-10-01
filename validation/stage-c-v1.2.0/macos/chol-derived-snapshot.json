@@ -1,0 +1,61 @@
+{
+  "context": "macOS Stage C qualification reconstruction",
+  "files": {
+    "00_source/TCGA_CHOL_gdc_download_manifest.tsv": "27f59b109aeef665366917eb728aad5524f322555712efe6a118b0991295a44c",
+    "00_source/TCGA_CHOL_gdc_metadata_snapshot.json": "ecc024b412387b76d8c1562792d8dfd95f9ea4195ee36cdd21ecb808e37231d9",
+    "01_metadata/TCGA_CHOL_project_summary.tsv": "7fd2f14c79953cfba793e00b0fb7b70d23f1c8066cfaa948dbe6aafa6667194d",
+    "01_metadata/TCGA_CHOL_sample_disposition.tsv": "3b03a67d0458336b498bbc603b70e2ba50a4e7728a08fe2190ec257f2632bfd1",
+    "01_metadata/TCGA_CHOL_sample_file_mapping.tsv": "273b9d3ec212add59145cdb4f7948636c62b41ef8e2bb6ec1424142ce87423d6",
+    "02_annotation/TCGA_CHOL_entity_annotations.tsv": "62f0b7779d0a3989507faf69f2452abbcf7ff5be6d419a3941913ec0394695ad",
+    "02_annotation/TCGA_CHOL_gene_annotation.tsv": "ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355",
+    "03_expression/TCGA_CHOL_all_samples_all_genes_log2_fpkm_uq_plus_1.tsv": "4a466559377dd9e29e3b83c4063f010ef05d29a0c1f0013de86187cbaeb0318c",
+    "03_expression/TCGA_CHOL_all_samples_all_genes_unstranded_raw_counts.tsv": "8ed0517840c5fb9fe2800010cca29d64a1aba14b8196631e39c8a962984ad37d",
+    "03_expression/TCGA_CHOL_all_tumors_protein_coding_log2_fpkm_uq_plus_1.tsv": "4a857d6c0d4f3ccf059d3f147db833049b1b00226ee48c4081d6035c358a0b88",
+    "03_expression/TCGA_CHOL_all_tumors_protein_coding_unstranded_raw_counts.tsv": "b461754143ca4f7aa1ad307a6361648a9cb4a13100c46a97fc46f5a7eea4b138",
+    "06_reports/TCGA_CHOL_run_report.md": "e176402427ecf798cb570616b3035f1a808a6688c8560de442dbed10c1ad93b1",
+    "07_logs/TCGA_CHOL_run.log": "06a1185922cc035e326b85b7bad69aea65ac94a681aed129b772ceb9e0cbaa36",
+    "08_manifest/artifact_inventory.tsv": "81d9db93e24e30948bafcd1d9da55331de15dad88157f09986dd7050c667cfbd",
+    "08_manifest/gdc_source_manifest.tsv": "c02c50557b48ec913ba1d152c327d894f60f9dab789157a9f9567880e27bd04d",
+    "08_manifest/gdc_status_checks.tsv": "f37f5ba0d614f21b07673372aad60cabd27d6bcb73df840dc634f3292d6d3763",
+    "08_manifest/run_manifest.json": "87de5b3ed7ff4cfdff00cba18da2019e55a1fe8821c558f515988bfc7990a1ba",
+    "08_manifest/validation_checks.tsv": "f8d4d5fe779c30dcc867fa505c7051e5112527b17871836e8e7193840fe2c8fe",
+    "README.md": "d4b5cd98a939cafbf8d9b70439feba2363973a59144a222b152d8a506378e2fe",
+    "SUCCESS": "c5472477e2db7850385a17e1aa11fa1cf579d61ff05ac8c6c3af96d194b0c423"
+  },
+  "manifest": {
+    "canonical_core_run_id": "20261001T025004Z_2738c517",
+    "canonical_display_sha256": "4a466559377dd9e29e3b83c4063f010ef05d29a0c1f0013de86187cbaeb0318c",
+    "canonical_raw_sha256": "8ed0517840c5fb9fe2800010cca29d64a1aba14b8196631e39c8a962984ad37d",
+    "completed_at_utc": "2026-10-01T02:54:49Z",
+    "delivered_sample_count": 44,
+    "derived_generation": {
+      "accepted_baseline": {
+        "inventory_sha256": "93f168eca57b2bed5082369898dd733a185f2dc069aea37bb90e11cdef28c882",
+        "run_id": "20261001T025004Z_2738c517",
+        "run_manifest_sha256": "8b722d947e3f2694f3168510f7d5284eaa97136d724fa9fa44eb3ba0602c43d7",
+        "success_sha256": "774d39801ff80eb1962e7efe85bfc1efab0e4d914f03707aa74ea8ed1341a066"
+      },
+      "annotation_artifacts_acquired": 0,
+      "canonical_core_run_id": "20261001T025004Z_2738c517",
+      "created_at_utc": "2026-10-01T02:54:49Z",
+      "expression_downloads": 0,
+      "mode": "local_derived_selection",
+      "produced_artifacts": [
+        "03_expression/TCGA_CHOL_all_tumors_protein_coding_log2_fpkm_uq_plus_1.tsv",
+        "03_expression/TCGA_CHOL_all_tumors_protein_coding_unstranded_raw_counts.tsv"
+      ],
+      "requested_gene_type": "protein_coding",
+      "requested_scope": "All tumors",
+      "subtype_system": ""
+    },
+    "gdc_data_release": "46.0",
+    "gene_type": "ALL",
+    "planned_sample_count": 44,
+    "planning_release": "46.0",
+    "project_id": "TCGA-CHOL",
+    "run_id": "20261001T025426Z_c180785d",
+    "sample_scope": "All samples",
+    "started_at_utc": "2026-10-01T02:54:26Z",
+    "status": "COMPLETE"
+  }
+}

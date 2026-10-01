@@ -1,0 +1,24 @@
+{
+  "accepted_run_id": "20261001T025426Z_c180785d",
+  "canonical_display_sha256": "4a466559377dd9e29e3b83c4063f010ef05d29a0c1f0013de86187cbaeb0318c",
+  "canonical_gene_rows": 60660,
+  "canonical_raw_sha256": "8ed0517840c5fb9fe2800010cca29d64a1aba14b8196631e39c8a962984ad37d",
+  "canonical_sample_columns": 44,
+  "core_run_id": "20261001T025004Z_2738c517",
+  "delivered_samples": 44,
+  "derived_artifacts": [
+    "03_expression/TCGA_CHOL_all_tumors_protein_coding_log2_fpkm_uq_plus_1.tsv",
+    "03_expression/TCGA_CHOL_all_tumors_protein_coding_unstranded_raw_counts.tsv"
+  ],
+  "derived_pair": [
+    "03_expression/TCGA_CHOL_all_tumors_protein_coding_unstranded_raw_counts.tsv",
+    "03_expression/TCGA_CHOL_all_tumors_protein_coding_log2_fpkm_uq_plus_1.tsv"
+  ],
+  "methods_sentences": 2,
+  "mode": "derived",
+  "problems": [],
+  "project": "TCGA-CHOL",
+  "root": "<workspace>/_validation/SOP-GDC-001/stage-c-v120-mac/home-native/Lab_Project/Public_GDC/TCGA_CHOL",
+  "status": "COMPLETE",
+  "subtype_folders": []
+}

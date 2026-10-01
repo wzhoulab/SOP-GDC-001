@@ -20,7 +20,8 @@ Formal release.
   - Stage C second fix: `948b51e822acb52b9f12e8cdfa47a02099bc8e0c2c9ad9d21ffaec4aec74b919` (historical)
   - **final Stage C candidate: `df316ec779627cadb8baa9bbc28f5efa7d1e72a039c514fa7e44efbc428a0230`**
 - WSL2 x86_64 (`microsoft-standard-WSL2`), `/usr/bin/python3` 3.14.4, GDC
-  release 46.0 (2026-08-10). No macOS hardware or remote route is reachable.
+  release 46.0 (2026-08-10). This was the WSL execution environment; native
+  macOS continuation is now recorded in `macos/MACOS_STAGE_C_REPORT.md`.
 - Formal v1.1.0 archive SHA-256 (verified from the actual Release asset):
   `7cd12d9955a34a68b9dd44ecbea56349e28cdb939563a38f9a2d105df6e8497f`.
 
@@ -214,10 +215,13 @@ Historical candidate identities are preserved; the final candidate is
 
 ## 11. Remaining limitations
 
-1. **Native macOS arm64 qualification is still outstanding** (no macOS hardware
-   or remote route in this environment). The exact continuation checklist
-   (`MACOS_CONTINUATION_CHECKLIST.md`) now targets the final candidate
-   `df316ec7...` from source `83a9611`. No dual-platform claim is made.
+1. Native macOS arm64 affected-path execution is now finished against the
+   exact final candidate `df316ec7...` from source `83a9611`, pending reviewer
+   acceptance. See `macos/MACOS_STAGE_C_REPORT.md`. Authorized deterministic
+   candidate reconstruction reproduced the frozen digest; the CHOL context is
+   explicitly a new macOS Stage C qualification reconstruction, not the
+   unavailable historical WSL tree. Both native lifecycle and real
+   COMPLETE -> CORE_REUSE -> derived -> byte-identical no-op passed.
 2. The reconstructed BRCA tree is new qualification evidence generated with
    Formal v1.1.0; it is not the lost historical Stage C tree, and the historical
    tree's absence remains recorded in `brca-availability.txt`.
@@ -226,6 +230,6 @@ Historical candidate identities are preserved; the final candidate is
 4. The reconstruction and audit depend on GDC release 46.0; a later release would
    be a new evidence question.
 
-Stage C is **not** complete as a dual-platform qualification: the remaining
-responsibility is the native macOS arm64 affected-path qualification using the
-final candidate identity. Issue #7 remains open.
+WSL and native Mac execution evidence is ready for reviewer disposition.
+This is not self-acceptance, Formal designation, or Stage D authorization.
+Issue #7 remains open for reviewer acceptance.

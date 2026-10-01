@@ -1,0 +1,5 @@
+Uninstall SOP-GDC-001 1.2.0 from <workspace>/_validation/SOP-GDC-001/stage-c-v120-mac/home-lifecycle/.local/share/SOP-GDC-001
+Product-owned program files are removed; user project data, reports, archives, and unrelated content are preserved.
+Continue uninstall? [Y/N]
+Y
+Uninstalled: SOP-GDC-001

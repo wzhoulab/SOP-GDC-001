@@ -1,0 +1,38 @@
+Deterministic candidate reconstruction, authorized by direct user instruction
+
+Active Stage C checkout HEAD: 80a7d94d665f56eff5b12f09d1ce4a3492d7f291
+Branch: work/v1.2.0-stage-c; fetch completed; accepted source exists and is ancestral.
+Isolated build checkout HEAD: 83a9611382283575f640856d3c0e1d34215e5dbf
+Build checkout: <workspace>/_validation/SOP-GDC-001/stage-c-v120-mac/reconstruction-build-source
+Build checkout clean; no manual archive creation or build-script modification.
+Host: Apple M1 / MacBookAir10,1, arm64, macOS 15.7.7 (24G720)
+hw.optional.arm64: 1; sysctl.proc_translated: 0
+Python: /opt/anaconda3/bin/python3, 3.12.4, native arm64
+zlib compile/runtime: 1.2.13 / 1.2.13
+PATH: /opt/anaconda3/bin:/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin
+PYTHONDONTWRITEBYTECODE: 1
+
+Existing build entry: python3 scripts/build_bundle.py
+--output <validation>/reconstructed-candidate/SOP-GDC-001-v1.2.0.tar.gz
+--dtt-wsl2-x86-64 <validation>/formal/SOP-GDC-001-v1.1.0/engine/dtt/wsl2-x86_64/gdc-client
+--dtt-macos-arm64 <validation>/formal/SOP-GDC-001-v1.1.0/engine/dtt/macos-arm64/gdc-client
+<validation> = <workspace>/_validation/SOP-GDC-001/stage-c-v120-mac
+DTT inputs reused from the exact previously verified actual Formal archive;
+builder verified both frozen binary hashes and native DTT --version = 2.3.
+
+Build exit: 0
+shasum -a 256 SOP-GDC-001-v1.2.0.tar.gz:
+df316ec779627cadb8baa9bbc28f5efa7d1e72a039c514fa7e44efbc428a0230
+Expected digest: exact MATCH; this is the same frozen candidate identity.
+Archive sidecar: PASS
+Extraction: PASS
+Internal SHA256SUMS: all 19 covered files PASS
+RELEASE_MANIFEST.json: format 2; sop_version 1.2.0; minimum_python 3.11
+Platforms: macos-arm64 and wsl2-x86_64
+Engine: engine/SOP_GDC_001_v1.2.0.py
+Engine SHA256: 3a756313e0688df4ec2bb0824904ccd6d00d35aec09993f72bafc63c9a5306f0
+macOS DTT SHA256: c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b
+WSL DTT SHA256: 1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96
+GENCODE v36 table SHA256: ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355
+GENCODE v36 data rows: 60660 (builder checks table hash; release manifest declares rows)
+No candidate identity change; no product-byte change; no Release action.

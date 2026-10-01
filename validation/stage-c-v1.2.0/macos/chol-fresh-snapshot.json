@@ -1,0 +1,40 @@
+{
+  "context": "macOS Stage C qualification reconstruction",
+  "files": {
+    "00_source/TCGA_CHOL_gdc_download_manifest.tsv": "27f59b109aeef665366917eb728aad5524f322555712efe6a118b0991295a44c",
+    "00_source/TCGA_CHOL_gdc_metadata_snapshot.json": "ecc024b412387b76d8c1562792d8dfd95f9ea4195ee36cdd21ecb808e37231d9",
+    "01_metadata/TCGA_CHOL_project_summary.tsv": "7fd2f14c79953cfba793e00b0fb7b70d23f1c8066cfaa948dbe6aafa6667194d",
+    "01_metadata/TCGA_CHOL_sample_disposition.tsv": "3b03a67d0458336b498bbc603b70e2ba50a4e7728a08fe2190ec257f2632bfd1",
+    "01_metadata/TCGA_CHOL_sample_file_mapping.tsv": "273b9d3ec212add59145cdb4f7948636c62b41ef8e2bb6ec1424142ce87423d6",
+    "02_annotation/TCGA_CHOL_entity_annotations.tsv": "62f0b7779d0a3989507faf69f2452abbcf7ff5be6d419a3941913ec0394695ad",
+    "02_annotation/TCGA_CHOL_gene_annotation.tsv": "ae202ea47fcb72eb926887bb4e52979f5b8650b29d4fe5ae499f20de8b841355",
+    "03_expression/TCGA_CHOL_all_samples_all_genes_log2_fpkm_uq_plus_1.tsv": "4a466559377dd9e29e3b83c4063f010ef05d29a0c1f0013de86187cbaeb0318c",
+    "03_expression/TCGA_CHOL_all_samples_all_genes_unstranded_raw_counts.tsv": "8ed0517840c5fb9fe2800010cca29d64a1aba14b8196631e39c8a962984ad37d",
+    "06_reports/TCGA_CHOL_run_report.md": "0a731ab44b3c91f88243ee23088a396e4a47e5c7e790a0b49055632d43b50c97",
+    "07_logs/TCGA_CHOL_run.log": "edb7725c1ea2ce6fc60f8331c692fc8ff6c318a9fc05abea9168f73bf99300b6",
+    "08_manifest/artifact_inventory.tsv": "93f168eca57b2bed5082369898dd733a185f2dc069aea37bb90e11cdef28c882",
+    "08_manifest/gdc_source_manifest.tsv": "c02c50557b48ec913ba1d152c327d894f60f9dab789157a9f9567880e27bd04d",
+    "08_manifest/gdc_status_checks.tsv": "f37f5ba0d614f21b07673372aad60cabd27d6bcb73df840dc634f3292d6d3763",
+    "08_manifest/run_manifest.json": "8b722d947e3f2694f3168510f7d5284eaa97136d724fa9fa44eb3ba0602c43d7",
+    "08_manifest/validation_checks.tsv": "13d2eecfdf7fbe421ebedc10bb68888dc80d4e974aa4f11c77ef9a57937a9d5f",
+    "README.md": "e4e220761752479b32cbbfbe13a8dc260292882f0ff0594cbc2bdacec82e6acf",
+    "SUCCESS": "774d39801ff80eb1962e7efe85bfc1efab0e4d914f03707aa74ea8ed1341a066"
+  },
+  "manifest": {
+    "canonical_core_run_id": "20261001T025004Z_2738c517",
+    "canonical_display_sha256": "4a466559377dd9e29e3b83c4063f010ef05d29a0c1f0013de86187cbaeb0318c",
+    "canonical_raw_sha256": "8ed0517840c5fb9fe2800010cca29d64a1aba14b8196631e39c8a962984ad37d",
+    "completed_at_utc": "2026-10-01T02:53:25Z",
+    "delivered_sample_count": 44,
+    "derived_generation": null,
+    "gdc_data_release": "46.0",
+    "gene_type": "ALL",
+    "planned_sample_count": 44,
+    "planning_release": "46.0",
+    "project_id": "TCGA-CHOL",
+    "run_id": "20261001T025004Z_2738c517",
+    "sample_scope": "All samples",
+    "started_at_utc": "2026-10-01T02:50:04Z",
+    "status": "COMPLETE"
+  }
+}
