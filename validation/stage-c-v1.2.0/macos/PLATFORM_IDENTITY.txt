@@ -1,0 +1,17 @@
+Native Stage C environment, observed 2026-09-30
+macOS: 15.7.7 (24G720)
+uname -m: arm64
+hardware: Apple M1; MacBookAir10,1
+sysctl.proc_translated: 0
+effective python3: /opt/anaconda3/bin/python3
+Python: 3.12.4
+Python runtime architecture: arm64
+Python executable: Mach-O 64-bit executable arm64
+qualification PATH: /opt/anaconda3/bin:/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin
+native-install HOME: <workspace>/_validation/SOP-GDC-001/stage-c-v120-mac/home-native
+lifecycle HOME: <workspace>/_validation/SOP-GDC-001/stage-c-v120-mac/home-lifecycle
+working directory for installed commands: the corresponding isolated HOME
+source/evidence starting commit: b4659ff4e3ff7049d211e4ffad5b8a97c4139f9e
+final product source: 83a9611382283575f640856d3c0e1d34215e5dbf
+Everyday installation/result trees: not used.
+Personal workspace prefix is normalized; HOME suffixes identify the exact local validation locations.

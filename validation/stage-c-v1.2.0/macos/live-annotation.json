@@ -1,0 +1,22 @@
+{
+  "result": "PASS",
+  "engine_sha256": "3a756313e0688df4ec2bb0824904ccd6d00d35aec09993f72bafc63c9a5306f0",
+  "python": "3.12.4",
+  "architecture": "arm64",
+  "inner_artifact": "mmc2.xlsx",
+  "inner_sha256": "a14aafe4acc0700d4d0a40032904380988ba266b3d226ee8e8540df0cc8d623f",
+  "hash_verified_before_parse": true,
+  "worksheet": "TCGA Histologic type annotation",
+  "required_headers": [
+    "CLID",
+    "Tumor or Normal",
+    "PAM50 and Claudin-low (CLOW) Molecular Subtype",
+    "er_status_by_ihc",
+    "pr_status_by_ihc",
+    "HER2.newly.derived"
+  ],
+  "parsed_records": 1198,
+  "outer_archive_sha256_non_authoritative": "5ce54a9f841df9e9a6003fbbd14c145a24660e3ee89ffa79d0e2827888e1db10",
+  "transient_storage_removed": true,
+  "published_xlsx": false
+}

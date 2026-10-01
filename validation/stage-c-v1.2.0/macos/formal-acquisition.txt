@@ -1,0 +1,2 @@
+{"release": "v1.1.0", "asset_id": 593539010, "name": "SOP-GDC-001-v1.1.0.tar.gz", "bytes": 33183259, "sha256": "7cd12d9955a34a68b9dd44ecbea56349e28cdb939563a38f9a2d105df6e8497f", "result": "PASS"}
+{"release": "v1.1.0", "asset_id": 593539014, "name": "SOP-GDC-001-v1.1.0.tar.gz.sha256", "bytes": 92, "sha256": "b52ce441f177986046efdcabe94a08051d46653616cdaf6faf43a27eb038d3a6", "result": "PASS"}
