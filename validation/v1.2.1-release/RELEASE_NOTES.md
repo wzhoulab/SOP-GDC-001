@@ -45,6 +45,15 @@ The verified predecessor is retained for rollback; project data is preserved.
 Accepted v1.1.0 and v1.2.0 COMPLETE results remain compatible with local reuse.
 PARTIAL results must follow their repair path before additive publication.
 
+### Verified archive
+
+`SOP-GDC-001-v1.2.1.tar.gz`
+SHA-256: `e3a140a2aa4feacc6e32114023ca4a1ec8098740a29a2e539840eaeb286d0101`
+
+The matching `.sha256` sidecar carries the same digest. The archive was built
+deterministically from the frozen release source; two independent builds
+produced byte-identical output.
+
 ### Qualification and limits
 
 Supported profiles remain WSL2 x86_64 and native macOS arm64 (macOS >=14),
