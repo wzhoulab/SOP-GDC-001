@@ -107,3 +107,12 @@ and its linked platform records. Historical transfer limitations remain recorded
 qualification basis, deterministic Formal build, isolated consumer checks,
 release identities, and published-asset readback. See
 `stage-d-v1.2.0/RELEASE_RECORD.md` and `stage-d-v1.2.0/RELEASE_NOTES.md`.
+
+## v1.2.1 maintenance evidence
+
+`v1.2.1-maintenance/` holds Issue #9's bounded maintenance evidence for the
+v1.2.1 candidate: publication-interruption recovery, per-project publication
+serialization and stale-candidate refusal, cumulative Run README semantics, and
+canonical-core/current-generation wording, with the focused WSL2 x86_64 results,
+the inherited v1.2.0 qualification basis, and the exact native macOS arm64
+continuation. See `v1.2.1-maintenance/MAINTENANCE_RECORD.md`.

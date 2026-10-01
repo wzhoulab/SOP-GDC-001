@@ -1,4 +1,4 @@
-"""Stage B v1.2.0 subtype authority, parser, mapping, output, and README tests."""
+"""Stage B v1.2.0/v1.2.1 subtype authority, parser, mapping, output, and README tests."""
 from __future__ import annotations
 
 import contextlib
@@ -308,18 +308,23 @@ class SubtypeScienceTests(unittest.TestCase):
         self.assertIn("08_manifest/subtype_assignments_pam50.tsv", folder_readme)
         self.assertIn("Primary Tumor", folder_readme)
         self.assertIn("Unclassified", folder_readme)
-        # a plain derived reuse keeps the two-sentence Methods
+        # A later plain derived publication must not drop the accepted PAM50
+        # system from the researcher-facing entry point: the Run README is
+        # cumulative, so the Methods keep the two base sentences plus the PAM50
+        # sentence and the accepted system stays discoverable.
         code, _, stderr = self.run_reuse(["Primary", "protein_coding", "1", "P"])
         self.assertEqual(code, 0, stderr)
         text = (self.root / "README.md").read_text(encoding="utf-8")
         methods = text.split("## 2. Methods draft", 1)[1].split("## 3. Key outputs", 1)[0]
         body = methods.split("*Suggested wording for researcher review and adaptation.*", 1)[1]
         remainder = body
-        for sentence in base_sentences:
+        for sentence in [*base_sentences, sop.SUBTYPE_METHODS_SENTENCES["pam50"]]:
             self.assertIn(sentence, remainder)
             remainder = remainder.replace(sentence, "", 1)
         self.assertEqual(remainder.strip(), "")
-        self.assertNotIn(sop.SUBTYPE_METHODS_SENTENCES["pam50"], methods)
+        self.assertIn("Accepted subtype systems:", text)
+        self.assertIn("PAM50 subtype outputs (accepted earlier)", text)
+        self.assertIn("03_expression/pam50/README.md", text)
 
     def test_researcher_facing_all_and_machine_token(self):
         code, stdout, stderr = self.run_reuse(["Primary", "ALL", "1", "P"])

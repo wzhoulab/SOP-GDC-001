@@ -3,6 +3,47 @@
 This changelog records version-level changes that affect users. It does not
 replace the release identity, run records, or validation evidence.
 
+## 1.2.1 — maintenance candidate
+
+Status: candidate source on the v1.2.1 maintenance branch (Issue #9). This is
+not a Formal release; v1.2.0 remains Current Formal until a later release Issue
+publishes and verifies v1.2.1. The acquisition/harmonization scientific
+contract, COMPLETE/PARTIAL semantics, sample identity, GENCODE v36 axis, values,
+subtype taxonomies and mapping, and supported platforms are unchanged.
+
+### User-visible changes
+
+- A catchable `Ctrl+C` during accepted-tree publication no longer leaves the
+  accepted project absent from its formal path: recovery restores the
+  pre-publication accepted generation from the filesystem state actually
+  present, and the command still reports the interruption instead of success.
+  Ordinary exception rollback is unchanged, and the shared PARTIAL repair
+  publication path uses the same recovery. Uncatchable termination (`SIGKILL`)
+  and host power loss are outside this guarantee.
+- Publication of one project is serialized with publication of that same
+  project only. The accepted baseline is revalidated and the object actually
+  moved into quarantine is re-identified inside that lock, so a candidate built
+  from an older accepted generation refuses cleanly after a newer generation has
+  been published, preserving the newer generation and its cumulative artifacts.
+  Unrelated TCGA projects are not serialized against each other.
+- The top-level Run README is cumulative: it distinguishes what the latest
+  request requested or added from what the accepted result tree contains, so
+  earlier accepted subtype systems stay discoverable from the same researcher
+  entry point. The Methods draft stays within three sentences and never merges
+  the independent subtype systems; `08_manifest` and the assignment records
+  remain the machine authority.
+- Reuse terminal, report, and README surfaces identify the canonical core
+  (`canonical_core_run_id`) separately from the current accepted generation.
+
+### Upgrade and compatibility
+
+Once a release Issue publishes it, the v1.2.1 source upgrades from an installed
+v1.2.0 (or older supported manifest-owned) release with the existing
+archive/sidecar route. Accepted v1.1.0 and v1.2.0 COMPLETE cores remain reusable;
+accepted PARTIAL results still follow their repair path first. Existing accepted
+result trees, v1.2.0 tag/assets, and user data are unchanged. See the README
+Quick Start and `validation/v1.2.1-maintenance/MAINTENANCE_RECORD.md`.
+
 ## 1.2.0
 
 Qualification: Stage C accepted on WSL2 x86_64 and native macOS arm64 (Issue #7).

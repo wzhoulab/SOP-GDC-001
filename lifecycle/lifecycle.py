@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manifest-owned lifecycle for the dual-platform v1.2.0 bundle.
+"""Manifest-owned lifecycle for the dual-platform v1.2.1 bundle.
 
 The lifecycle owns only the installed release files listed in its manifest.
 It validates a local bundle before staging it and switches the stable command
@@ -29,13 +29,13 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 
 
 PRODUCT = "SOP-GDC-001"
-VERSION = "1.2.0"
-ARCHIVE_ROOT = "SOP-GDC-001-v1.2.0"
+VERSION = "1.2.1"
+ARCHIVE_ROOT = "SOP-GDC-001-v1.2.1"
 MIN_PYTHON = (3, 11)
 # These manifest-owned installed releases are supported starting points for the
-# upgrade to 1.2.0; they also keep their historical rollback/reactivation
-# support.  v1.1.0 is the preceding Formal release for this upgrade.
-SUPPORTED_MANIFEST_PREDECESSORS = {"0.5.0", "0.6.0", "0.7.0", "0.8.0", "0.9.0", "1.0.0", "1.1.0"}
+# upgrade to 1.2.1; they also keep their historical rollback/reactivation
+# support.  v1.2.0 is the preceding Formal release for this upgrade.
+SUPPORTED_MANIFEST_PREDECESSORS = {"0.5.0", "0.6.0", "0.7.0", "0.8.0", "0.9.0", "1.0.0", "1.1.0", "1.2.0"}
 DTT_SHA256_BY_PLATFORM = {
     "wsl2-x86_64": "1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96",
     "macos-arm64": "c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b",

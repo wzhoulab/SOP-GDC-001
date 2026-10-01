@@ -1,4 +1,4 @@
-"""Shared synthetic fixtures for the SOP-GDC-001 v1.2.0 Stage B tests.
+"""Shared synthetic fixtures for the SOP-GDC-001 v1.2.0/v1.2.1 Stage B tests.
 
 These fixtures build small but structurally exact accepted result trees and a
 narrow synthetic workbook that mirrors the pinned published annotation
@@ -15,8 +15,8 @@ from xml.sax.saxutils import escape
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def load_engine(name: str = "sop_gdc_001_v1_2_0_stage_b", path: Path | None = None):
-    spec = importlib.util.spec_from_file_location(name, path or (ROOT / "SOP_GDC_001_v1.2.0.py"))
+def load_engine(name: str = "sop_gdc_001_v1_2_1_stage_b", path: Path | None = None):
+    spec = importlib.util.spec_from_file_location(name, path or (ROOT / "SOP_GDC_001_v1.2.1.py"))
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
@@ -125,7 +125,7 @@ def source_rows() -> list[dict[str, str]]:
     return rows
 
 
-def write_accepted_tree(root: Path, *, version: str = "1.2.0", scope: str = "All samples", gene_type: str = "ALL", derived: bool = False, status: str = "COMPLETE") -> dict[str, object]:
+def write_accepted_tree(root: Path, *, version: str = "1.2.1", scope: str = "All samples", gene_type: str = "ALL", derived: bool = False, status: str = "COMPLETE") -> dict[str, object]:
     """Write a structurally exact accepted result tree for reuse tests."""
     genes = _gene_rows()
     samples = sample_rows()
@@ -202,7 +202,7 @@ def write_accepted_tree(root: Path, *, version: str = "1.2.0", scope: str = "All
         "source_universe": {"project_id": "TCGA-BRCA", "fixture": True}, "source_universe_hash": sop.stable_sha256({"project_id": "TCGA-BRCA", "fixture": True}),
         "source_cleanup_status": "PASS", "reserved_empty_directories": ["04_results", "05_figures"], "no_clobber_publication": True,
     }
-    if version in {"1.2.0"}:
+    if version in {"1.2.0", "1.2.1"}:
         manifest.update({
             "canonical_core_run_id": run_id,
             "canonical_raw_sha256": sop.sha256_file(paths["canonical_raw"]),

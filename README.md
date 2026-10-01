@@ -91,7 +91,7 @@ SOP-GDC-001 --status
 
 The upgrade retains the verified v1.1.0 predecessor for rollback and preserves
 project results. Accepted v1.1.0 `COMPLETE` results can supply the canonical
-core for v1.2.0 local derived/subtype publication without expression
+core for v1.2.1 local derived/subtype publication without expression
 reacquisition. `PARTIAL` results still follow their repair path first.
 
 ### Historical upgrade from v1.0.0 via v1.1.0
@@ -225,13 +225,19 @@ limitations before using the matrices in a downstream analysis.
 transfers and omits their samples rather than creating all-NA columns; its
 accepted tree remains repairable under the same frozen plan. An accepted
 `COMPLETE` core is reusable for further local derived and subtype selections;
-only an accepted-result version inside the frozen compatibility contract (v1.1.0
-and v1.2.0) enters that reuse, and older accepted results keep their original
+only an accepted-result version inside the frozen compatibility contract (v1.1.0,
+v1.2.0, and v1.2.1) enters that reuse, and older accepted results keep their original
 protection. `COMPLETE_REFUSE` protects those older accepted results from
 clobbering. Resume is allowed only when the same project, source universe,
 planning release, scope, gene type, and frozen fingerprint remain valid. A
 failure or stopped review leaves the accepted tree unchanged; use
-`SOP-GDC-001 --doctor` from `HOME` to inspect preserved evidence.
+`SOP-GDC-001 --doctor` from `HOME` to inspect preserved evidence. All copies of
+the accepted project are published by replacement, never edited in place:
+publication of one project is serialized against another publication of the same
+project, a candidate built from an older accepted generation refuses instead of
+overwriting a newer one, and a catchable interruption during publication
+restores the pre-publication accepted generation. Uncatchable termination
+(for example `SIGKILL`) or host power loss is outside this guarantee.
 
 Subtype output lives in flat folders under `03_expression/`: `pam50/` and
 `clinical_receptor/`. Each system contains all class matrices plus
@@ -241,7 +247,11 @@ machine assignment record per system at
 only eligible Primary Tumor columns, use the requested gene type on the
 GENCODE v36 axis, and are never mixed between the two independent systems.
 `Unclassified` is not a biological subtype; each column keeps its raw published
-value and reason in the assignment record.
+value and reason in the assignment record. The top-level Run README is
+cumulative: it distinguishes what the latest request added from what the
+accepted result tree contains, so earlier accepted subtype systems stay
+discoverable from that same researcher entry point, while the manifest and
+assignment records remain the machine authority for the accepted assignments.
 
 A completed run — `COMPLETE` or an accepted `PARTIAL` delivery — ends with
 `[SUCCESS]`, the actual result path, and the delivered count; a `PARTIAL`
@@ -356,6 +366,13 @@ workflows; it does not normalize, batch-correct, or infer unsupported values.
 It supports only WSL2 x86_64 and native macOS arm64 with Python >=3.11 and does
 not support native Linux or other unqualified platforms.
 
+v1.2.1 is a bounded maintenance candidate for publication-interruption
+recovery, same-project publication serialization with stale-candidate refusal,
+cumulative Run README semantics across accepted subtype generations, and
+explicit canonical-core versus current-generation identity wording. It preserves
+the v1.2.0 scientific, selection, and output contract. v1.2.0 remains Current
+Formal until a later release Issue publishes and verifies v1.2.1.
+
 v1.2.0 adds
 accepted-core reuse, the TCGA-BRCA Clinical receptor and PAM50 subtype pilot,
 and the researcher-facing `All` gene-type wording, while preserving the
@@ -368,5 +385,7 @@ release assets, and accepted historical evidence remain protected.
 Stage and qualification evidence is organized in the repository's `validation/`
 directory with a location mapping. Accepted v1.2.0 Stage C WSL2 x86_64 and
 native macOS arm64 qualification is under `validation/stage-c-v1.2.0/`;
-release verification is under `validation/stage-d-v1.2.0/`.
+release verification is under `validation/stage-d-v1.2.0/`. v1.2.1 maintenance
+evidence is recorded in `validation/v1.2.1-maintenance/MAINTENANCE_RECORD.md`
+and its focused tests.
 That evidence is development material and is not part of the product bundle.

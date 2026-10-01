@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location("sop_gdc_001_v1_2_0", ROOT / "SOP_GDC_001_v1.2.0.py")
+SPEC = importlib.util.spec_from_file_location("sop_gdc_001_v1_2_1", ROOT / "SOP_GDC_001_v1.2.1.py")
 assert SPEC is not None and SPEC.loader is not None
 sop = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = sop
@@ -372,7 +372,7 @@ class ContractTests(unittest.TestCase):
             (candidate / "08_manifest").mkdir(parents=True)
             (old / "marker").write_text("old", encoding="utf-8")
             (candidate / "marker").write_text("candidate", encoding="utf-8")
-            (old / "SUCCESS").write_text("old", encoding="utf-8")
+            (old / "SUCCESS").write_text("status=PARTIAL\nrun_id=old\nartifact_inventory_sha256=fake\n", encoding="utf-8")
             (old / "08_manifest/run_manifest.json").write_text("old", encoding="utf-8")
             (old / "08_manifest/artifact_inventory.tsv").write_text("old", encoding="utf-8")
             (candidate / "08_manifest/run_manifest.json").write_text(json.dumps({"project_id": "TCGA-BRCA", "resume_fingerprint": "fp", "status": "COMPLETE"}), encoding="utf-8")
@@ -581,10 +581,13 @@ class ContractTests(unittest.TestCase):
         dtt_paths = {"wsl2-x86_64": ROOT / "unused-wsl-dtt", "macos-arm64": ROOT / "unused-mac-dtt"}
         engine = f"SOP_GDC_001_v{sop.VERSION}.py"
         self.assertEqual((ROOT / "VERSION").read_text(encoding="ascii"), f"{sop.VERSION}\n")
-        self.assertEqual(sop.VERSION, "1.2.0")
+        self.assertEqual(sop.VERSION, "1.2.1")
         self.assertEqual(life.VERSION, sop.VERSION)
         self.assertEqual(builder.VERSION, sop.VERSION)
         self.assertEqual(builder.ARCHIVE_ROOT, f"SOP-GDC-001-v{sop.VERSION}")
+        self.assertIn("1.2.0", life.SUPPORTED_MANIFEST_PREDECESSORS)
+        self.assertIn("1.2.0", sop.ACCEPTED_RESULT_VERSIONS)
+        self.assertIn("1.2.0", sop.REUSABLE_CORE_VERSIONS)
         self.assertEqual(sop.RELEASE_ROOT / engine, ROOT / engine)
         output_paths = [path for path, _, _ in builder.output_files(ROOT, dtt_paths)]
         self.assertIn(f"engine/{engine}", output_paths)

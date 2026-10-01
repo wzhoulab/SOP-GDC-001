@@ -1,4 +1,4 @@
-"""Stage B v1.2.0 accepted-core reuse lifecycle tests.
+"""Stage B v1.2.0/v1.2.1 accepted-core reuse lifecycle tests.
 
 Covers dispatch, local publication, cumulative preservation, byte-identical
 no-op behavior, conflict/incomplete/unregistered refusal, baseline protection,
@@ -50,6 +50,9 @@ class ReuseLifecycleTests(unittest.TestCase):
 
     # ---- dispatch -----------------------------------------------------
     def test_dispatch_outcomes(self):
+        self.build(version="1.2.1")
+        self.assertEqual(sop.classify_local_state(self.root.parent, "TCGA-BRCA").outcome, "CORE_REUSE")
+        shutil.rmtree(self.root)
         self.build(version="1.2.0")
         self.assertEqual(sop.classify_local_state(self.root.parent, "TCGA-BRCA").outcome, "CORE_REUSE")
         shutil.rmtree(self.root)

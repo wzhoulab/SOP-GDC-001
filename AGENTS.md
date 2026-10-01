@@ -26,7 +26,7 @@ development and product execution do not fetch or follow BENEDICT automatically.
 | --- | --- | --- |
 | Scientific and product boundary | [`README.md`](README.md) | Supported input, selection, exclusions, outputs, outcome meaning, platform boundary, and user contract for TCGA/GDC expression delivery. |
 | Current product version | [`VERSION`](VERSION) and the engine `VERSION` constant | The current source version fact. A source version is not a Formal release. |
-| Current task and execution boundary | The authorized Stage or maintenance issue on the repository's GitHub issues (v1.2.0 Stage D is Issue #8) | The authorized implementation scope, permitted operations, and closure conditions for the current work. Issue #8 includes bounded release and closeout operations, not next-version development. |
+| Current task and execution boundary | The authorized Stage or maintenance issue on the repository's GitHub issues (v1.2.1 maintenance is Issue #9) | The authorized implementation scope, permitted operations, and closure conditions for the current work. Issue #9 is a bounded maintenance stage, not a release or next-feature stage. |
 | Run facts and results | Each project result tree (`~/Lab_Project/Public_GDC/TCGA_<CODE>/`) with `08_manifest/` as the machine authority | Per-run identity, selection, dispositions, status, artifacts, and limitations. |
 | Validation evidence | [`validation/`](validation/README.md) | Platform qualification, stage acceptance, and selected historical evidence with location mapping. |
 
@@ -36,17 +36,17 @@ source rather than maintaining a second task history here.
 
 ## Current source and protected release identities
 
-- The development source is the authorized Stage work branch (v1.2.0 Stage D
-  works on `work/v1.2.0-stage-d`). Issue #8 authorizes normal ancestry-preserving
-  integration into `main` after release-source verification. The engine is `SOP_GDC_001_v<version>.py` at the
+- The development source is the authorized maintenance branch (v1.2.1
+  maintenance works on `work/v1.2.1-maintenance`). The engine is `SOP_GDC_001_v<version>.py` at the
   repository root; one current engine exists at a time.
-- v1.1.0 is the Formal baseline before Stage D: annotated tag `v1.1.0`, its release
+- v1.2.0 is the current Formal release: annotated tag `v1.2.0`, its release
   assets, and the qualified bundle bytes are protected identities. Do not move
   the tag, replace published assets, or rewrite release history.
-- v1.2.0 becomes Current Formal only after Issue #8's published-asset consumer
-  verification succeeds. Stage C acceptance alone is not release publication.
-- v1.0.0 remains a protected historical release identity; its annotated tag,
-  release assets, and qualified bundle bytes stay unchanged.
+- v1.2.1 is a maintenance candidate only. It becomes Current Formal only after
+  a later release Issue publishes and verifies it; Issue #9 does not authorize
+  merge, tag, or Release actions.
+- v1.0.0 and v1.1.0 remain protected historical release identities; their
+  annotated tags, release assets, and qualified bundle bytes stay unchanged.
 - Historical releases remain identifiable through Git, tags, release assets,
   and `validation/` evidence. Do not duplicate the product into parallel
   current/development trees.
@@ -81,10 +81,10 @@ source rather than maintaining a second task history here.
 | --- | --- | --- |
 | Formal user entry (bundle) | `./SOP-GDC-001 --install` / `--upgrade` from the extracted bundle root | Install or perform the first upgrade from an installed v1.0.0 layout. |
 | Installed command | `SOP-GDC-001 <PROJECT_ID>` and the management commands from Home | Routine runs, help/version/list, Doctor/Maintain, status/rollback/upgrade/uninstall. |
-| Main implementation | `SOP_GDC_001_v1.2.0.py` with helpers in `python/` | Scientific selection, transfer, matrices, accepted-core derived/subtype publication, CLI, management dispatch. |
+| Main implementation | `SOP_GDC_001_v1.2.1.py` with helpers in `python/` | Scientific selection, transfer, matrices, accepted-core derived/subtype publication, publication interruption/locking safety, CLI, management dispatch. |
 | Lifecycle | `lifecycle/lifecycle.py` | The single install/upgrade/uninstall implementation. |
 | Build | `scripts/build_bundle.py --output <archive> --dtt-wsl2-x86-64 <path> --dtt-macos-arm64 <path>` | Build the exact reproducible cross-platform archive and sidecar. |
-| Tests | `python3 tests/test_sop_gdc_001.py`, `tests/test_stage5_lifecycle.py`, `tests/test_stage6_platform.py`, `tests/test_stage7_management.py`, `tests/test_stage_b_reuse.py`, `tests/test_stage_b_subtype.py` | Focused contract, lifecycle, platform, management, reuse, and subtype checks. |
+| Tests | `python3 tests/test_sop_gdc_001.py`, `tests/test_stage5_lifecycle.py`, `tests/test_stage6_platform.py`, `tests/test_stage7_management.py`, `tests/test_stage_b_reuse.py`, `tests/test_stage_b_subtype.py`, `tests/test_v1_2_1_maintenance.py` | Focused contract, lifecycle, platform, management, reuse, subtype, and v1.2.1 publication/README checks. |
 | Runtime declarations | `config/product_dependencies.tsv` | Host runtime and capability checklist. |
 
 Tests create their own temporary environments; they do not install into the
