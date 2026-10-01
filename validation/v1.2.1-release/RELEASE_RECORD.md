@@ -107,12 +107,71 @@ empty). Release-surface suites rerun on WSL2 x86_64: `test_sop_gdc_001.py`
 No scientific reacquisition occurred; no expression or annotation data was
 acquired for this release.
 
-## Publication update
+## Post-publication verification (2026-10-01)
 
-The published-asset readback and remote consumer verification results, the
-final release-source/tag/Release identities, and the historical-release
-preservation check are appended in the post-publication update of this record
-on `work/v1.2.1-release` and in Issue #10's final comment.
+Published under Issue #10 after the source freeze. This evidence-only update is
+committed on `work/v1.2.1-release`; it does not alter `main`, the annotated tag,
+or the published archive.
+
+### Release identities
+
+- Release source / `main` / tagged commit:
+  `b7efa90e30b37dbfcc8aa6380a464d398f45d169`
+- Integration route: non-force fast-forward of `main` from
+  `7f70b0f1ed2fecd5dde8908066aafe00b5daf93c` to the release-source commit; the
+  remote `main` readback equals the release source.
+- Annotated tag `v1.2.1` object:
+  `ba51105701f8e17491d9693eac5ff9167a0b067d`
+- Peeled tag commit:
+  `b7efa90e30b37dbfcc8aa6380a464d398f45d169`
+- Release URL: `https://github.com/wzhoulab/SOP-GDC-001/releases/tag/v1.2.1`
+- State: normal release, non-draft, non-prerelease; `Latest` points to v1.2.1.
+
+### Published assets
+
+| Asset | Size (bytes) | SHA-256 |
+| --- | --- | --- |
+| `SOP-GDC-001-v1.2.1.tar.gz` | 33206075 | `e3a140a2aa4feacc6e32114023ca4a1ec8098740a29a2e539840eaeb286d0101` |
+| `SOP-GDC-001-v1.2.1.tar.gz.sha256` | 92 | `c62e885595f3c27f56af841fa80fbeb4c294acd5fa4e1b718aa0ff6f20a9c729` |
+
+The GitHub API reports the same archive digest
+(`sha256:e3a140a2...`) and sidecar digest (`sha256:c62e8855...`) for the
+published assets.
+
+### Remote consumer verification
+
+The repository is private, so unauthenticated web asset URLs return 404 by
+design; the actual consumer route is the authenticated GitHub client. Verified
+through the published Release with the official GitHub CLI:
+
+- `gh release download v1.2.1` (archive and sidecar) followed by
+  `sha256sum --check --strict` on the sidecar: OK.
+- The downloaded archive is byte-identical to the verified release build
+  (`cmp` clean, archive SHA-256 `e3a140a2...`).
+- Extracted archive: internal `SHA256SUMS` `sha256sum --check --strict` clean
+  (19 entries); `RELEASE_MANIFEST.json` format 2, product `SOP-GDC-001`,
+  `sop_version` 1.2.1, archive root `SOP-GDC-001-v1.2.1`, 60,660 GENCODE rows.
+- Isolated-HOME install from the remote-downloaded archive:
+  `./SOP-GDC-001 --install` installed 1.2.1; `--version` = `SOP-GDC-001 1.2.1`;
+  `--status` = active 1.2.1, platform wsl2-x86_64, state HEALTHY;
+  `--doctor` = PASS.
+
+### Historical preservation
+
+- Remote tag object SHAs unchanged: v0.1.0 `3fd77f2c...`, v1.0.0 `99ce56ef...`,
+  v1.1.0 `03f8246f...`, v1.2.0 `0919f299...`.
+- v1.2.0 Release assets unchanged; the v1.2.0 archive digest read back as
+  `e402121cff3d21cc9f60946201b692cfccadb0c723bb092510b2a0737f2aabfe`, the
+  accepted pre-release identity.
+- v1.1.0 and v1.0.0 Releases and their archives/sidecars remain present and
+  were not modified.
+
+### Formal state
+
+Current Formal is **v1.2.1**, established by the annotated tag and the
+same-Release archive/sidecar above. `main` equals the tagged release source
+`b7efa90...`. v1.2.0, v1.1.0, and v1.0.0 remain preserved historical Formal
+releases.
 
 ## Limitations
 
