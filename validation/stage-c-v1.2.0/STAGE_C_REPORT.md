@@ -188,8 +188,10 @@ Historical candidate identities are preserved; the final candidate is
   COMPLETE/PARTIAL behavior. The real BRCA reconstruction additionally
   re-exercised that path at full scale (1226/1226, one repair-free COMPLETE run).
 - The accepted v1.1.0 native macOS lifecycle evidence is inherited for unchanged
-  platform behavior; the v1.2.0 macOS affected-path qualification remains
-  outstanding.
+  platform behavior. The v1.2.0 native macOS arm64 affected-path qualification
+  execution is complete against the final candidate; see
+  `macos/MACOS_STAGE_C_REPORT.md` and its linked evidence. Stage C remains
+  pending reviewer acceptance.
 - The historical Stage C CHOL and universe-audit evidence remains valid for the
   layers it proves; the real-tree audit supersedes the earlier
   classification-layer-only substitution for the matrix/output/provenance
