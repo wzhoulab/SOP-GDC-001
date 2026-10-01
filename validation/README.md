@@ -110,9 +110,17 @@ release identities, and published-asset readback. See
 
 ## v1.2.1 maintenance evidence
 
-`v1.2.1-maintenance/` holds Issue #9's bounded maintenance evidence for the
-v1.2.1 candidate: publication-interruption recovery, per-project publication
-serialization and stale-candidate refusal, cumulative Run README semantics, and
-canonical-core/current-generation wording, with the focused WSL2 x86_64 results,
-the inherited v1.2.0 qualification basis, and the exact native macOS arm64
-continuation. See `v1.2.1-maintenance/MAINTENANCE_RECORD.md`.
+`v1.2.1-maintenance/` holds Issue #9's accepted bounded maintenance evidence:
+publication-interruption recovery, per-project publication serialization and
+stale-candidate refusal, cumulative Run README semantics, and
+canonical-core/current-generation wording, with focused WSL2 x86_64 and native
+macOS arm64 results (123/123 on each accepted platform) and the inherited
+v1.2.0 qualification basis. See `v1.2.1-maintenance/MAINTENANCE_RECORD.md`.
+
+## v1.2.1 release evidence
+
+`v1.2.1-release/` holds Issue #10's release record for the Current Formal
+v1.2.1 release: the frozen release-source commit, deterministic archive
+identity, sidecar and internal manifest/checksum identities, pre-release and
+published-asset consumer verification, and the inherited-evidence basis. See
+`v1.2.1-release/RELEASE_RECORD.md` and `v1.2.1-release/RELEASE_NOTES.md`.

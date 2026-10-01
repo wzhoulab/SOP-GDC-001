@@ -6,9 +6,10 @@ serialization and stale-candidate refusal, cumulative Run README semantics, and
 canonical-core versus current-generation identity wording.
 
 Status: WSL2 x86_64 implementation/evidence and native macOS arm64 qualification
-of the same affected paths are complete. Issue #9 remains open for reviewer
-acceptance. No Formal release, tag, merge, or Current Formal transition was
-performed; Current Formal remains v1.2.0.
+of the same affected paths are complete. Reviewer acceptance was recorded in
+Issue #9 comment 5932203910. The accepted implementation was published as the
+v1.2.1 Formal release under Issue #10; see
+`../v1.2.1-release/RELEASE_RECORD.md`.
 
 Qualified implementation: `ded6ee90ff1947232c78a4fccb9f4fe621ab4054` on
 `work/v1.2.1-maintenance`, identified in Issue #9 handoff comment 5926076141.
@@ -157,8 +158,8 @@ reacquired.
 ## Remaining limitations and continuation
 
 - Required native macOS publication/reuse/repair and researcher-facing
-  qualification is complete. Reviewer acceptance remains pending on Issue #9;
-  acceptance and any later release remain separately authorized actions.
+  qualification is complete, and reviewer acceptance was recorded in Issue #9.
+  Formal publication was executed separately under Issue #10.
 - Uncatchable `SIGKILL` and host power loss are explicitly outside the recovery
   claim, as is arbitrary filesystem crash consistency. A partially replaced
   tree is refused by the next publication rather than clobbered; the native

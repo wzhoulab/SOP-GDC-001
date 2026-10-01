@@ -26,7 +26,7 @@ development and product execution do not fetch or follow BENEDICT automatically.
 | --- | --- | --- |
 | Scientific and product boundary | [`README.md`](README.md) | Supported input, selection, exclusions, outputs, outcome meaning, platform boundary, and user contract for TCGA/GDC expression delivery. |
 | Current product version | [`VERSION`](VERSION) and the engine `VERSION` constant | The current source version fact. A source version is not a Formal release. |
-| Current task and execution boundary | The authorized Stage or maintenance issue on the repository's GitHub issues (v1.2.1 maintenance is Issue #9) | The authorized implementation scope, permitted operations, and closure conditions for the current work. Issue #9 is a bounded maintenance stage, not a release or next-feature stage. |
+| Current task and execution boundary | The authorized Stage or maintenance issue on the repository's GitHub issues (v1.2.1 Formal release is Issue #10) | The authorized implementation scope, permitted operations, and closure conditions for the current work. Issue #10 is the bounded v1.2.1 release stage; no next-version or new-feature work is authorized. |
 | Run facts and results | Each project result tree (`~/Lab_Project/Public_GDC/TCGA_<CODE>/`) with `08_manifest/` as the machine authority | Per-run identity, selection, dispositions, status, artifacts, and limitations. |
 | Validation evidence | [`validation/`](validation/README.md) | Platform qualification, stage acceptance, and selected historical evidence with location mapping. |
 
@@ -36,15 +36,14 @@ source rather than maintaining a second task history here.
 
 ## Current source and protected release identities
 
-- The development source is the authorized maintenance branch (v1.2.1
-  maintenance works on `work/v1.2.1-maintenance`). The engine is `SOP_GDC_001_v<version>.py` at the
-  repository root; one current engine exists at a time.
-- v1.2.0 is the current Formal release: annotated tag `v1.2.0`, its release
+- The development source is the repository `main` branch. The engine is
+  `SOP_GDC_001_v<version>.py` at the repository root; one current engine exists
+  at a time.
+- v1.2.1 is the current Formal release: annotated tag `v1.2.1`, its release
   assets, and the qualified bundle bytes are protected identities. Do not move
   the tag, replace published assets, or rewrite release history.
-- v1.2.1 is a maintenance candidate only. It becomes Current Formal only after
-  a later release Issue publishes and verifies it; Issue #9 does not authorize
-  merge, tag, or Release actions.
+- v1.2.0 is the preceding Formal release; its annotated tag, release assets,
+  and qualified bundle bytes remain protected historical identities.
 - v1.0.0 and v1.1.0 remain protected historical release identities; their
   annotated tags, release assets, and qualified bundle bytes stay unchanged.
 - Historical releases remain identifiable through Git, tags, release assets,

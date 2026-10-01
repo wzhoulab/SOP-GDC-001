@@ -3,13 +3,17 @@
 This changelog records version-level changes that affect users. It does not
 replace the release identity, run records, or validation evidence.
 
-## 1.2.1 — maintenance candidate
+## 1.2.1 — Formal release
 
-Status: candidate source on the v1.2.1 maintenance branch (Issue #9). This is
-not a Formal release; v1.2.0 remains Current Formal until a later release Issue
-publishes and verifies v1.2.1. The acquisition/harmonization scientific
-contract, COMPLETE/PARTIAL semantics, sample identity, GENCODE v36 axis, values,
-subtype taxonomies and mapping, and supported platforms are unchanged.
+Status: released. The annotated `v1.2.1` tag and the matching
+`SOP-GDC-001-v1.2.1.tar.gz` archive and `.sha256` sidecar from the same GitHub
+Release establish the release identity. The maintenance implementation and
+dual-platform qualification were accepted in Issue #9, and release publication
+was executed under Issue #10. v1.2.1 is the Current Formal release; v1.2.0 is
+the preceding Formal release and remains a protected historical identity. The
+acquisition/harmonization scientific contract, COMPLETE/PARTIAL semantics,
+sample identity, GENCODE v36 axis, values, subtype taxonomies and mapping, and
+supported platforms are unchanged.
 
 ### User-visible changes
 
@@ -37,12 +41,14 @@ subtype taxonomies and mapping, and supported platforms are unchanged.
 
 ### Upgrade and compatibility
 
-Once a release Issue publishes it, the v1.2.1 source upgrades from an installed
-v1.2.0 (or older supported manifest-owned) release with the existing
-archive/sidecar route. Accepted v1.1.0 and v1.2.0 COMPLETE cores remain reusable;
-accepted PARTIAL results still follow their repair path first. Existing accepted
-result trees, v1.2.0 tag/assets, and user data are unchanged. See the README
-Quick Start and `validation/v1.2.1-maintenance/MAINTENANCE_RECORD.md`.
+From an installed v1.2.0 or v1.1.0 release, verify the v1.2.1 archive/sidecar
+and run `SOP-GDC-001 --upgrade --from <absolute-v1.2.1-archive>` from `HOME`.
+The verified predecessor is retained for rollback. Accepted v1.1.0 and v1.2.0
+COMPLETE cores remain reusable; accepted PARTIAL results still follow their
+repair path first. Existing accepted result trees, historical v1.2.0/v1.1.0/
+v1.0.0 tags and assets, and user data are unchanged. See the README Quick Start,
+`validation/v1.2.1-maintenance/MAINTENANCE_RECORD.md`, and
+`validation/v1.2.1-release/RELEASE_RECORD.md`.
 
 ## 1.2.0
 

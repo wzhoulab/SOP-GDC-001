@@ -47,17 +47,17 @@ are unsupported.
 
 ## Quick Start
 
-### v1.2.0 Formal release route
+### v1.2.1 Formal release route
 
 Obtain the archive and its sidecar from the same GitHub Release. The exact
 asset URL pattern is:
 
 ```text
-https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.2.0/SOP-GDC-001-v1.2.0.tar.gz
-https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.2.0/SOP-GDC-001-v1.2.0.tar.gz.sha256
+https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.2.1/SOP-GDC-001-v1.2.1.tar.gz
+https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.2.1/SOP-GDC-001-v1.2.1.tar.gz.sha256
 ```
 
-Only an annotated `v1.2.0` tag and the matching verified archive and sidecar from that
+Only an annotated `v1.2.1` tag and the matching verified archive and sidecar from that
 same Release establish the Formal release identity. Do not use GitHub's
 automatically generated Source code archives as the product bundle.
 
@@ -66,33 +66,33 @@ verify on WSL with `sha256sum` or on macOS with `shasum`:
 
 ```bash
 cd ~/Downloads
-sha256sum --check --strict SOP-GDC-001-v1.2.0.tar.gz.sha256
-# macOS: shasum -a 256 --check SOP-GDC-001-v1.2.0.tar.gz.sha256
-tar -xzf SOP-GDC-001-v1.2.0.tar.gz
-cd SOP-GDC-001-v1.2.0
+sha256sum --check --strict SOP-GDC-001-v1.2.1.tar.gz.sha256
+# macOS: shasum -a 256 --check SOP-GDC-001-v1.2.1.tar.gz.sha256
+tar -xzf SOP-GDC-001-v1.2.1.tar.gz
+cd SOP-GDC-001-v1.2.1
 ./SOP-GDC-001 --install
 cd ~
 SOP-GDC-001 --doctor
 SOP-GDC-001 TCGA-BRCA
 ```
 
-### Upgrading from v1.1.0
+### Upgrading from v1.2.0 or v1.1.0
 
-Download the v1.2.0 archive and matching sidecar above, verify the sidecar,
+Download the v1.2.1 archive and matching sidecar above, verify the sidecar,
 then use the installed command from `HOME`:
 
 ```bash
 cd ~
-SOP-GDC-001 --upgrade --from "$HOME/Downloads/SOP-GDC-001-v1.2.0.tar.gz"
+SOP-GDC-001 --upgrade --from "$HOME/Downloads/SOP-GDC-001-v1.2.1.tar.gz"
 SOP-GDC-001 --version
 SOP-GDC-001 --doctor
 SOP-GDC-001 --status
 ```
 
-The upgrade retains the verified v1.1.0 predecessor for rollback and preserves
-project results. Accepted v1.1.0 `COMPLETE` results can supply the canonical
-core for v1.2.1 local derived/subtype publication without expression
-reacquisition. `PARTIAL` results still follow their repair path first.
+The upgrade retains the verified predecessor (v1.2.0 or v1.1.0) for rollback and
+preserves project results. Accepted v1.1.0 and v1.2.0 `COMPLETE` results can
+supply the canonical core for v1.2.1 local derived/subtype publication without
+expression reacquisition. `PARTIAL` results still follow their repair path first.
 
 ### Historical upgrade from v1.0.0 via v1.1.0
 
@@ -366,26 +366,27 @@ workflows; it does not normalize, batch-correct, or infer unsupported values.
 It supports only WSL2 x86_64 and native macOS arm64 with Python >=3.11 and does
 not support native Linux or other unqualified platforms.
 
-v1.2.1 is a bounded maintenance candidate for publication-interruption
-recovery, same-project publication serialization with stale-candidate refusal,
-cumulative Run README semantics across accepted subtype generations, and
-explicit canonical-core versus current-generation identity wording. It preserves
-the v1.2.0 scientific, selection, and output contract. v1.2.0 remains Current
-Formal until a later release Issue publishes and verifies v1.2.1.
+v1.2.1 is the current Formal maintenance release for
+publication-interruption recovery, same-project publication serialization with
+stale-candidate refusal, cumulative Run README semantics across accepted subtype
+generations, and explicit canonical-core versus current-generation identity
+wording. It preserves the v1.2.0 scientific, selection, and output contract.
 
-v1.2.0 adds
+v1.2.0 added
 accepted-core reuse, the TCGA-BRCA Clinical receptor and PAM50 subtype pilot,
 and the researcher-facing `All` gene-type wording, while preserving the
-acquisition/harmonization contract. A Formal claim for any version requires the
-annotated tag and same-Release archive/sidecar identity described above.
-Development branches and locally built archives are not release identity.
-Current Formal transitions only after published-asset consumer verification;
-the Stage D release record identifies that transition. v1.0.0 and v1.1.0 tags,
-release assets, and accepted historical evidence remain protected.
+acquisition/harmonization contract; it is the preceding Formal release. A
+Formal claim for any version requires the annotated tag and same-Release
+archive/sidecar identity described above. Development branches and locally
+built archives are not release identity. v1.2.1 transitioned to Current Formal
+only after published-asset consumer verification; the v1.2.1 release record
+identifies that transition. v1.2.0, v1.1.0, and v1.0.0 tags, release assets,
+and accepted historical evidence remain protected.
 Stage and qualification evidence is organized in the repository's `validation/`
 directory with a location mapping. Accepted v1.2.0 Stage C WSL2 x86_64 and
 native macOS arm64 qualification is under `validation/stage-c-v1.2.0/`;
 release verification is under `validation/stage-d-v1.2.0/`. v1.2.1 maintenance
-evidence is recorded in `validation/v1.2.1-maintenance/MAINTENANCE_RECORD.md`
-and its focused tests.
+qualification is recorded in `validation/v1.2.1-maintenance/MAINTENANCE_RECORD.md`;
+the v1.2.1 release identities and consumer verification are under
+`validation/v1.2.1-release/`.
 That evidence is development material and is not part of the product bundle.
