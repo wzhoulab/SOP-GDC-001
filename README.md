@@ -28,6 +28,9 @@ Primary Tumor columns and is generated only for the `All samples`, `All tumors`,
 and `Primary` scopes. A first subtype request may acquire the pinned published
 annotation evidence; it never reacquires expression data, and later requests
 reuse the accepted assignment record locally.
+Clinical receptor and PAM50 remain separate systems. PAM50 uses the frozen
+published annotation; it is not recalculated from the canonical expression
+matrix.
 
 The supported runtime profiles are:
 
@@ -44,17 +47,17 @@ are unsupported.
 
 ## Quick Start
 
-### Current Formal release: v1.1.0
+### v1.2.0 Formal release route
 
 Obtain the archive and its sidecar from the same GitHub Release. The exact
 asset URL pattern is:
 
 ```text
-https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.1.0/SOP-GDC-001-v1.1.0.tar.gz
-https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.1.0/SOP-GDC-001-v1.1.0.tar.gz.sha256
+https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.2.0/SOP-GDC-001-v1.2.0.tar.gz
+https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.2.0/SOP-GDC-001-v1.2.0.tar.gz.sha256
 ```
 
-Only an annotated `v1.1.0` tag and the matching archive and sidecar from that
+Only an annotated `v1.2.0` tag and the matching verified archive and sidecar from that
 same Release establish the Formal release identity. Do not use GitHub's
 automatically generated Source code archives as the product bundle.
 
@@ -63,17 +66,35 @@ verify on WSL with `sha256sum` or on macOS with `shasum`:
 
 ```bash
 cd ~/Downloads
-sha256sum --check --strict SOP-GDC-001-v1.1.0.tar.gz.sha256
-# macOS: shasum -a 256 --check SOP-GDC-001-v1.1.0.tar.gz.sha256
-tar -xzf SOP-GDC-001-v1.1.0.tar.gz
-cd SOP-GDC-001-v1.1.0
+sha256sum --check --strict SOP-GDC-001-v1.2.0.tar.gz.sha256
+# macOS: shasum -a 256 --check SOP-GDC-001-v1.2.0.tar.gz.sha256
+tar -xzf SOP-GDC-001-v1.2.0.tar.gz
+cd SOP-GDC-001-v1.2.0
 ./SOP-GDC-001 --install
 cd ~
 SOP-GDC-001 --doctor
 SOP-GDC-001 TCGA-BRCA
 ```
 
-### Upgrading from v1.0.0
+### Upgrading from v1.1.0
+
+Download the v1.2.0 archive and matching sidecar above, verify the sidecar,
+then use the installed command from `HOME`:
+
+```bash
+cd ~
+SOP-GDC-001 --upgrade --from "$HOME/Downloads/SOP-GDC-001-v1.2.0.tar.gz"
+SOP-GDC-001 --version
+SOP-GDC-001 --doctor
+SOP-GDC-001 --status
+```
+
+The upgrade retains the verified v1.1.0 predecessor for rollback and preserves
+project results. Accepted v1.1.0 `COMPLETE` results can supply the canonical
+core for v1.2.0 local derived/subtype publication without expression
+reacquisition. `PARTIAL` results still follow their repair path first.
+
+### Historical upgrade from v1.0.0 via v1.1.0
 
 An installed v1.0.0 layout is upgraded from the extracted v1.1.0 bundle root;
 the installed v1.0.0 command has no archive upgrade entry:
@@ -274,7 +295,7 @@ archive kept directly in `HOME`, together with its `.sha256` sidecar:
 cd ~
 SOP-GDC-001 --upgrade
 # or select one exact archive explicitly:
-SOP-GDC-001 --upgrade --from "$HOME/Downloads/SOP-GDC-001-v1.1.0.tar.gz"
+SOP-GDC-001 --upgrade --from "$HOME/Downloads/SOP-GDC-001-v1.2.0.tar.gz"
 ```
 
 The sidecar must contain one standard `sha256sum`/`shasum` entry for the archive
@@ -335,15 +356,17 @@ workflows; it does not normalize, batch-correct, or infer unsupported values.
 It supports only WSL2 x86_64 and native macOS arm64 with Python >=3.11 and does
 not support native Linux or other unqualified platforms.
 
-v1.1.0 is the Current Formal release; v1.0.0 remains a protected historical
-release identity. v1.2.0 is the current development candidate: it adds
+v1.2.0 adds
 accepted-core reuse, the TCGA-BRCA Clinical receptor and PAM50 subtype pilot,
 and the researcher-facing `All` gene-type wording, while preserving the
 acquisition/harmonization contract. A Formal claim for any version requires the
 annotated tag and same-Release archive/sidecar identity described above.
-Development branches and locally built candidates are not release identity.
+Development branches and locally built archives are not release identity.
+Current Formal transitions only after published-asset consumer verification;
+the Stage D release record identifies that transition. v1.0.0 and v1.1.0 tags,
+release assets, and accepted historical evidence remain protected.
 Stage and qualification evidence is organized in the repository's `validation/`
-directory with a location mapping; the accepted Stage C validation on WSL2
-x86_64 and native macOS arm64 and the v1.1.0 closeout verification are recorded
-there, and the v1.2.0 Stage B evidence is under `validation/stage-b-v1.2.0/`.
+directory with a location mapping. Accepted v1.2.0 Stage C WSL2 x86_64 and
+native macOS arm64 qualification is under `validation/stage-c-v1.2.0/`;
+release verification is under `validation/stage-d-v1.2.0/`.
 That evidence is development material and is not part of the product bundle.

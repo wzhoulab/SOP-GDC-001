@@ -3,11 +3,12 @@
 This changelog records version-level changes that affect users. It does not
 replace the release identity, run records, or validation evidence.
 
-## 1.2.0 — development candidate
+## 1.2.0
 
-Status: development candidate under Stage B (issue #6). Not a Formal release;
-v1.1.0 remains the Current Formal release until a later authorized release
-stage. The acquisition/harmonization scientific contract, COMPLETE/PARTIAL
+Qualification: Stage C accepted on WSL2 x86_64 and native macOS arm64 (Issue #7).
+The annotated `v1.2.0` tag and matching verified archive/sidecar from the same
+GitHub Release establish Formal identity; Issue #8 governs release closeout.
+The acquisition/harmonization scientific contract, COMPLETE/PARTIAL
 semantics, sample identity, GENCODE v36 axis, values, and supported platforms
 are unchanged.
 
@@ -33,6 +34,8 @@ are unchanged.
   `08_manifest/subtype_assignments_<system>.tsv`. First-time subtype generation
   acquires only that annotation evidence; later requests reuse the accepted
   assignment record locally and do not reclassify or refetch.
+  Published PAM50 is not recalculated from the current expression matrix and
+  is not interchangeable with Clinical receptor classification.
 - An identical selection that is already present is reported as already
   available and changes nothing. A conflicting, incomplete, or unregistered
   expression artifact is refused without overwriting the accepted tree, and an
@@ -46,7 +49,14 @@ are unchanged.
   and the current `derived_generation` operation, using the single existing
   manifest/inventory/SUCCESS authority.
 
-## 1.1.0 — Current Formal release
+### Upgrade and compatibility
+
+From an installed v1.1.0 release, verify the v1.2.0 archive/sidecar and run
+`SOP-GDC-001 --upgrade --from <absolute-v1.2.0-archive>` from `HOME`.
+The verified predecessor is retained for rollback. Accepted v1.1.0 COMPLETE
+cores remain reusable; project data is preserved. See the README Quick Start.
+
+## 1.1.0 — historical Formal release
 
 Status: released. The annotated `v1.1.0` tag and the matching
 `SOP-GDC-001-v1.1.0.tar.gz` archive and `.sha256` sidecar from the same GitHub

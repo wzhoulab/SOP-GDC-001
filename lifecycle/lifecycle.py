@@ -34,7 +34,7 @@ ARCHIVE_ROOT = "SOP-GDC-001-v1.2.0"
 MIN_PYTHON = (3, 11)
 # These manifest-owned installed releases are supported starting points for the
 # upgrade to 1.2.0; they also keep their historical rollback/reactivation
-# support.  v1.1.0 is the current Formal baseline for this upgrade.
+# support.  v1.1.0 is the preceding Formal release for this upgrade.
 SUPPORTED_MANIFEST_PREDECESSORS = {"0.5.0", "0.6.0", "0.7.0", "0.8.0", "0.9.0", "1.0.0", "1.1.0"}
 DTT_SHA256_BY_PLATFORM = {
     "wsl2-x86_64": "1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the single reproducible SOP-GDC-001 v1.2.0 candidate archive."""
+"""Build the single reproducible SOP-GDC-001 v1.2.0 release archive."""
 
 from __future__ import annotations
 

@@ -87,16 +87,23 @@ verification results, and the inherited-evidence basis.
 accepted-core reuse and TCGA-BRCA subtype candidate: the focused test results,
 the reproducible Stage A oracle replay script and its real-data output, the
 candidate archive identity with the isolated install/basic-entry verification,
-and the report that records inherited v1.1.0 evidence and the remaining Stage C
-qualification scope. See `stage-b-v1.2.0/STAGE_B_REPORT.md`.
+and the report that records inherited v1.1.0 evidence and the historical Stage C
+qualification scope, now completed and accepted. See `stage-b-v1.2.0/STAGE_B_REPORT.md`.
 
 ## v1.2.0 Stage C evidence
 
-`stage-c-v1.2.0/` holds the Stage C (Issue #7) impact-based qualification
-evidence: the candidate identity, the real TCGA-CHOL fresh-acquisition
-regression and real accepted-COMPLETE reuse (with a network-isolated reuse run,
-byte-identical no-op, and real refusal paths), the full release-46 TCGA-BRCA
-classification/mapping/provenance universe audit with its edge review, the
-recorded unavailability of the preserved accepted BRCA tree, and the exact
-native macOS arm64 continuation checklist. See
-`stage-c-v1.2.0/STAGE_C_REPORT.md`.
+`stage-c-v1.2.0/` holds the completed, reviewer-accepted qualification (Issue #7):
+the frozen candidate identity; WSL release-46 BRCA reconstruction, v1.1.0
+compatibility, CORE_REUSE, PAM50/Clinical receptor publication/reuse/no-op and
+the full 1106-Primary-Tumor audit; native macOS arm64 deterministic rebuild,
+install/lifecycle, fresh CHOL reconstruction, COMPLETE/CORE_REUSE/derived/no-op,
+focused tests and live annotation verification. The macOS reconstruction is
+not the historical WSL validation tree. See `stage-c-v1.2.0/STAGE_C_REPORT.md`
+and its linked platform records. Historical transfer limitations remain recorded.
+
+## v1.2.0 Stage D release evidence
+
+`stage-d-v1.2.0/` records Issue #8's bounded consistency corrections, inherited
+qualification basis, deterministic Formal build, isolated consumer checks,
+release identities, and published-asset readback. See
+`stage-d-v1.2.0/RELEASE_RECORD.md` and `stage-d-v1.2.0/RELEASE_NOTES.md`.
