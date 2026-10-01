@@ -228,6 +228,38 @@ class PublicationRecoveryTests(unittest.TestCase):
         self.assertFalse(self.quarantine.exists())
         self.assertFalse(self.failed_candidate.exists())
         self.assertEqual(len(calls), 2, "one publication rename and one recovery rename")
+        # The catchable interruption released the publication lock: the same
+        # candidate can be published after recovery.
+        sop.promote_derived_generation(self.root, self.candidate, self.plan, "candidate-run")
+        manifest = json.loads((self.root / "08_manifest/run_manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["run_id"], "candidate-run")
+        sop.verify_published(self.root, "TCGA-BRCA")
+
+    def test_object_moved_into_quarantine_is_reidentified_before_acceptance(self):
+        real = sop.rename_noreplace
+        calls: list[int] = []
+
+        def diverge_then_rename(source: Path, target: Path) -> None:
+            # Simulate a non-cooperating writer replacing the accepted tree
+            # after the baseline check but at the moment of the rename.
+            if not calls:
+                (source / "SUCCESS").write_text("status=COMPLETE\nrun_id=someone-else\nartifact_inventory_sha256=changed\n", encoding="utf-8")
+            real(source, target)
+            calls.append(1)
+
+        with patch.object(sop, "rename_noreplace", new=diverge_then_rename):
+            with self.assertRaises(sop.ReviewError) as context:
+                sop.promote_derived_generation(self.root, self.candidate, self.plan, "candidate-run")
+        self.assertEqual(context.exception.error_code, "accepted_core_changed")
+        self.assertIn("during publication", str(context.exception))
+        # The moved object was restored at the formal path instead of being
+        # replaced by the stale candidate, and the candidate was not published.
+        self.assertIn("someone-else", (self.root / "SUCCESS").read_text(encoding="utf-8"))
+        manifest = json.loads((self.root / "08_manifest/run_manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["run_id"], self.plan["run_id"])
+        self.assertFalse(self.quarantine.exists())
+        self.assertTrue(self.candidate.is_dir())
+        self.assertFalse(self.failed_candidate.exists())
 
     def test_interrupt_after_candidate_became_formal_path_preserves_accepted_generation(self):
         wrapper, calls = self.interrupt_after_rename(2)

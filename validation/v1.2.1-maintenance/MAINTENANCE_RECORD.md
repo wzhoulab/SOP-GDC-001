@@ -40,7 +40,7 @@ No scientific, selection, matrix, status, subtype, or platform behavior changed.
 | `tests/test_sop_gdc_001.py` | 38 | OK |
 | `tests/test_stage_b_reuse.py` | 13 | OK |
 | `tests/test_stage_b_subtype.py` | 11 | OK |
-| `tests/test_v1_2_1_maintenance.py` | 12 | OK |
+| `tests/test_v1_2_1_maintenance.py` | 13 | OK |
 | `tests/test_stage5_lifecycle.py` | 27 | OK |
 | `tests/test_stage6_platform.py` | 8 | OK |
 | `tests/test_stage7_management.py` | 13 | OK |
@@ -54,6 +54,10 @@ No scientific, selection, matrix, status, subtype, or platform behavior changed.
   interruption instead of success.
 - Ordinary rollback: `PublicationRecoveryTests` plus the existing
   `test_publication_failure_rolls_back_the_accepted_tree`.
+- Checked-versus-replaced object identity:
+  `PublicationRecoveryTests.test_object_moved_into_quarantine_is_reidentified_before_acceptance`
+  diverges the moved object after the baseline check and verifies the candidate
+  is refused while the moved object is restored.
 - Real-process serialization and stale refusal: `ConcurrentPublicationTests`
   uses independent Python processes on the production publication path; the
   newer accepted generation and its added artifact survive a refused stale
