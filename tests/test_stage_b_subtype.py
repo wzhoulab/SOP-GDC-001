@@ -1,4 +1,4 @@
-"""Stage B v1.2.0/v1.2.1 subtype authority, parser, mapping, output, and README tests."""
+"""Stage B v1.2.x subtype authority, parser, mapping, output, and README tests."""
 from __future__ import annotations
 
 import contextlib
@@ -94,6 +94,25 @@ class SubtypeScienceTests(unittest.TestCase):
         code, stdout, _ = self.run_reuse(["3", "3", "3", "P"])  # exact repeat of the lncRNA request
         self.assertEqual(code, 0)
         self.assertIn("already available byte-identically", stdout)
+
+    def test_contradictory_assignment_is_never_carried_into_another_gene_type(self):
+        from test_stage_b_reuse import refresh_authority
+
+        self.assertEqual(self.run_reuse(["3", "3", "3", "P"])[0], 0)
+        path = sop.assignment_path(self.root, "pam50")
+        rows = sop.read_tsv(path)
+        row = next(row for row in rows if row[rows[0].index("evidence_value")] == "CLOW")
+        for field, value in (("assigned_class", "Luminal A"), ("case_id", "wrong"), ("sample_id", "other")):
+            col = rows[0].index(field)
+            original, row[col] = row[col], value
+            sop.write_tsv(path, rows[0], rows[1:])
+            refresh_authority(self.root)
+            before = sop.accepted_tree_identity(self.root)
+            code, _, stderr = self.run_reuse(["3", "2", "3", "P"])
+            self.assertEqual(code, 3)
+            self.assertIn("subtype_evidence_identity", stderr)
+            self.assertEqual(sop.accepted_tree_identity(self.root), before)
+            row[col] = original
 
     def test_regenerated_folder_readme_wording_is_not_a_conflict(self):
         code, _, stderr = self.run_reuse(["3", "2", "3", "P"])  # PAM50 protein_coding
@@ -307,7 +326,9 @@ class SubtypeScienceTests(unittest.TestCase):
         self.assertIn(self.digest, folder_readme)
         self.assertIn("08_manifest/subtype_assignments_pam50.tsv", folder_readme)
         self.assertIn("Primary Tumor", folder_readme)
-        self.assertIn("Unclassified", folder_readme)
+        self.assertIn("CLOW (Claudin-low)", folder_readme)
+        self.assertIn("delivered as Unclassified", folder_readme)
+        self.assertIn("original value and reason", folder_readme)
         # A later plain derived publication must not drop the accepted PAM50
         # system from the researcher-facing entry point: the Run README is
         # cumulative, so the Methods keep the two base sentences plus the PAM50

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manifest-owned lifecycle for the dual-platform v1.2.1 bundle.
+"""Manifest-owned lifecycle for the dual-platform v1.2.2 bundle.
 
 The lifecycle owns only the installed release files listed in its manifest.
 It validates a local bundle before staging it and switches the stable command
@@ -29,13 +29,13 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 
 
 PRODUCT = "SOP-GDC-001"
-VERSION = "1.2.1"
-ARCHIVE_ROOT = "SOP-GDC-001-v1.2.1"
+VERSION = "1.2.2"
+ARCHIVE_ROOT = "SOP-GDC-001-v1.2.2"
 MIN_PYTHON = (3, 11)
 # These manifest-owned installed releases are supported starting points for the
-# upgrade to 1.2.1; they also keep their historical rollback/reactivation
-# support.  v1.2.0 is the preceding Formal release for this upgrade.
-SUPPORTED_MANIFEST_PREDECESSORS = {"0.5.0", "0.6.0", "0.7.0", "0.8.0", "0.9.0", "1.0.0", "1.1.0", "1.2.0"}
+# upgrade to 1.2.2; they also keep their historical rollback/reactivation
+# support.  v1.2.1 remains the Current Formal release.
+SUPPORTED_MANIFEST_PREDECESSORS = {"0.5.0", "0.6.0", "0.7.0", "0.8.0", "0.9.0", "1.0.0", "1.1.0", "1.2.0", "1.2.1"}
 DTT_SHA256_BY_PLATFORM = {
     "wsl2-x86_64": "1df9281cbacbb53413607a4b9b682947dcb48b6ac7fade6527748bc025ae8c96",
     "macos-arm64": "c3d3c593699c3b709f3eadd5d24c8f1bd2eb17607f175e8a312a10925f2acc5b",
@@ -847,7 +847,7 @@ def publish_candidate(home: Path, stage: Path, new_manifest: Mapping[str, Any], 
     staged_release = stage / PRODUCT_ROOT / "releases" / target_version
     release_parent = owned_path(home, f"{PRODUCT_ROOT}/releases")
     release_destination = owned_path(home, f"{PRODUCT_ROOT}/releases/{target_version}")
-    release_published = False
+    release_identity = None
     controls_changed = False
     try:
         if lexical_exists(release_destination):
@@ -855,8 +855,8 @@ def publish_candidate(home: Path, stage: Path, new_manifest: Mapping[str, Any], 
         if not staged_release.is_dir() or staged_release.is_symlink():
             raise LifecycleError("transaction staging release is incomplete")
         release_parent.mkdir(parents=True, exist_ok=True)
+        release_identity = staged_release.stat()
         os.rename(staged_release, release_destination)
-        release_published = True
         for entry in new_manifest["files"]:
             relative = safe_relative(entry["path"])
             if relative == INSTALL_MANIFEST or relative == STABLE_COMMAND or relative == f"{PRODUCT_ROOT}/lifecycle/sop_gdc_lifecycle.py":
@@ -880,21 +880,24 @@ def publish_candidate(home: Path, stage: Path, new_manifest: Mapping[str, Any], 
             copy_atomic(source, destination, mode=stat.S_IMODE(source.lstat().st_mode))
         write_atomic(owned_path(home, INSTALL_MANIFEST), json_bytes(new_manifest))
         validate_active_release(home, new_manifest)
-        if old_manifest is not None:
-            remove_owned_files(home, old_manifest["files"], keep=candidate_paths)
-        elif legacy_inventory is not None:
-            remove_owned_files(home, legacy_inventory["owned_files"], keep=candidate_paths)
-        remove_empty_product_dirs(home, cleanup_entries)
-    except Exception:
+    except BaseException:
         if controls_changed:
             for relative in controls:
                 restore_backup(home, relative, backups[relative])
         for relative in reversed(created):
             unlink_owned_file(home, relative)
-        if release_published:
+        if (release_identity is not None and lexical_exists(release_destination)
+                and os.path.samestat(release_identity, release_destination.lstat())):
             shutil.rmtree(release_destination, ignore_errors=True)
         remove_empty_product_dirs(home, cleanup_entries)
         raise
+    else:
+        # The switch is verified. Retiring superseded files cannot safely be rolled back halfway.
+        if old_manifest is not None:
+            remove_owned_files(home, old_manifest["files"], keep=candidate_paths)
+        elif legacy_inventory is not None:
+            remove_owned_files(home, legacy_inventory["owned_files"], keep=candidate_paths)
+        remove_empty_product_dirs(home, cleanup_entries)
     finally:
         shutil.rmtree(backup_dir, ignore_errors=True)
 
@@ -1029,7 +1032,7 @@ def upgrade(home: Path, bundle_root: Path, bundle_manifest: Mapping[str, Any], c
                 try:
                     write_atomic(owned_path(home, INSTALL_MANIFEST), json_bytes(updated))
                     validate_active_release(home, updated)
-                except Exception:
+                except BaseException:
                     write_atomic(owned_path(home, INSTALL_MANIFEST), old_bytes)
                     raise
             finally:
@@ -1107,7 +1110,7 @@ def rollback(home: Path) -> int:
     try:
         write_atomic(owned_path(home, INSTALL_MANIFEST), json_bytes(updated))
         validate_installed_manifest(home)
-    except Exception:
+    except BaseException:
         write_atomic(owned_path(home, INSTALL_MANIFEST), old_bytes)
         raise
     print(f"Rolled back: {PRODUCT} {old_active} -> {target}")

@@ -1,5 +1,24 @@
 # SOP-GDC-001
 
+This branch contains **v1.2.2dev** (machine version `1.2.2`) for maintenance
+and review under Issue #11. **v1.2.1 remains Current Formal.** The Quick Start
+below applies to that published release.
+
+**Before using a repaired result** from v1.0.0, v1.1.0, v1.2.0 or v1.2.1,
+preserve the original tree and pause downstream use of its display matrices.
+These versions can write `NA` in place of valid values in columns added by
+PARTIAL repair. Avoid starting a Formal repair for research use pending a
+qualified correction. Check the sample-file mapping for
+`md5_size_validated_repair` across all delivered columns. The latest
+`repair_record.json` may describe only the last repair. Compare the affected
+columns with their exact manifest-matched STAR files, including zeros and
+missing genes. Verify or regenerate the canonical display and every dependent
+derived or subtype display in a separate, authorized run. If source evidence
+is missing, recover verified originals or arrange an independently qualified
+fresh acquisition. Raw counts and an all-`NA` column cannot establish the
+original FPKM-UQ values. Local reuse and upgrading alone preserve old values.
+Fresh COMPLETE runs without repair do not traverse this defect.
+
 ## What SOP-GDC-001 does
 
 SOP-GDC-001 delivers one exact TCGA GDC project as a controlled RNA-seq
@@ -226,7 +245,7 @@ transfers and omits their samples rather than creating all-NA columns; its
 accepted tree remains repairable under the same frozen plan. An accepted
 `COMPLETE` core is reusable for further local derived and subtype selections;
 only an accepted-result version inside the frozen compatibility contract (v1.1.0,
-v1.2.0, and v1.2.1) enters that reuse, and older accepted results keep their original
+v1.2.0, v1.2.1, and this candidate’s own 1.2.2 results) enters that reuse, and older accepted results keep their original
 protection. `COMPLETE_REFUSE` protects those older accepted results from
 clobbering. Resume is allowed only when the same project, source universe,
 planning release, scope, gene type, and frozen fingerprint remain valid. A

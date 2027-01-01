@@ -27,6 +27,7 @@ def _last_completed_stage(failure_stage: str) -> str:
         "transfer": "metadata preflight and accepted plan",
         "validation": "expression transfer",
         "publication": "validation",
+        "cleanup": "matrix validation",
         "repair_preflight": "accepted plan and prior delivery",
         "repair_transfer": "repair target validation",
         "repair_validation": "repair transfer",

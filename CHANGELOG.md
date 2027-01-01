@@ -3,6 +3,23 @@
 This changelog records version-level changes that affect users. It does not
 replace the release identity, run records, or validation evidence.
 
+## v1.2.2dev — maintenance candidate (Issue #11)
+
+Development only. Numeric source version `1.2.2` uses the existing lifecycle
+format. Current Formal remains v1.2.1.
+
+- PARTIAL repair checks recovered counts and display values against verified
+  STAR inputs, retained columns against the accepted pair and derived values
+  against the repaired canonical matrices. See the README for earlier results.
+- Publication refuses residual transfer files and conflicting sample, file,
+  assignment or status records. Reports distinguish local reuse from DTT
+  downloads and keep selection tied to its original GDC release.
+- A completed transfer cycle without progress retains failure evidence and
+  allows another confirmed request. Interrupted first publication, repair
+  record finalization and installation switches protect the previous state.
+- PAM50 folder guidance explains why published Claudin-low calls remain
+  Unclassified. Classification and scientific selection rules are unchanged.
+
 ## 1.2.1 — Formal release
 
 Status: released. The annotated `v1.2.1` tag and the matching

@@ -1,4 +1,4 @@
-"""Stage B v1.2.0/v1.2.1 accepted-core reuse lifecycle tests.
+"""Stage B v1.2.x accepted-core reuse lifecycle tests.
 
 Covers dispatch, local publication, cumulative preservation, byte-identical
 no-op behavior, conflict/incomplete/unregistered refusal, baseline protection,
@@ -66,6 +66,35 @@ class ReuseLifecycleTests(unittest.TestCase):
         self.assertEqual(sop.classify_local_state(self.root.parent, "TCGA-BRCA").outcome, "PARTIAL_REPAIR")
         shutil.rmtree(self.root)
         self.assertEqual(sop.classify_local_state(self.root.parent, "TCGA-BRCA").outcome, "NEW")
+
+    def test_conflicting_accepted_authorities_refuse_before_reuse(self):
+        self.build(version="1.2.1")
+        paths = sop.output_paths(self.root, "TCGA-BRCA")
+        success = paths["success"].read_text()
+        for bad in (success.replace("COMPLETE", "PARTIAL"), success.replace("run_id=", "run_id=another-")):
+            paths["success"].write_text(bad)
+            self.assertEqual(self.run_reuse([])[0], 3)
+            self.assertEqual(paths["success"].read_text(), bad)
+        paths["success"].write_text(success)
+        residual = self.root / "verified_sources" / "leftover"
+        residual.parent.mkdir()
+        residual.write_bytes(b"retained")
+        refresh_authority(self.root)
+        self.assertEqual(self.run_reuse([])[0], 3)
+        self.assertEqual(residual.read_bytes(), b"retained")
+        shutil.rmtree(residual.parent)
+        rows = sop.read_tsv(paths["sample_disposition"])
+        for field in ("sample_submitter_id", "selected_file_id", "case_id", "tissue_type"):
+            col = rows[0].index(field)
+            rows[1][col], rows[4][col] = rows[4][col], rows[1][col]
+            sop.write_tsv(paths["sample_disposition"], rows[0], rows[1:])
+            refresh_authority(self.root)
+            before = sop.accepted_tree_identity(self.root)
+            code, _, stderr = self.run_reuse(["Primary", "ALL", "1", "P"])
+            self.assertEqual(code, 3, field)
+            self.assertIn("UNSAFE_REFUSE", stderr)
+            self.assertEqual(sop.accepted_tree_identity(self.root), before)
+            rows[1][col], rows[4][col] = rows[4][col], rows[1][col]
 
     # ---- plain derived publication -----------------------------------
     def test_plain_derived_reuse_is_local_and_preserves_canonical(self):

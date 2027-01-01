@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the single reproducible SOP-GDC-001 v1.2.1 release archive."""
+"""Build the single reproducible SOP-GDC-001 v1.2.2 release archive."""
 
 from __future__ import annotations
 
@@ -26,8 +26,8 @@ import platform_runtime
 
 
 PRODUCT = "SOP-GDC-001"
-VERSION = "1.2.1"
-ARCHIVE_ROOT = "SOP-GDC-001-v1.2.1"
+VERSION = "1.2.2"
+ARCHIVE_ROOT = "SOP-GDC-001-v1.2.2"
 ARCHIVE_NAME = f"{ARCHIVE_ROOT}.tar.gz"
 DTT_SHA256_BY_PLATFORM = {
     key: value["dtt_binary_sha256"] for key, value in platform_runtime.PLATFORM_SPECS.items()
@@ -124,7 +124,7 @@ def output_files(repo: Path, dtts: dict[str, Path]) -> list[tuple[str, Path, int
         ("README.md", repo / "README.md", 0o644),
         ("SOP-GDC-001", repo / "SOP-GDC-001", 0o755),
         ("bin/SOP-GDC-001", repo / "bin" / "SOP-GDC-001", 0o755),
-        ("engine/SOP_GDC_001_v1.2.1.py", repo / "SOP_GDC_001_v1.2.1.py", 0o755),
+        ("engine/SOP_GDC_001_v1.2.2.py", repo / "SOP_GDC_001_v1.2.2.py", 0o755),
         ("engine/python/platform_runtime.py", repo / "python" / "platform_runtime.py", 0o644),
         ("engine/python/doctor.py", repo / "python" / "doctor.py", 0o644),
         ("engine/python/maintenance.py", repo / "python" / "maintenance.py", 0o644),

@@ -564,20 +564,41 @@ class Stage5LifecycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             bundle, manifest = self.make_bundle(root)
-            home, _ = self.synthetic_v10_install(root, bundle, manifest)
+            home, previous = self.synthetic_v10_install(root, bundle, manifest)
             sentinel = home / "user-project" / "result.tsv"
             sentinel.parent.mkdir(parents=True)
             sentinel.write_bytes(b"preserve\n")
             dtt_hash = hashlib.sha256((root / "qualified-gdc-client").read_bytes()).hexdigest()
             hashes = {key: dtt_hash for key in life.DTT_SHA256_BY_PLATFORM}
             with patch.object(life, "DTT_SHA256_BY_PLATFORM", hashes):
+                with patch.object(life, "validate_active_release", side_effect=KeyboardInterrupt):
+                    with self.assertRaises(KeyboardInterrupt):
+                        life.upgrade(home, bundle, manifest)
+                self.assertEqual(life.validate_installed_manifest(home), previous)
                 self.assertEqual(life.upgrade(home, bundle, manifest), 0)
                 upgraded = life.validate_installed_manifest(home)
                 self.assertEqual(upgraded["active_release"], life.VERSION)
                 self.assertEqual(upgraded["previous_releases"], ["1.0.0"])
                 self.assertTrue((home / life.PRODUCT_ROOT / "releases" / "1.0.0" / "SOP_GDC_001_v1.0.0.py").is_file())
+                validate = life.validate_installed_manifest
+
+                def interrupt_rollback(*args, **kwargs):
+                    current = validate(*args, **kwargs)
+                    if current["active_release"] == "1.0.0":
+                        raise KeyboardInterrupt
+                    return current
+
+                with patch.object(life, "validate_installed_manifest", side_effect=interrupt_rollback):
+                    with self.assertRaises(KeyboardInterrupt):
+                        life.rollback(home)
+                self.assertEqual(validate(home), upgraded)
                 self.assertEqual(life.rollback(home), 0)
+                previous = validate(home)
                 self.assertEqual(life.validate_installed_manifest(home)["active_release"], "1.0.0")
+                with patch.object(life, "validate_active_release", side_effect=KeyboardInterrupt):
+                    with self.assertRaises(KeyboardInterrupt):
+                        life.upgrade(home, bundle, manifest)
+                self.assertEqual(life.validate_installed_manifest(home), previous)
                 self.assertEqual(life.upgrade(home, bundle, manifest), 0)
             reactivated = life.validate_installed_manifest(home)
             self.assertEqual(reactivated["active_release"], life.VERSION)

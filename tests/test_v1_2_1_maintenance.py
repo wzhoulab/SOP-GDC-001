@@ -324,7 +324,7 @@ class PartialRepairPublicationTests(unittest.TestCase):
         self.plan = sop.load_accepted_plan(self.root, "TCGA-BRCA")
         self.candidate = make_candidate(self.root, self.root.parent / ".repair-candidate", "repair-run")
         # The frozen repair path writes this pending record into its candidate.
-        record = {"record_type": "PARTIAL_REPAIR", "project_id": "TCGA-BRCA", "final_status": "COMPLETE", "replacement_verification": "PENDING"}
+        record = {"record_type": "PARTIAL_REPAIR", "project_id": "TCGA-BRCA", "final_status": "PARTIAL", "replacement_verification": "PENDING"}
         (self.candidate / "08_manifest" / "repair_record.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     def test_repair_publication_succeeds_and_marks_replacement_verification(self):
@@ -334,6 +334,14 @@ class PartialRepairPublicationTests(unittest.TestCase):
         record = json.loads((self.root / "08_manifest/repair_record.json").read_text(encoding="utf-8"))
         self.assertEqual(record["replacement_verification"], "PASS")
         self.assertIn("replaced_at_utc", record)
+        sop.verify_published(self.root, "TCGA-BRCA")
+
+    def test_interruption_finalizing_repair_record_rolls_back(self):
+        with patch.object(sop, "json_dump", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                sop.promote_repair(self.root, self.candidate, self.plan, "repair-run")
+        self.assertEqual(sop.accepted_tree_identity(self.root), self.plan["baseline"])
+        self.assertFalse((self.root / "08_manifest/repair_record.json").exists())
         sop.verify_published(self.root, "TCGA-BRCA")
 
     def test_repair_publication_interruption_restores_partial_baseline(self):
@@ -479,7 +487,7 @@ class ReuseSequenceTests(unittest.TestCase):
     def test_real_cli_process_reuse_publication(self):
         environment = {**os.environ, "HOME": str(self.home)}
         result = subprocess.run(
-            [sys.executable, "-B", str(ROOT / "SOP_GDC_001_v1.2.1.py"), "TCGA-BRCA"],
+            [sys.executable, "-B", str(ROOT / "SOP_GDC_001_v1.2.2.py"), "TCGA-BRCA"],
             input="Primary\nALL\n1\nP\n", text=True, capture_output=True, timeout=300, env=environment,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
