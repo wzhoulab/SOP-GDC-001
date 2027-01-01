@@ -1,14 +1,16 @@
 # SOP-GDC-001
 
-This branch contains **v1.2.2dev** (machine version `1.2.2`) for maintenance
-and review under Issue #11. **v1.2.1 remains Current Formal.** The Quick Start
-below applies to that published release.
+This source contains **v1.2.2**, the maintenance update accepted under Issue #11.
+Formal release identity requires the matching annotated tag, published archive
+and sidecar, and successful consumer verification. Until v1.2.2 meets those
+conditions, v1.2.1 remains Current Formal; the Quick Start below applies once
+the v1.2.2 assets are available and verified.
 
 **Before using a repaired result** from v1.0.0, v1.1.0, v1.2.0 or v1.2.1,
 preserve the original tree and pause downstream use of its display matrices.
 These versions can write `NA` in place of valid values in columns added by
-PARTIAL repair. Avoid starting a Formal repair for research use pending a
-qualified correction. Check the sample-file mapping for
+PARTIAL repair. Avoid starting a repair for research use with these earlier
+versions; use the qualified v1.2.2 release once available. Check the sample-file mapping for
 `md5_size_validated_repair` across all delivered columns. The latest
 `repair_record.json` may describe only the last repair. Compare the affected
 columns with their exact manifest-matched STAR files, including zeros and
@@ -19,7 +21,7 @@ fresh acquisition. Raw counts and an all-`NA` column cannot establish the
 original FPKM-UQ values. Local reuse and upgrading alone preserve old values.
 Fresh COMPLETE runs without repair do not traverse this defect.
 
-On reuse or further repair, v1.2.2dev identifies inherited columns that may
+On reuse or further repair, v1.2.2 identifies inherited columns that may
 come from a pre-fix repair. Check the terminal warning even when the command
 adds no files. Newly generated Run READMEs list the columns in section 7.
 A newer generation version alone cannot establish how an older display
@@ -63,11 +65,11 @@ matrix.
 ### Active maintenance and qualification
 
 **WSL2 x86_64 Linux is the only active maintenance and qualification target
-for v1.2.2dev.** The launcher uses `/usr/bin/python3` (Python 3.11 or newer).
+for v1.2.2.** The launcher uses `/usr/bin/python3` (Python 3.11 or newer).
 This scope excludes native Linux, other architectures and arbitrary distributions.
 
 The bundle retains the native macOS arm64 profile and pinned payload for
-compatibility. **macOS maintenance is suspended and this candidate has no
+compatibility. **macOS maintenance is suspended and v1.2.2 has no
 native macOS qualification.** Historical v1.2.1 evidence is unchanged.
 The retained profile requires macOS 14 or newer and native arm64 Python 3.11+
 as the first `python3` on `PATH`. Rosetta and Intel processes are unsupported.
@@ -77,51 +79,57 @@ activate conda, or use a `gdc-client` supplied by `PATH` or an environment overr
 
 ## Quick Start
 
-### v1.2.1 Formal release route
+### v1.2.2 Formal release route
 
-Obtain the archive and its sidecar from the same GitHub Release. The exact
-asset URL pattern is:
+Once v1.2.2 has been published and verified, obtain the archive and sidecar from
+the same GitHub Release. For the private repository, use an authenticated
+GitHub session or run the following in the download directory:
 
-```text
-https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.2.1/SOP-GDC-001-v1.2.1.tar.gz
-https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.2.1/SOP-GDC-001-v1.2.1.tar.gz.sha256
+```bash
+gh release download v1.2.2 --repo wzhoulab/SOP-GDC-001 --pattern 'SOP-GDC-001-v1.2.2.tar.gz*'
 ```
 
-Only an annotated `v1.2.1` tag and the matching verified archive and sidecar from that
+The expected asset URLs are:
+
+```text
+https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.2.2/SOP-GDC-001-v1.2.2.tar.gz
+https://github.com/wzhoulab/SOP-GDC-001/releases/download/v1.2.2/SOP-GDC-001-v1.2.2.tar.gz.sha256
+```
+
+Only an annotated `v1.2.2` tag and the matching verified archive and sidecar from that
 same Release establish the Formal release identity. Do not use GitHub's
 automatically generated Source code archives as the product bundle.
 
 Transfer both files without changing their bytes. From the archive directory,
-verify on WSL with `sha256sum` or on macOS with `shasum`:
+verify on WSL with `sha256sum`:
 
 ```bash
 cd ~/Downloads
-sha256sum --check --strict SOP-GDC-001-v1.2.1.tar.gz.sha256
-# macOS: shasum -a 256 --check SOP-GDC-001-v1.2.1.tar.gz.sha256
-tar -xzf SOP-GDC-001-v1.2.1.tar.gz
-cd SOP-GDC-001-v1.2.1
+sha256sum --check --strict SOP-GDC-001-v1.2.2.tar.gz.sha256
+tar -xzf SOP-GDC-001-v1.2.2.tar.gz
+cd SOP-GDC-001-v1.2.2
 ./SOP-GDC-001 --install
 cd ~
 SOP-GDC-001 --doctor
 SOP-GDC-001 TCGA-BRCA
 ```
 
-### Upgrading from v1.2.0 or v1.1.0
+### Upgrading from v1.2.1
 
-Download the v1.2.1 archive and matching sidecar above, verify the sidecar,
+Download the v1.2.2 archive and matching sidecar above, verify the sidecar,
 then use the installed command from `HOME`:
 
 ```bash
 cd ~
-SOP-GDC-001 --upgrade --from "$HOME/Downloads/SOP-GDC-001-v1.2.1.tar.gz"
+SOP-GDC-001 --upgrade --from "$HOME/Downloads/SOP-GDC-001-v1.2.2.tar.gz"
 SOP-GDC-001 --version
 SOP-GDC-001 --doctor
 SOP-GDC-001 --status
 ```
 
-The upgrade retains the verified predecessor (v1.2.0 or v1.1.0) for rollback and
-preserves project results. Accepted v1.1.0 and v1.2.0 `COMPLETE` results can
-supply the canonical core for v1.2.1 local derived/subtype publication without
+The upgrade retains the verified predecessor for rollback and preserves project
+results. Accepted v1.1.0, v1.2.0 and v1.2.1 `COMPLETE` results can
+supply the canonical core for v1.2.2 local derived/subtype publication without
 expression reacquisition. `PARTIAL` results still follow their repair path first.
 
 ### Historical upgrade from v1.0.0 via v1.1.0
@@ -256,7 +264,7 @@ transfers and omits their samples rather than creating all-NA columns; its
 accepted tree remains repairable under the same frozen plan. An accepted
 `COMPLETE` core is reusable for further local derived and subtype selections;
 only an accepted-result version inside the frozen compatibility contract (v1.1.0,
-v1.2.0, v1.2.1, and this candidate’s own 1.2.2 results) enters that reuse, and older accepted results keep their original
+v1.2.0, v1.2.1, and v1.2.2 results) enters that reuse, and older accepted results keep their original
 protection. `COMPLETE_REFUSE` protects those older accepted results from
 clobbering. Resume is allowed only when the same project, source universe,
 planning release, scope, gene type, and frozen fingerprint remain valid.
@@ -398,7 +406,13 @@ not provide CPTAC, TARGET, clinical, batch-project, or downstream-analysis
 workflows; it does not normalize, batch-correct, or infer unsupported values.
 Active maintenance and qualification are limited to WSL2 x86_64 Linux.
 
-v1.2.1 is the current Formal maintenance release for
+v1.2.2 corrects PARTIAL repair value generation and checks inherited repair
+provenance, while strengthening publication, staging, lifecycle and diagnostic
+reliability. Earlier affected results are not automatically corrected on upgrade
+or local reuse. The scientific selection and subtype classification contracts
+are unchanged.
+
+v1.2.1 was the preceding maintenance release for
 publication-interruption recovery, same-project publication serialization with
 stale-candidate refusal, cumulative Run README semantics across accepted subtype
 generations, and explicit canonical-core versus current-generation identity
@@ -407,12 +421,12 @@ wording. It preserves the v1.2.0 scientific, selection, and output contract.
 v1.2.0 added
 accepted-core reuse, the TCGA-BRCA Clinical receptor and PAM50 subtype pilot,
 and the researcher-facing `All` gene-type wording, while preserving the
-acquisition/harmonization contract; it is the preceding Formal release. A
+acquisition/harmonization contract. A
 Formal claim for any version requires the annotated tag and same-Release
 archive/sidecar identity described above. Development branches and locally
 built archives are not release identity. v1.2.1 transitioned to Current Formal
 only after published-asset consumer verification; the v1.2.1 release record
-identifies that transition. v1.2.0, v1.1.0, and v1.0.0 tags, release assets,
+identifies that transition. v1.2.1, v1.2.0, v1.1.0, and v1.0.0 tags, release assets,
 and accepted historical evidence remain protected.
 Stage and qualification evidence is organized in the repository's `validation/`
 directory with a location mapping. Accepted v1.2.0 Stage C WSL2 x86_64 and
@@ -421,4 +435,6 @@ release verification is under `validation/stage-d-v1.2.0/`. v1.2.1 maintenance
 qualification is recorded in `validation/v1.2.1-maintenance/MAINTENANCE_RECORD.md`;
 the v1.2.1 release identities and consumer verification are under
 `validation/v1.2.1-release/`.
+v1.2.2 maintenance acceptance is recorded in [Issue #11](https://github.com/wzhoulab/SOP-GDC-001/issues/11)
+and release verification in [PR #12](https://github.com/wzhoulab/SOP-GDC-001/pull/12).
 That evidence is development material and is not part of the product bundle.
