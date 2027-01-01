@@ -23,8 +23,10 @@ On reuse or further repair, v1.2.2dev identifies inherited columns that may
 come from a pre-fix repair. Check the terminal warning even when the command
 adds no files. Newly generated Run READMEs list the columns in section 7.
 A newer generation version alone cannot establish how an older display
-column was produced. The warning concerns interpretation of display values
-and leaves delivery status and accepted bytes unchanged.
+column was produced. For new recoveries, the existing transfer reason includes
+the producer version `md5_size_validated_repair (SOP-GDC-001 1.2.2)`.
+This preserves per-column provenance when a later repair replaces the last
+repair record. Delivery status and inherited matrix values stay unchanged.
 
 ## What SOP-GDC-001 does
 

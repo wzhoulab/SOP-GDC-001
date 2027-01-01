@@ -3004,7 +3004,7 @@ def inherited_repair_columns(plan: Mapping[str, Any]) -> list[str]:
     delivered = set(plan["successful_sample_ids"])
     selected = plan["selected_by_sample"]
     repaired = {row["sample_id"] for row in (*plan["sample_rows"], *selected.values())
-                if row["transfer_reason"] == "md5_size_validated_repair"}
+                if row["transfer_reason"].startswith("md5_size_validated_repair")}
     # The acquisition snapshot stays fixed while later repairs replace the
     # last-round record and local derivations replace the generation version.
     original = snapshot.get("sample_disposition", [])
@@ -3019,21 +3019,43 @@ def inherited_repair_columns(plan: Mapping[str, Any]) -> list[str]:
             raise ReviewError("invalid repair sample evidence", error_code="repair_identity")
         return set(ids)
 
-    latest = recoveries(manifest.get("repair") or {})
+    repair = manifest.get("repair") or {}
+    latest = recoveries(repair)
     repaired.update(latest)
+    core_id = manifest.get("canonical_core_run_id")
+    direct = core_id == plan["run_id"] and manifest.get("derived_generation") is None
+    verified_repair = False
     record_path = output_paths(plan["root"], plan["project_id"])["repair_record"]
     if record_path.is_file():
         record = _read_json_object(record_path, "repair_identity")
         if record.get("project_id") == plan["project_id"]:
-            repaired.update(recoveries(record))
+            recorded = recoveries(record)
+            repaired.update(recorded)
+            # In v1.0.0 through v1.2.1 this field always held the resume
+            # fingerprint. Only a distinct request fingerprint corroborated
+            # by the retained core, baseline and exact recovery set rules
+            # those producers out after a local derivation changes sop_version.
+            request_id = request_fingerprint(plan["project_id"], plan["scope"], plan["gene_type"])
+            verified_repair = (
+                record.get("record_type") == "PARTIAL_REPAIR" and record.get("replacement_verification") == "PASS"
+                and bool(core_id) and record.get("repair_run_id") == core_id and recorded == latest
+                and bool(repair.get("accepted_baseline")) and record.get("accepted_baseline") == repair["accepted_baseline"]
+                and record.get("request_fingerprint") == manifest.get("request_fingerprint") == request_id
+                and request_id != plan["fingerprint"]
+            )
 
-    # Pre-fix releases cannot repair a 1.2.2 acquisition. For older
-    # acquisitions only a directly identified repair proves its own new cells.
     if manifest["sop_version"] == VERSION:
+        # Each later repair replaces the last-round record. Preserve the
+        # producer of each recovered column in the existing transfer reason.
+        repaired.difference_update(
+            row["sample_id"] for row in plan["sample_rows"]
+            if row["sample_id"] in delivered and row["transfer_reason"] == REPAIR_TRANSFER_REASON
+            and selected[row["sample_id"]]["transfer_reason"] == REPAIR_TRANSFER_REASON
+        )
+        # Pre-fix releases cannot open a 1.2.2 acquisition for repair.
         if snapshot.get("sop_version") == VERSION and snapshot.get("project_id") == plan["project_id"]:
             repaired -= initially_failed
-        if (manifest.get("derived_generation") is None and manifest.get("canonical_core_run_id") == plan["run_id"]
-                and latest and manifest["repair"].get("original_run_id")):
+        if (direct or verified_repair) and latest and repair.get("original_run_id"):
             repaired -= latest
     return sorted(selected[key]["sample_submitter_id"] for key in repaired & delivered)
 
@@ -3494,6 +3516,9 @@ def repair_metadata(plan: Mapping[str, Any], current_state: Mapping[str, str], s
     )
 
 
+REPAIR_TRANSFER_REASON = f"md5_size_validated_repair ({PRODUCT_NAME} {VERSION})"
+
+
 def merge_repair_transfer_records(plan: Mapping[str, Any], new_source_ids: set[str]) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     sample_rows = [dict(row) for row in plan["sample_rows"]]
     mapping_rows = [dict(row) for row in plan["mapping_rows"]]
@@ -3501,17 +3526,11 @@ def merge_repair_transfer_records(plan: Mapping[str, Any], new_source_ids: set[s
         if row.get("selected") == "true" and row.get("file_id") in new_source_ids:
             row["transfer_status"] = "DELIVERED"
             row["transfer_attempts"] = "validated"
-            row["transfer_reason"] = "md5_size_validated_repair"
-    state_by_file = {row.get("file_id"): row.get("transfer_status") for row in mapping_rows if row.get("selected") == "true"}
-    reason_by_file = {row.get("file_id"): row.get("transfer_reason", "") for row in mapping_rows if row.get("selected") == "true"}
+            row["transfer_reason"] = REPAIR_TRANSFER_REASON
     for row in sample_rows:
-        file_id = row.get("selected_file_id")
-        if file_id in new_source_ids:
+        if row.get("selected_file_id") in new_source_ids:
             row["transfer_status"] = "DELIVERED"
-            row["transfer_reason"] = "md5_size_validated_repair"
-        elif file_id in state_by_file:
-            row["transfer_status"] = state_by_file[file_id]
-            row["transfer_reason"] = reason_by_file[file_id]
+            row["transfer_reason"] = REPAIR_TRANSFER_REASON
     return sample_rows, mapping_rows
 
 

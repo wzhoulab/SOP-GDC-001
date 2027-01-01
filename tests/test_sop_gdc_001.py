@@ -574,7 +574,8 @@ class ContractTests(unittest.TestCase):
             root = sop.output_root(home, "TCGA-BRCA")
             # Simulate older provenance without changing a single value.
             # Even a non-NA column needs verification when its origin is uncertain.
-            with patch.object(sop, "VERSION", "1.2.1"):
+            with patch.object(sop, "VERSION", "1.2.1"), \
+                    patch.object(sop, "REPAIR_TRANSFER_REASON", "md5_size_validated_repair"):
                 self.run_four(client, ["3", "2", "P"], "file-3,file-4")
                 self.run_four(client, ["P"], "file-4")
             attempts = log.read_bytes()
@@ -587,10 +588,48 @@ class ContractTests(unittest.TestCase):
                 self.assertNotIn("TCGA-c1-04A", output)
                 self.assertIn("Pause", output)
             self.assertIn("status=COMPLETE", (root / "SUCCESS").read_text())
-            stdout = self.run_four(client, ["2", "3", "1", "P"])
-            self.assertIn("TCGA-c1-03A", stdout)
-            self.assertNotIn("TCGA-c1-04A", stdout)
+            for gene_type in ("3", "3", "2"):
+                stdout = self.run_four(client, ["2", gene_type, "1", "P"])
+                for output in (stdout, (root / "README.md").read_text()):
+                    self.assertIn("TCGA-c1-03A", output)
+                    self.assertNotIn("TCGA-c1-04A", output)
             self.assert_repaired_cells(root, templates)
+
+    def test_corrected_rounds_on_an_old_acquisition_stay_clear(self):
+        with self.four_samples() as (home, client, log, templates):
+            root = sop.output_root(home, "TCGA-BRCA")
+            with patch.object(sop, "VERSION", "1.2.1"):
+                self.run_four(client, ["3", "2", "P"], "file-3,file-4")
+            self.run_four(client, ["P"], "file-4")
+            self.run_four(client, ["P"])
+            self.assert_repaired_cells(root, templates)
+            calls = log.read_bytes()
+            for inputs in (["1", "1", "1", "P"], ["2", "3", "1", "P"], ["2", "3", "1", "P"], ["2", "2", "1", "P"]):
+                self.assertNotIn("Inherited repair", self.run_four(client, inputs))
+                self.assertNotIn("Inherited repair", (root / "README.md").read_text())
+            self.assertEqual(log.read_bytes(), calls)
+
+    def test_unversioned_recovery_needs_linked_evidence_after_reuse(self):
+        with self.four_samples() as (home, client, log, templates):
+            root = sop.output_root(home, "TCGA-BRCA")
+            with patch.object(sop, "VERSION", "1.2.1"):
+                self.run_four(client, ["3", "2", "P"], "file-4")
+            # First reviewed 1.2.2dev wrote the corrected request fingerprint
+            # before column-level producer versions were available.
+            with patch.object(sop, "REPAIR_TRANSFER_REASON", "md5_size_validated_repair"):
+                self.run_four(client, ["P"])
+            for _ in range(2):
+                self.assertNotIn("Inherited repair", self.run_four(client, ["2", "3", "1", "P"]))
+            paths = sop.output_paths(root, "TCGA-BRCA")
+            record = json.loads(paths["repair_record"].read_text())
+            manifest = json.loads(paths["run_manifest"].read_text())
+            marker = paths["success"].read_bytes()
+            for mismatch in ({"repair_run_id": "other"}, {"newly_successful_sample_ids": []},
+                             {"request_fingerprint": manifest["resume_fingerprint"]}):
+                sop.json_dump(paths["repair_record"], {**record, **mismatch})
+                stdout = self.run_four(client, ["1", "1", "1", "P"])
+                self.assertIn("TCGA-c1-04A", stdout)
+                self.assertEqual(paths["success"].read_bytes(), marker)
 
     def test_unresolved_tie_is_explained_outside_the_planned_set(self):
         with self.four_samples() as (home, client, log, templates):
