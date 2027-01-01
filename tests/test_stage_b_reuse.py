@@ -213,6 +213,55 @@ class ReuseLifecycleTests(unittest.TestCase):
         self.assertTrue(candidate.is_dir())
         self.assertTrue(self.root.is_dir())
 
+    def test_unreadable_accepted_records_stop_before_dispatch(self):
+        self.build()
+        paths = sop.output_paths(self.root, "TCGA-BRCA")
+        marker = paths["success"].read_bytes()
+        inventory = paths["inventory"].read_bytes()
+        digest = sop.sha256_file
+
+        def unreadable(path):
+            if path == paths["canonical_display"]:
+                raise PermissionError("read denied")
+            return digest(path)
+
+        for field in ("canonical_display", "success", "inventory"):
+            with self.subTest(field=field), patch.object(sop, "GDCClient", side_effect=AssertionError("network")):
+                if field != "canonical_display":
+                    paths[field].write_bytes(b"\xff")
+                if field == "inventory":
+                    paths["success"].write_bytes(marker.split(b"artifact_inventory_sha256=")[0]
+                                                 + b"artifact_inventory_sha256=" + digest(paths[field]).encode() + b"\n")
+                before = paths["success"].read_bytes(), paths["inventory"].read_bytes()
+                with patch.object(sop, "sha256_file", side_effect=unreadable if field == "canonical_display" else digest):
+                    code, _, stderr = self.run_reuse([])
+                self.assertEqual(code, 3)
+                self.assertIn("UNSAFE_REFUSE", stderr)
+                self.assertIn("Check file integrity and permissions", stderr)
+                self.assertEqual((paths["success"].read_bytes(), paths["inventory"].read_bytes()), before)
+                paths["success"].write_bytes(marker)
+                paths["inventory"].write_bytes(inventory)
+        sop.verify_published(self.root, "TCGA-BRCA")
+
+    def test_unreadable_late_directory_prevents_replacement(self):
+        self.build()
+        plan = sop.load_accepted_plan(self.root, "TCGA-BRCA")
+        candidate = self.candidate_generation("candidate-run")
+        folder = self.root / "research"
+        folder.mkdir()
+        (folder / "note.txt").write_text("keep")
+        iterdir = Path.iterdir
+
+        def deny_directory(path):
+            if path.name == "research":
+                raise PermissionError("read denied")
+            return iterdir(path)
+
+        with patch.object(Path, "iterdir", new=deny_directory), self.assertRaises(sop.TechnicalError):
+            sop.promote_derived_generation(self.root, candidate, plan, "candidate-run")
+        self.assertEqual((folder / "note.txt").read_text(), "keep")
+        self.assertEqual(sop.accepted_tree_identity(self.root), plan["baseline"])
+
     def test_late_unregistered_file_is_not_discarded(self):
         self.build()
         promote = sop.promote_derived_generation

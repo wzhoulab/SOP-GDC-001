@@ -2815,13 +2815,22 @@ def artifact_rows(root: Path) -> list[dict[str, str]]:
         "gdc_source_manifest.tsv": "gdc_source_manifest", "validation_checks.tsv": "validation_checks",
     }
     rows = []
-    for path in root.rglob("*"):
-        relative = path.relative_to(root).as_posix()
-        if path.is_symlink() or not (path.is_dir() or path.is_file()):
-            raise TechnicalError("unexpected object in result tree", error_code="artifact_checksums")
-        if relative in {"SUCCESS", "08_manifest/artifact_inventory.tsv", "08_manifest/repair_record.json"} or path.is_dir():
-            continue
-        rows.append({"relative_path": relative, "artifact_role": roles.get(path.name, "artifact"), "size_bytes": str(path.stat().st_size), "sha256": sha256_file(path)})
+    # Recursive globbing can silently skip unreadable directories. A partial
+    # enumeration cannot establish that an accepted tree is safe to retire.
+    directories = [root]
+    while directories:
+        for path in directories.pop().iterdir():
+            info = path.lstat()
+            if stat.S_ISDIR(info.st_mode):
+                directories.append(path)
+                continue
+            if not stat.S_ISREG(info.st_mode):
+                raise TechnicalError("unexpected object in result tree", error_code="artifact_checksums")
+            relative = path.relative_to(root).as_posix()
+            if relative in {"SUCCESS", "08_manifest/artifact_inventory.tsv", "08_manifest/repair_record.json"}:
+                continue
+            rows.append({"relative_path": relative, "artifact_role": roles.get(path.name, "artifact"),
+                         "size_bytes": str(info.st_size), "sha256": sha256_file(path)})
     return sorted(rows, key=lambda row: ascii_sort_key(row["relative_path"]))
 
 
@@ -4504,7 +4513,10 @@ def execute_run(project_id: str, input_fn: Callable[[], str] | None = None, clie
     project_code(project_id)
     home = Path.home()
     root = output_root(home, project_id)
-    dispatch = classify_local_state(root.parent, project_id)
+    try:
+        dispatch = classify_local_state(root.parent, project_id)
+    except (OSError, UnicodeError, csv.Error) as exc:
+        dispatch = LocalDispatch("UNSAFE_REFUSE", root, reason=f"local evidence cannot be read ({exc}). Check file integrity and permissions")
     if dispatch.outcome == "COMPLETE_REFUSE":
         print_failure("preflight", "COMPLETE_REFUSE", "complete_result_protected", "accepted COMPLETE result is protected; no network or mutation.", evidence=None)
         return 3
