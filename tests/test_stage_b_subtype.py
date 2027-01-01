@@ -95,6 +95,67 @@ class SubtypeScienceTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("already available byte-identically", stdout)
 
+    def test_inherited_repair_warning_survives_derivation_subtype_and_noop(self):
+        from test_stage_b_reuse import refresh_authority
+
+        paths = sop.output_paths(self.root, "TCGA-BRCA")
+        label = "TCGA-AA-1001-01A"
+        sample_id = "sample-1001-01A"
+        for key in ("sample_disposition", "mapping"):
+            rows = sop.read_tsv(paths[key])
+            row = next(r for r in rows if r[rows[0].index("sample_id")] == sample_id)
+            row[rows[0].index("transfer_reason")] = "md5_size_validated_repair"
+            sop.write_tsv(paths[key], rows[0], rows[1:])
+        # A consistent pre-fix result with one simulated all-NA recovered column.
+        display = paths["canonical_display"]
+        lines = display.read_text().splitlines()
+        column = lines[0].split("\t").index(label)
+        with display.open("w") as handle:
+            print(lines[0], file=handle)
+            for line in lines[1:]:
+                cells = line.split("\t")
+                cells[column] = "NA"
+                print(*cells, sep="\t", file=handle)
+        snapshot = json.loads(paths["snapshot"].read_text())
+        snapshot["sop_version"] = "1.2.1"
+        sop.json_dump(paths["snapshot"], snapshot)
+        manifest = json.loads(paths["run_manifest"].read_text())
+        manifest.update(sop_version="1.2.1", schema_version="1.2.1", repair={"newly_successful_sample_ids": [sample_id]},
+                        canonical_display_sha256=sop.sha256_file(display))
+        sop.json_dump(paths["run_manifest"], manifest)
+        refresh_authority(self.root)
+        hashes = [sop.sha256_file(paths[key]) for key in ("canonical_raw", "canonical_display")]
+        warning = "Inherited repair"
+        for selection in (["3", "2", "1", "P"], ["3", "3", "3", "P"]):
+            code, stdout, stderr = self.run_reuse(selection)
+            self.assertEqual(code, 0, stderr)
+            self.assertIn(warning, stdout)
+            self.assertIn(label, stdout)
+            self.assertIn("Expression downloads this run: 0", stdout)
+            self.assertEqual(json.loads(paths["run_manifest"].read_text())["sop_version"], sop.VERSION)
+            report = (self.root / "README.md").read_text()
+            sections = report.split("\n## ")
+            self.assertEqual(len(sections), 8)
+            self.assertIn(warning, sections[1])
+            self.assertIn(label, sections[7])
+            self.assertIn("Pause", sections[4])
+            self.assertNotIn("No recovery action is required", report)
+            self.assertNotIn("No run-specific limitation", report)
+            self.assertNotIn("Use the canonical raw or display", report)
+            self.assertEqual(hashes, [sop.sha256_file(paths[key]) for key in ("canonical_raw", "canonical_display")])
+            sop.verify_published(self.root, "TCGA-BRCA")
+        derived = sop.derived_pair_paths(self.root, "TCGA-BRCA", "Primary", "protein_coding")[1]
+        with derived.open() as handle:
+            col = next(handle).strip().split("\t").index(label)
+            self.assertTrue(all(row.strip().split("\t")[col] == "NA" for row in handle))
+        before = sop.accepted_tree_identity(self.root)
+        for selection in (["1", "1", "1", "P"], ["3", "3", "3", "P"]):
+            code, stdout, stderr = self.run_reuse(selection)
+            self.assertEqual(code, 0, stderr)
+            self.assertIn(warning, stdout)
+            self.assertIn("Pause", stdout)
+            self.assertEqual(sop.accepted_tree_identity(self.root), before)
+
     def test_contradictory_assignment_is_never_carried_into_another_gene_type(self):
         from test_stage_b_reuse import refresh_authority
 

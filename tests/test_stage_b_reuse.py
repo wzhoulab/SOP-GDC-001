@@ -111,6 +111,8 @@ class ReuseLifecycleTests(unittest.TestCase):
         self.assertEqual(code, 0, stderr)
         self.assertIn("Expression downloads this run: 0", stdout)
         self.assertIn("Accepted COMPLETE result found.", stdout)
+        self.assertNotIn("Inherited repair", stdout)
+        self.assertNotIn("Inherited repair", (self.root / "README.md").read_text())
         derived = sop.derived_pair_paths(self.root, "TCGA-BRCA", "Primary", "ALL")
         self.assertTrue(all(path.is_file() for path in derived))
         self.assertEqual(before, {name: sop.sha256_file(self.root / "03_expression" / name) for name in before})
@@ -121,6 +123,23 @@ class ReuseLifecycleTests(unittest.TestCase):
         self.assertEqual(manifest["derived_generation"]["expression_downloads"], 0)
         self.assertEqual(sorted(manifest["derived_artifacts"]), sorted(path.relative_to(self.root).as_posix() for path in derived))
         sop.verify_published(self.root, "TCGA-BRCA")
+
+    def test_repair_evidence_can_survive_only_in_the_record(self):
+        info = self.build(version="1.2.1")
+        path = sop.output_paths(self.root, "TCGA-BRCA")["repair_record"]
+        sop.json_dump(path, {"project_id": "TCGA-BRCA", "repair_run_id": info["run_id"],
+                             "newly_successful_sample_ids": ["sample-1001-01A"]})
+        before = sop.accepted_tree_identity(self.root)
+        code, stdout, stderr = self.run_reuse(["1", "1", "1", "P"])
+        self.assertEqual(code, 0, stderr)
+        self.assertIn("TCGA-AA-1001-01A", stdout)
+        self.assertIn("Pause", stdout)
+        self.assertEqual(sop.accepted_tree_identity(self.root), before)
+        sop.json_dump(path, {"project_id": "TCGA-BRCA", "newly_successful_sample_ids": 1})
+        code, _, stderr = self.run_reuse([])
+        self.assertEqual(code, 3)
+        self.assertIn("repair_identity", stderr)
+        self.assertEqual(sop.accepted_tree_identity(self.root), before)
 
     def test_v110_complete_tree_keeps_its_existing_derived_pair(self):
         self.build(version="1.1.0", scope="Primary", gene_type="ALL", derived=True)

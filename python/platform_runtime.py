@@ -129,7 +129,7 @@ def resolve_platform(facts: Mapping[str, Any] | None = None) -> str:
         return "wsl2-x86_64"
     if system == "Darwin":
         if sys_platform != "darwin" or machine != "arm64":
-            raise PlatformError("supported macOS runtime requires a native arm64 Python process; Rosetta and Intel are unsupported")
+            raise PlatformError("the macOS compatibility profile requires native arm64 Python. Rosetta and Intel are unsupported")
         if observed.get("proc_translated") == 1:
             raise PlatformError("Rosetta-translated macOS processes are unsupported")
         version = _version_tuple(str(observed.get("macos_version", "")))

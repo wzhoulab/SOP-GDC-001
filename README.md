@@ -19,6 +19,13 @@ fresh acquisition. Raw counts and an all-`NA` column cannot establish the
 original FPKM-UQ values. Local reuse and upgrading alone preserve old values.
 Fresh COMPLETE runs without repair do not traverse this defect.
 
+On reuse or further repair, v1.2.2dev identifies inherited columns that may
+come from a pre-fix repair. Check the terminal warning even when the command
+adds no files. Newly generated Run READMEs list the columns in section 7.
+A newer generation version alone cannot establish how an older display
+column was produced. The warning concerns interpretation of display values
+and leaves delivery status and accepted bytes unchanged.
+
 ## What SOP-GDC-001 does
 
 SOP-GDC-001 delivers one exact TCGA GDC project as a controlled RNA-seq
@@ -51,18 +58,20 @@ Clinical receptor and PAM50 remain separate systems. PAM50 uses the frozen
 published annotation; it is not recalculated from the canonical expression
 matrix.
 
-The supported runtime profiles are:
+### Active maintenance and qualification
 
-- `wsl2-x86_64`: WSL2 Linux x86_64 with Python 3.11 or newer.
-- `macos-arm64`: native arm64 Python on macOS 14 or newer; Rosetta and Intel
-  processes are unsupported.
+**WSL2 x86_64 Linux is the only active maintenance and qualification target
+for v1.2.2dev.** The launcher uses `/usr/bin/python3` (Python 3.11 or newer).
+This scope excludes native Linux, other architectures and arbitrary distributions.
 
-On WSL2 the launcher uses the fixed system interpreter `/usr/bin/python3`; on
-macOS it uses the first `python3` in the calling `PATH`, which must be a native
-arm64 Python >= 3.11. The launcher does not install or select a Python
-distribution, modify `PATH`, activate conda, or use a `gdc-client` supplied by
-`PATH` or an environment override. Native Linux and other unqualified platforms
-are unsupported.
+The bundle retains the native macOS arm64 profile and pinned payload for
+compatibility. **macOS maintenance is suspended and this candidate has no
+native macOS qualification.** Historical v1.2.1 evidence is unchanged.
+The retained profile requires macOS 14 or newer and native arm64 Python 3.11+
+as the first `python3` on `PATH`. Rosetta and Intel processes are unsupported.
+
+The launcher does not install or select a Python distribution, modify `PATH`,
+activate conda, or use a `gdc-client` supplied by `PATH` or an environment override.
 
 ## Quick Start
 
@@ -133,7 +142,7 @@ with its own tag and release assets.
 Routine use and management commands run from the calling user's `HOME`. Install
 and the first upgrade are run from the extracted bundle root. The archive is one
 cross-platform bundle containing both official DTT 2.3 binaries; the dispatcher
-selects only the binary for the current qualified platform.
+selects the binary for the detected runtime profile.
 
 ## Routine TCGA project run
 
@@ -371,7 +380,9 @@ activate a candidate, or supersede a scientific result.
 ## Dependency, license and provenance boundary
 
 The bundle owns both frozen official GDC Data Transfer Tool 2.3 binaries and
-GENCODE v36. `RELEASE_MANIFEST.json` format 2 records the two-platform map,
+GENCODE v36. The existing `supported_platforms` map in `RELEASE_MANIFEST.json`
+format 2 describes bundled runtime dispatch and compatibility. A listed
+profile does not establish candidate qualification. The manifest records the
 minimum Python 3.11 runtime, DTT identities, GENCODE table/provenance
 identities, and complete release inventory. `SHA256SUMS` covers every bundle
 file except itself. Host runtime requirements are declared in
@@ -383,8 +394,7 @@ license and notice records are under `licenses/dtt/`.
 This product is TCGA-only and accepts one exact project per invocation. It does
 not provide CPTAC, TARGET, clinical, batch-project, or downstream-analysis
 workflows; it does not normalize, batch-correct, or infer unsupported values.
-It supports only WSL2 x86_64 and native macOS arm64 with Python >=3.11 and does
-not support native Linux or other unqualified platforms.
+Active maintenance and qualification are limited to WSL2 x86_64 Linux.
 
 v1.2.1 is the current Formal maintenance release for
 publication-interruption recovery, same-project publication serialization with

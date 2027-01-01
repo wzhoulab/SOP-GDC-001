@@ -2147,8 +2147,9 @@ def load_accepted_plan(root: Path, project_id: str) -> dict[str, Any]:
             "analysis": {"analysis_id": source.get("analysis_id", ""), "workflow_type": source.get("workflow_type", "STAR - Counts"), "workflow_version": source.get("workflow_version", "")},
         }
     stable_request_fingerprint = text(manifest.get("request_fingerprint")) or request_fingerprint(project_id, scope, gene_type)
+    snapshot = _read_json_object(output_paths(root, project_id)["snapshot"], "accepted_identity")
     return {
-        "root": root, "manifest": manifest, "status": status, "project_id": project_id, "run_id": text(manifest["run_id"]),
+        "root": root, "manifest": manifest, "snapshot": snapshot, "status": status, "project_id": project_id, "run_id": text(manifest["run_id"]),
         "fingerprint": fingerprint_value, "request_fingerprint": stable_request_fingerprint, "planning_release": planning_release, "scope": scope, "gene_type": gene_type,
         "sample_rows": sample_rows, "mapping_rows": mapping_rows, "source_rows": source_rows, "selected_files": selected_files,
         "planned_sample_ids": sorted(selected_by_sample, key=ascii_sort_key),
@@ -2997,7 +2998,60 @@ def subtype_methods_sentence(items: Sequence[Mapping[str, Any]]) -> str:
     )
 
 
-def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[str, str]], scope: str, gene_type: str, status: str, paths: Mapping[str, Path], derived_paths: Sequence[Path], checks: Sequence[Mapping[str, str]], genes: Sequence[Mapping[str, str]], subtype: Mapping[str, Any] | None = None, core_reuse: Mapping[str, Any] | None = None, accepted_subtypes: Sequence[Mapping[str, Any]] | None = None, *, repair: bool = False) -> None:
+def inherited_repair_columns(plan: Mapping[str, Any]) -> list[str]:
+    """Identify inherited display values whose repair may predate the STAR check."""
+    manifest, snapshot = plan["manifest"], plan["snapshot"]
+    delivered = set(plan["successful_sample_ids"])
+    selected = plan["selected_by_sample"]
+    repaired = {row["sample_id"] for row in (*plan["sample_rows"], *selected.values())
+                if row["transfer_reason"] == "md5_size_validated_repair"}
+    # The acquisition snapshot stays fixed while later repairs replace the
+    # last-round record and local derivations replace the generation version.
+    original = snapshot.get("sample_disposition", [])
+    if not isinstance(original, list) or not all(isinstance(row, Mapping) for row in original):
+        raise ReviewError("invalid original sample disposition", error_code="repair_identity")
+    initially_failed = {text(row.get("sample_id")) for row in original if row.get("transfer_status") == "FAILED"}
+    repaired.update(initially_failed)
+
+    def recoveries(record: Mapping[str, Any]) -> set[str]:
+        ids = record.get("newly_successful_sample_ids", []) if isinstance(record, Mapping) else None
+        if not isinstance(ids, list) or not all(isinstance(key, str) for key in ids):
+            raise ReviewError("invalid repair sample evidence", error_code="repair_identity")
+        return set(ids)
+
+    latest = recoveries(manifest.get("repair") or {})
+    repaired.update(latest)
+    record_path = output_paths(plan["root"], plan["project_id"])["repair_record"]
+    if record_path.is_file():
+        record = _read_json_object(record_path, "repair_identity")
+        if record.get("project_id") == plan["project_id"]:
+            repaired.update(recoveries(record))
+
+    # Pre-fix releases cannot repair a 1.2.2 acquisition. For older
+    # acquisitions only a directly identified repair proves its own new cells.
+    if manifest["sop_version"] == VERSION:
+        if snapshot.get("sop_version") == VERSION and snapshot.get("project_id") == plan["project_id"]:
+            repaired -= initially_failed
+        if (manifest.get("derived_generation") is None and manifest.get("canonical_core_run_id") == plan["run_id"]
+                and latest and manifest["repair"].get("original_run_id")):
+            repaired -= latest
+    return sorted(selected[key]["sample_submitter_id"] for key in repaired & delivered)
+
+
+DISPLAY_CAUTION = ("Inherited repair warning. Earlier repairs may have written NA in place of valid display values. "
+                   "Delivery status does not establish their numerical accuracy.")
+DISPLAY_ACTION = ("Pause use of these columns in canonical, derived and subtype display matrices. "
+                  "Preserve a backup and verify against the original STAR files matched by size and MD5. "
+                  "Raw counts and NA patterns cannot establish the original FPKM-UQ.")
+
+
+def print_repair_caution(columns: Sequence[str]) -> None:
+    if columns:
+        print(f"{DISPLAY_CAUTION} Check {', '.join(columns)}.")
+        print(DISPLAY_ACTION)
+
+
+def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[str, str]], scope: str, gene_type: str, status: str, paths: Mapping[str, Path], derived_paths: Sequence[Path], checks: Sequence[Mapping[str, str]], genes: Sequence[Mapping[str, str]], subtype: Mapping[str, Any] | None = None, core_reuse: Mapping[str, Any] | None = None, accepted_subtypes: Sequence[Mapping[str, Any]] | None = None, *, repair: bool = False, inherited: Sequence[str] = ()) -> None:
     """Generate the researcher-facing Run README.
 
     The seven sections follow the agreed BENEDICT Run README order and use only
@@ -3064,7 +3118,9 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         outcome = "COMPLETE — all planned samples were delivered and validated."
     else:
         outcome = f"PARTIAL — {delivered_count} of {planned} planned samples were delivered; {failed_count} permanently failed samples are omitted."
-    if failed_count:
+    if inherited:
+        main_limitation = DISPLAY_CAUTION + " See section 7 for the inherited columns."
+    elif failed_count:
         main_limitation = f"{failed_count} of {planned} planned samples permanently failed transfer and are omitted from the matrices; the accepted tree remains repairable under its frozen plan."
     elif ties:
         main_limitation = tie_note
@@ -3133,6 +3189,8 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         f"| {label} | {link(path.name, path)} | {contents} | {use} |" for label, path, contents, use in output_rows
     )
     limitations: list[str] = [tie_note] if ties else []
+    if inherited:
+        limitations.append(f"{DISPLAY_CAUTION} Check {', '.join(inherited)}.")
     if failed_count:
         limitations.append(f"{failed_count} of {planned} planned samples permanently failed transfer and are omitted from the matrices; the accepted tree remains repairable under its frozen plan.")
     if check_failures:
@@ -3161,8 +3219,11 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
               if subtype
               else "The canonical all-samples/all-genes pair is the delivered result for this default selection; no separate derived pair was requested."),
     ]
+    if inherited:
+        next_steps[0] = DISPLAY_ACTION
     if subtype:
-        next_steps.append(f"Use the {subtype['label']} class matrices for class-level comparisons and keep `08_manifest/subtype_assignments_{subtype['system']}.tsv` as the per-column assignment authority; Unclassified columns are not a biological subtype.")
+        matrices = "raw count matrices" if inherited else "matrices"
+        next_steps.append(f"Use the {subtype['label']} class {matrices} for class-level comparisons and keep `08_manifest/subtype_assignments_{subtype['system']}.tsv` as the per-column assignment authority. Unclassified columns are not a biological subtype.")
     if earlier_subtypes:
         next_steps.append(
             "Earlier accepted subtype outputs remain part of this result tree: "
@@ -3171,7 +3232,7 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         )
     if failed_count:
         next_steps.append(f"Re-run `SOP-GDC-001 {project_id}` from Home to attempt repair of the remaining {failed_count} samples; the accepted tree remains unchanged if repair is declined or fails.")
-    else:
+    elif not inherited:
         next_steps.append("No recovery action is required for this result.")
     next_steps_text = "\n".join(f"{index}. {item}" for index, item in enumerate(next_steps, 1))
     identity_lines: list[str] = []
@@ -3417,8 +3478,7 @@ def source_manifest_rows_frozen(plan: Mapping[str, Any]) -> list[dict[str, str]]
 
 def repair_metadata(plan: Mapping[str, Any], current_state: Mapping[str, str], status_records: Sequence[Mapping[str, Any]], raw_calls: Sequence[Mapping[str, Any]]) -> MetadataRun:
     root = plan["root"]
-    snapshot_path = output_paths(root, plan["project_id"])["snapshot"]
-    snapshot = _read_json_object(snapshot_path, "accepted_identity")
+    snapshot = plan["snapshot"]
     sample_rows = [dict(row) for row in plan["sample_rows"]]
     mapping_rows = [dict(row) for row in plan["mapping_rows"]]
     annotation_rows = _read_required_tsv(root, "02_annotation/" + f"TCGA_{project_code(plan['project_id'])}_entity_annotations.tsv", ANNOTATION_OUTPUT_FIELDS)
@@ -3876,7 +3936,7 @@ def subtype_authority(root: Path, project_id: str, plan: Mapping[str, Any], syst
     return classify_subtype_assignments(system, plan, authority, run_id), True, archive_sha256
 
 
-def build_derived_candidate(staging: Path, root: Path, project_id: str, plan: Mapping[str, Any], request: Mapping[str, str], metadata: MetadataRun, genes: Sequence[Mapping[str, str]], delivered: Sequence[Mapping[str, str]], run_id: str, started: str) -> dict[str, Any]:
+def build_derived_candidate(staging: Path, root: Path, project_id: str, plan: Mapping[str, Any], request: Mapping[str, str], metadata: MetadataRun, genes: Sequence[Mapping[str, str]], delivered: Sequence[Mapping[str, str]], run_id: str, started: str, inherited: Sequence[str]) -> dict[str, Any]:
     """Build a complete candidate generation from the accepted bytes.
 
     The accepted tree is only read here; every new artifact is written into
@@ -3958,7 +4018,7 @@ def build_derived_candidate(staging: Path, root: Path, project_id: str, plan: Ma
         staging, metadata, delivered, scope, gene_type, "COMPLETE", paths, derived_paths, checks, genes,
         subtype=subtype_outputs,
         core_reuse={"canonical_core_run_id": core_run_id, "accepted_run_id": plan["run_id"], "generation_run_id": run_id},
-        accepted_subtypes=accepted_subtypes,
+        accepted_subtypes=accepted_subtypes, inherited=inherited,
     )
     write_derived_report(staging, plan, request, sorted(produced), canonical_hashes, annotation_artifacts, run_id)
     paths["log"].write_text("\n".join((
@@ -4019,6 +4079,8 @@ def execute_reuse(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[
         metadata = repair_metadata(plan, dict(plan["manifest"].get("gdc_status") or {}), [], [])
         for line in reuse_preflight_lines(plan, metadata, root):
             print(line)
+        inherited = inherited_repair_columns(plan)
+        print_repair_caution(inherited)
         genes = load_gene_table()
         delivered = sorted((row for row in plan["sample_rows"] if row.get("transfer_status") == "DELIVERED"), key=lambda row: ascii_sort_key(row["sample_submitter_id"]))
         selection = choose_scope_and_gene(metadata, input_fn, mode="reuse")
@@ -4058,7 +4120,7 @@ def execute_reuse(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[
             "evidence_refs": [f"{staging.relative_to(root.parent).as_posix()}/08_manifest/run_manifest.json"],
             "failure_stage": "derived_validation",
         })
-        build = build_derived_candidate(staging, root, project_id, plan, request, metadata, genes, delivered, run_id, started)
+        build = build_derived_candidate(staging, root, project_id, plan, request, metadata, genes, delivered, run_id, started, inherited)
         present = [path for path in expected if path.exists()]
         conflict_scope = [path for unit in units for path in unit] + authority_records
         differing = [path.relative_to(root).as_posix() for path in conflict_scope if path.exists() and (staging / path.relative_to(root)).read_bytes() != path.read_bytes()]
@@ -4358,6 +4420,8 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         print(f"Completed samples: {len(plan['successful_sample_ids'])}")
         print(f"Samples remaining: {len(plan['failed_sample_ids'])}")
         print("Mode: PARTIAL repair")
+        inherited = inherited_repair_columns(plan)
+        print_repair_caution(inherited)
         status_response, status_transport = api_client.status()
         current_state = add_status([], "R0", status_response)
         target_file_ids = [plan["selected_by_sample"][sample_id]["file_id"] for sample_id in plan["failed_sample_ids"]]
@@ -4446,7 +4510,7 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         failure_context.update(failure_stage="cleanup", resume_eligibility="NO")
         status_cleanup = cleanup_transfer(staging)
         checks = validation_rows(metadata, delivered, genes, plan["scope"], plan["gene_type"], backend, status_cleanup, repair=True)
-        write_readme(staging, metadata, delivered, plan["scope"], plan["gene_type"], status_value, paths, derived_paths, checks, genes, repair=True)
+        write_readme(staging, metadata, delivered, plan["scope"], plan["gene_type"], status_value, paths, derived_paths, checks, genes, repair=True, inherited=inherited)
         write_repair_report(staging, plan, current_state["data_release_version"], delivered, attempts, status_value)
         write_tsv(paths["validation"], VALIDATION_FIELDS, checks)
         new_run_manifest = {
@@ -4539,9 +4603,8 @@ HELP_TEXT = f"""SOP-GDC-001 {VERSION}
 
 Purpose and supported scope:
   Retrieve and organize released TCGA RNA-seq STAR - Counts expression data
-  for one exact GDC project. This WSL2 x86_64 / native macOS arm64 product does not perform
-  normalization, batch correction, downstream statistics or analysis.
-  '~' is the current supported platform user's HOME directory.
+  for one exact GDC project. The SOP does not perform normalization, batch
+  correction, downstream statistics or analysis. '~' is your HOME directory.
 
 Usage and command roles:
   SOP-GDC-001 <PROJECT_ID>
@@ -4632,10 +4695,12 @@ Examples:
   SOP-GDC-001 --upgrade --from ~/Downloads/SOP-GDC-001-v1.2.1.tar.gz
 
 Boundaries:
-  Supported runtimes are WSL2 x86_64 and native macOS arm64 (macOS >=14).
-  On WSL2 the launcher uses the fixed system interpreter /usr/bin/python3;
-  on macOS it uses the first python3 in the calling PATH. That interpreter
-  must be Python >=3.11 and, on macOS, a native arm64 process.
+  Active maintenance and qualification cover WSL2 x86_64 Linux only.
+  The launcher uses /usr/bin/python3 (Python >=3.11). Native Linux and
+  other architectures are outside this scope.
+  The macOS arm64 profile is retained for compatibility. macOS maintenance
+  is suspended and this candidate is not qualified for macOS. Bundled
+  profiles in supported_platforms describe runtime dispatch only.
   The SOP does not install or select a Python distribution, modify PATH,
   activate conda, use Rosetta, publish releases or deploy.
 """

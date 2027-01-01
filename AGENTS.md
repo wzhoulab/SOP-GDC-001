@@ -68,8 +68,12 @@ source rather than maintaining a second task history here.
 - `COMPLETE`, `PARTIAL`, and `COMPLETE_REFUSE` keep their contract meanings.
   Resume and repair follow the frozen plan and the existing strict identity
   checks; no-clobber publication and user data retention are non-negotiable.
-- Supported platforms are WSL2 x86_64 and native macOS arm64 (macOS >= 14) with
-  Python >= 3.11. Do not widen or silently narrow the support claim.
+- Under [Issue #11 owner review](https://github.com/wzhoulab/SOP-GDC-001/issues/11#issuecomment-8272468891),
+  WSL2 x86_64 Linux with Python >= 3.11 is the only active maintenance and
+  qualification target. This excludes native Linux and other architectures.
+  Native macOS maintenance is suspended. The retained macOS arm64 profile
+  and payload serve compatibility and bundle integrity only. Preserve earlier
+  qualification evidence without claiming macOS qualification for this candidate.
 - The bundle owns the pinned DTT 2.3 binaries and GENCODE v36 resource. Do not
   upgrade the reference, add a runtime dependency on BENEDICT, or add another
   downloader, retry engine, cache, checkpoint system, or workflow framework.

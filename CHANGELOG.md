@@ -8,6 +8,10 @@ replace the release identity, run records, or validation evidence.
 Development only. Numeric source version `1.2.2` uses the existing lifecycle
 format. Current Formal remains v1.2.1.
 
+- Active maintenance and qualification are limited to WSL2 x86_64 Linux.
+  The macOS profile remains for compatibility with maintenance suspended.
+- Repair and reuse warn when inherited display columns may originate from
+  pre-fix repairs, including requests that add no files.
 - PARTIAL repair checks recovered counts and display values against verified
   STAR inputs, retained columns against the accepted pair and derived values
   against the repaired canonical matrices. See the README for earlier results.
