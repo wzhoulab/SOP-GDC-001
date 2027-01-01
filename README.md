@@ -1,10 +1,9 @@
 # SOP-GDC-001
 
 This source contains **v1.2.2**, the maintenance update accepted under Issue #11.
-Formal release identity requires the matching annotated tag, published archive
-and sidecar, and successful consumer verification. Until v1.2.2 meets those
-conditions, v1.2.1 remains Current Formal; the Quick Start below applies once
-the v1.2.2 assets are available and verified.
+**v1.2.2 becomes Current Formal** once the annotated tag, published archive
+and sidecar pass consumer verification. [PR #12](https://github.com/wzhoulab/SOP-GDC-001/pull/12)
+records the outcome. Until verification succeeds, v1.2.1 remains Current Formal.
 
 **Before using a repaired result** from v1.0.0, v1.1.0, v1.2.0 or v1.2.1,
 preserve the original tree and pause downstream use of its display matrices.
@@ -81,9 +80,10 @@ activate conda, or use a `gdc-client` supplied by `PATH` or an environment overr
 
 ### v1.2.2 Formal release route
 
-Once v1.2.2 has been published and verified, obtain the archive and sidecar from
-the same GitHub Release. For the private repository, use an authenticated
-GitHub session or run the following in the download directory:
+Obtain the archive and sidecar from the same verified
+[GitHub Release](https://github.com/wzhoulab/SOP-GDC-001/releases/tag/v1.2.2).
+Use an authenticated GitHub session or run the following with GitHub CLI
+in the download directory.
 
 ```bash
 gh release download v1.2.2 --repo wzhoulab/SOP-GDC-001 --pattern 'SOP-GDC-001-v1.2.2.tar.gz*'
@@ -110,6 +110,7 @@ tar -xzf SOP-GDC-001-v1.2.2.tar.gz
 cd SOP-GDC-001-v1.2.2
 ./SOP-GDC-001 --install
 cd ~
+export PATH="$HOME/.local/bin:$PATH"  # Use the installed command in this shell.
 SOP-GDC-001 --doctor
 SOP-GDC-001 TCGA-BRCA
 ```
@@ -344,7 +345,7 @@ archive kept directly in `HOME`, together with its `.sha256` sidecar:
 cd ~
 SOP-GDC-001 --upgrade
 # or select one exact archive explicitly:
-SOP-GDC-001 --upgrade --from "$HOME/Downloads/SOP-GDC-001-v1.2.0.tar.gz"
+SOP-GDC-001 --upgrade --from "$HOME/Downloads/SOP-GDC-001-v1.2.2.tar.gz"
 ```
 
 The sidecar must contain one standard `sha256sum`/`shasum` entry for the archive

@@ -4711,14 +4711,14 @@ Examples:
   SOP-GDC-001 --version
   SOP-GDC-001 --list
   SOP-GDC-001 TCGA-BRCA
-  SOP-GDC-001 --upgrade --from ~/Downloads/SOP-GDC-001-v1.2.1.tar.gz
+  SOP-GDC-001 --upgrade --from ~/Downloads/SOP-GDC-001-v{VERSION}.tar.gz
 
 Boundaries:
   Active maintenance and qualification cover WSL2 x86_64 Linux only.
   The launcher uses /usr/bin/python3 (Python >=3.11). Native Linux and
   other architectures are outside this scope.
   The macOS arm64 profile is retained for compatibility. macOS maintenance
-  is suspended and this candidate is not qualified for macOS. Bundled
+  is suspended and v{VERSION} is not qualified for macOS. Bundled
   profiles in supported_platforms describe runtime dispatch only.
   The SOP does not install or select a Python distribution, modify PATH,
   activate conda, use Rosetta, publish releases or deploy.

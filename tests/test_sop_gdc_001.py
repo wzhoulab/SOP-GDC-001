@@ -961,6 +961,11 @@ with t.four_samples() as (_, client, *other), patch.object(Path, 'home', return_
         self.assertIn("lifecycle/sop_gdc_lifecycle.py", output_paths)
         self.assertIn(f"engine/{engine}", (ROOT / "SOP-GDC-001").read_text(encoding="utf-8"))
         self.assertIn(sop.VERSION, sop.HELP_TEXT)
+        for text in (sop.HELP_TEXT, (ROOT / "README.md").read_text(encoding="utf-8")):
+            examples = [line for line in text.splitlines() if "SOP-GDC-001 --upgrade --from " in line]
+            self.assertTrue(examples)
+            for example in examples:
+                self.assertEqual(Path(example.split()[-1].strip('"')).name, builder.ARCHIVE_NAME)
         # Help states the actual entry locations (D3), the terminal outcome
         # distinction including pre-execution cancellation (D4), and the real
         # interpreter choices (D5).
