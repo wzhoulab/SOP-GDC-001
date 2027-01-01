@@ -26,7 +26,7 @@ development and product execution do not fetch or follow BENEDICT automatically.
 | --- | --- | --- |
 | Scientific and product boundary | [`README.md`](README.md) | Supported input, selection, exclusions, outputs, outcome meaning, platform boundary, and user contract for TCGA/GDC expression delivery. |
 | Current product version | [`VERSION`](VERSION) and the engine `VERSION` constant | The current source version fact. A source version is not a Formal release. |
-| Current task and execution boundary | The authorized Stage or maintenance issue on the repository's GitHub issues (v1.2.2dev maintenance is Issue #11) | The authorized implementation scope, permitted operations, and closure conditions for the current work. Issue #11 and its owner authorization cover maintenance and independent review on `work/v1.2.2dev-maintenance`. No release or new functionality is authorized. |
+| Current task and execution boundary | The authorized Stage or maintenance issue or release PR on the repository's GitHub | Issue #11 accepted and closed the maintenance implementation on `work/v1.2.2dev-maintenance`. PR #12 records the separately authorized v1.2.2 release and its completion conditions. Neither authorizes new functionality. |
 | Run facts and results | Each project result tree (`~/Lab_Project/Public_GDC/TCGA_<CODE>/`) with `08_manifest/` as the machine authority | Per-run identity, selection, dispositions, status, artifacts, and limitations. |
 | Validation evidence | [`validation/`](validation/README.md) | Platform qualification, stage acceptance, and selected historical evidence with location mapping. |
 
@@ -36,13 +36,14 @@ source rather than maintaining a second task history here.
 
 ## Current source and protected release identities
 
-- The Stage starts at the v1.2.1 source on `main`. The v1.2.2dev candidate uses numeric machine version `1.2.2`. The engine is
+- The v1.2.2 release source derives from the accepted Issue #11 maintenance implementation and uses numeric machine version `1.2.2`. The engine is
   `SOP_GDC_001_v<version>.py` at the repository root; one current engine exists
   at a time.
-- v1.2.1 is the current Formal release: annotated tag `v1.2.1`, its release
+- v1.2.1 is the preceding Formal identity (Current Formal until v1.2.2 has
+  passed published-asset consumer verification): annotated tag `v1.2.1`, its release
   assets, and the qualified bundle bytes are protected identities. Do not move
   the tag, replace published assets, or rewrite release history.
-- v1.2.0 is the preceding Formal release; its annotated tag, release assets,
+- v1.2.0 is a protected historical Formal release; its annotated tag, release assets,
   and qualified bundle bytes remain protected historical identities.
 - v1.0.0 and v1.1.0 remain protected historical release identities; their
   annotated tags, release assets, and qualified bundle bytes stay unchanged.
@@ -73,7 +74,7 @@ source rather than maintaining a second task history here.
   qualification target. This excludes native Linux and other architectures.
   Native macOS maintenance is suspended. The retained macOS arm64 profile
   and payload serve compatibility and bundle integrity only. Preserve earlier
-  qualification evidence without claiming macOS qualification for this candidate.
+  qualification evidence without claiming macOS qualification for v1.2.2.
 - The bundle owns the pinned DTT 2.3 binaries and GENCODE v36 resource. Do not
   upgrade the reference, add a runtime dependency on BENEDICT, or add another
   downloader, retry engine, cache, checkpoint system, or workflow framework.
