@@ -3,10 +3,12 @@
 This changelog records version-level changes that affect users. It does not
 replace the release identity, run records, or validation evidence.
 
-## v1.2.2dev — maintenance candidate (Issue #11)
+## 1.2.2 — maintenance release source
 
-Development only. Numeric source version `1.2.2` uses the existing lifecycle
-format. Current Formal remains v1.2.1.
+The implementation was accepted in Issue #11 on WSL2 x86_64 Linux. Numeric
+source version `1.2.2` uses the existing lifecycle format. Formal release
+identity requires the verified annotated tag and matching published archive and
+sidecar; publication and consumer verification are recorded in PR #12.
 
 - Active maintenance and qualification are limited to WSL2 x86_64 Linux.
   The macOS profile remains for compatibility with maintenance suspended.
@@ -33,8 +35,8 @@ Status: released. The annotated `v1.2.1` tag and the matching
 `SOP-GDC-001-v1.2.1.tar.gz` archive and `.sha256` sidecar from the same GitHub
 Release establish the release identity. The maintenance implementation and
 dual-platform qualification were accepted in Issue #9, and release publication
-was executed under Issue #10. v1.2.1 is the Current Formal release; v1.2.0 is
-the preceding Formal release and remains a protected historical identity. The
+was executed under Issue #10. v1.2.1 succeeded v1.2.0 as Current Formal; both
+remain protected release identities. The
 acquisition/harmonization scientific contract, COMPLETE/PARTIAL semantics,
 sample identity, GENCODE v36 axis, values, subtype taxonomies and mapping, and
 supported platforms are unchanged.
