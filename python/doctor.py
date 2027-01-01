@@ -32,6 +32,10 @@ def _last_completed_stage(failure_stage: str) -> str:
         "repair_transfer": "repair target validation",
         "repair_validation": "repair transfer",
         "repair_publication": "repair validation",
+        "reuse_preflight": "accepted core identified",
+        "derived_build": "reuse preflight",
+        "derived_validation": "reuse preflight",
+        "derived_publication": "derived validation",
     }.get(failure_stage, "UNKNOWN")
 
 
@@ -62,7 +66,9 @@ def _home_ref(home: Path, path: Path) -> str:
 
 
 def _event_time(item: Mapping[str, Any]) -> str:
-    return str(item.get("failure_observed_at_utc") or item.get("completed_at_utc") or item.get("ended_at_utc") or item.get("started_at_utc") or "")
+    value = str(item.get("failure_observed_at_utc") or item.get("completed_at_utc") or item.get("ended_at_utc") or item.get("started_at_utc") or "")
+    # Earlier generations recorded whole UTC seconds.
+    return value[:-1] + ".000000Z" if len(value) == 20 and value.endswith("Z") else value
 
 
 def _request_fingerprint(item: Mapping[str, Any]) -> str:
@@ -143,18 +149,35 @@ def _project_manifests(home: Path) -> tuple[list[dict[str, Any]], list[dict[str,
     return partial, complete, issues
 
 
-def _superseded(item: Mapping[str, Any], complete: list[Mapping[str, Any]]) -> bool:
+def _superseded(item: Mapping[str, Any], complete: list[Mapping[str, Any]], home: Path, core: Any) -> bool:
     fingerprint = _request_fingerprint(item)
     if fingerprint == "UNPROVEN":
         return False
-    event_time = _event_time(item)
+    project = str(item.get("project_id", ""))
     for successor in complete:
-        if (
-            str(successor.get("project_id", "")) == str(item.get("project_id", ""))
-            and _request_fingerprint(successor) == fingerprint
-            and _event_time(successor) > event_time
-        ):
-            return True
+        if successor.get("project_id") != project or _event_time(successor) <= _event_time(item):
+            continue
+        if not str(item.get("failure_stage", "")).startswith("derived_"):
+            return _request_fingerprint(successor) == fingerprint
+        # A local publication retains the acquisition fingerprint. Only
+        # verified cumulative artifacts can establish delivery of a local request.
+        scope = str(item.get("request_scope", ""))
+        gene = str(item.get("request_gene_type", ""))
+        if scope not in core.SCOPE_NAMES or (gene != "ALL" and gene not in core.EXPECTED_GENE_TYPES):
+            return False
+        for system in ("", *core.SUBTYPE_SYSTEMS):
+            if core.request_fingerprint(project, scope, gene, subtype_system=system) != fingerprint:
+                continue
+            try:
+                root = core.output_root(home, project)
+                core.verify_published(root, project)
+                request = {"scope": scope, "gene_type": gene, "subtype_system": system}
+                expected = core.expected_derived_artifacts(root, project, request)
+                registered = core.registered_expression_paths(root, project, {"manifest": successor})
+                return bool(expected) and all(path.is_file() and path.relative_to(root).as_posix() in registered
+                                              for path in expected)
+            except (core.SOPError, OSError, KeyError, ValueError):
+                return False
     return False
 
 
@@ -195,7 +218,7 @@ def _candidate_detail(home: Path, item: Mapping[str, Any]) -> dict[str, Any]:
         "staging_path": staging,
         "current_state": str(item.get("state") or item.get("status") or "UNKNOWN"),
         "last_completed_stage": str(item.get("last_completed_stage") or _last_completed_stage(str(item.get("failure_stage", "")))),
-        "failed_stage": str(item.get("failure_stage") or ("publication" if item.get("_kind") == "published_partial" else "UNKNOWN")),
+        "failed_stage": str(item.get("failure_stage") or ("transfer" if item.get("_kind") == "published_partial" else "UNKNOWN")),
         "direct_cause": str(item.get("error_code") or item.get("message") or "incomplete delivery"),
         "cause_detail": str(item.get("message") or ""),
         "preserved_evidence": evidence,
@@ -237,11 +260,13 @@ def _platform_diagnostics(home: Path, core: Any) -> dict[str, Any]:
     for candidate_key, record in platforms.items():
         path = release.joinpath(*Path(record["dtt_relative_path"]).parts)
         dtts[candidate_key] = runtime.validate_dtt(path, candidate_key, execute_version=(candidate_key == key))
-    try:
-        product_version = subprocess.run(["sw_vers", "-productVersion"], check=False, capture_output=True, text=True, timeout=10).stdout.strip()
-        build_version = subprocess.run(["sw_vers", "-buildVersion"], check=False, capture_output=True, text=True, timeout=10).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        product_version = build_version = "unavailable"
+    product_version = build_version = "unavailable"
+    if key == "macos-arm64":
+        try:
+            product_version = subprocess.run(["sw_vers", "-productVersion"], check=False, capture_output=True, text=True, timeout=10).stdout.strip()
+            build_version = subprocess.run(["sw_vers", "-buildVersion"], check=False, capture_output=True, text=True, timeout=10).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            pass
     license_root = manifest_path.parent / "licenses" / "dtt"
     return {
         "status": "PASS",
@@ -264,15 +289,18 @@ def _diagnostic_lines(diagnostics: Mapping[str, Any]) -> list[str]:
     facts = diagnostics["facts"]
     lines = [
         f"- Platform key: {diagnostics['platform_key']}",
-        f"- macOS ProductVersion / BuildVersion: {diagnostics['macos_product_version']} / {diagnostics['macos_build_version']}",
-        f"- Darwin kernel: {facts.get('kernel_release')}",
+        f"- {facts['system']} kernel: {facts.get('kernel_release')}",
         f"- Hardware/process architecture: {facts.get('machine')}",
-        f"- Rosetta state: {facts.get('proc_translated') if facts.get('proc_translated') is not None else 'native arm64 inferred; sysctl unavailable'}",
         f"- Python: {facts.get('python_executable')} / {facts.get('python_version')} / {facts.get('machine')}",
         f"- Release manifest format: {diagnostics['manifest_format']}",
         f"- Filesystem modes: HOME={diagnostics['home_mode_bits']} release={diagnostics['release_mode_bits']}",
         f"- License/provenance payload present: {diagnostics['license_presence']}",
     ]
+    if diagnostics["platform_key"] == "macos-arm64":
+        lines.extend((
+            f"- macOS ProductVersion / BuildVersion: {diagnostics['macos_product_version']} / {diagnostics['macos_build_version']}",
+            f"- Rosetta state: {facts.get('proc_translated') if facts.get('proc_translated') is not None else 'unknown'}",
+        ))
     for key, value in diagnostics["dtts"].items():
         lines.append(f"- DTT {key}: {value['path']} / {value['sha256']} / {value['version']}")
     return lines
@@ -325,7 +353,7 @@ def run(home: Path, core: Any) -> int:
     partial, complete, result_issues = _project_manifests(home)
     issues = record_issues + result_issues
     candidates: list[dict[str, Any]] = records + partial
-    unresolved = [item for item in candidates if not _superseded(item, complete)]
+    unresolved = [item for item in candidates if not _superseded(item, complete, home, core)]
     unresolved.sort(key=lambda item: (_event_time(item), str(item.get("run_id", ""))), reverse=True)
     if issues:
         print("DOCTOR: DIAGNOSIS_INCOMPLETE", file=sys.stderr)

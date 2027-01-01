@@ -128,6 +128,19 @@ class Stage7ManagementTests(unittest.TestCase):
                 sop.write_failure_record(home, "TCGA-CHOL", "run-1", sop.ReviewError("different", error_code="other"), "2026-08-30T09:59:00Z", None, context)
             self.assertEqual(path.read_bytes(), first)
 
+    def test_doctor_reports_the_observed_kernel_and_reserves_rosetta_for_macos(self):
+        record = dict(status="PASS", platform_key="wsl2-x86_64", manifest_format=2, dtts={},
+                      facts=dict(system="Linux", kernel_release="WSL2", machine="x86_64"),
+                      home_mode_bits="0755", release_mode_bits="0755", license_presence=True)
+        lines = "\n".join(doctor._diagnostic_lines(record))
+        self.assertIn("Linux kernel: WSL2", lines)
+        self.assertNotRegex(lines, "Darwin|arm64|Rosetta")
+        record.update(platform_key="macos-arm64", macos_product_version="15", macos_build_version="fixture",
+                      facts=dict(system="Darwin", kernel_release="24", machine="arm64", proc_translated=False))
+        lines = "\n".join(doctor._diagnostic_lines(record))
+        self.assertIn("Darwin kernel: 24", lines)
+        self.assertIn("Rosetta state: False", lines)
+
     def test_doctor_no_failure_is_pass_without_report(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory) / "home"
@@ -185,6 +198,8 @@ class Stage7ManagementTests(unittest.TestCase):
             report = next(home.glob(f"SOP-GDC-001-v{sop.VERSION}-doctor-report-*.md")).read_text(encoding="utf-8")
             self.assertIn("published PARTIAL delivery", report)
             self.assertIn("PARTIAL_REPAIR", report)
+            self.assertIn("Failed stage: transfer", report)
+            self.assertIn("Last completed stage: publication", report)
 
     def test_doctor_ignores_formal_legacy_result_and_fails_closed_on_bad_record(self):
         with tempfile.TemporaryDirectory() as directory:

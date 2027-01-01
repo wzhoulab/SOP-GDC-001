@@ -274,7 +274,14 @@ class PublicationRecoveryTests(unittest.TestCase):
         self.assertEqual(len(calls), 4, "two publication renames and two recovery renames")
 
     def test_interrupt_during_final_publication_verification_preserves_accepted_generation(self):
-        with patch.object(sop, "verify_published", side_effect=KeyboardInterrupt):
+        verify = sop.verify_published
+
+        def fail_final_readback(root, project):
+            if root == self.root:
+                raise KeyboardInterrupt
+            verify(root, project)
+
+        with patch.object(sop, "verify_published", side_effect=fail_final_readback):
             with self.assertRaises(KeyboardInterrupt):
                 sop.promote_derived_generation(self.root, self.candidate, self.plan, "candidate-run")
         self.assert_accepted_generation_preserved()
@@ -282,7 +289,14 @@ class PublicationRecoveryTests(unittest.TestCase):
         self.assertFalse(self.quarantine.exists())
 
     def test_ordinary_exception_rollback_still_isolates_candidate(self):
-        with patch.object(sop, "verify_published", side_effect=RuntimeError("injected publication failure")):
+        verify = sop.verify_published
+
+        def fail_final_readback(root, project):
+            if root == self.root:
+                raise RuntimeError("injected publication failure")
+            verify(root, project)
+
+        with patch.object(sop, "verify_published", side_effect=fail_final_readback):
             with self.assertRaises(sop.TechnicalError) as context:
                 sop.promote_derived_generation(self.root, self.candidate, self.plan, "candidate-run")
         self.assertEqual(context.exception.error_code, "derived_atomicity")
@@ -297,7 +311,7 @@ class PublicationRecoveryTests(unittest.TestCase):
 
         def interrupt_on_publication_verification(root: Path, project_id: str) -> None:
             calls["count"] += 1
-            if calls["count"] == 2:
+            if root == self.root and calls["count"] > 1:
                 raise KeyboardInterrupt
             return real(root, project_id)
 
@@ -308,7 +322,7 @@ class PublicationRecoveryTests(unittest.TestCase):
         self.assertEqual(code, 3)
         self.assertIn("keyboard_interrupt", stderr.getvalue())
         self.assertNotIn("[SUCCESS]", stdout.getvalue())
-        self.assertEqual(calls["count"], 2)
+        self.assertEqual(calls["count"], 3)
         self.assert_accepted_generation_preserved()
         failed = sorted(self.root.parent.glob(".TCGA_BRCA.derived-candidate-failed-*"))
         self.assertEqual(len(failed), 1, "the interrupted candidate is isolated, not discarded")
@@ -509,6 +523,7 @@ class ReuseSequenceTests(unittest.TestCase):
         text = self.readme_text()
         self.assertIn("PAM50", text)
         self.assertNotIn("Clinical receptor subtype outputs (accepted earlier)", text)
+        self.assertNotIn("Accepted subtype outputs (earlier generations)", text)
 
         code, _, stderr = self.run_reuse(["All samples", "ALL", "2", "P"])  # Clinical receptor
         self.assertEqual(code, 0, stderr)
@@ -519,6 +534,9 @@ class ReuseSequenceTests(unittest.TestCase):
         self.assertIn("PAM50 (", text)
         self.assertIn("Clinical receptor (", text)
         self.assertIn("PAM50 subtype outputs (accepted earlier)", text)
+        earlier = next(line for line in text.splitlines() if "Accepted subtype outputs (earlier generations)" in line)
+        self.assertIn("PAM50", earlier)
+        self.assertNotIn("Clinical receptor", earlier)
         pam50_matrices = self.subtype_matrix_digests("pam50")
         receptor_matrices = self.subtype_matrix_digests("clinical_receptor")
         pam50_folder_readme = sop.sha256_file(sop.subtype_folder(self.root, "pam50") / "README.md")

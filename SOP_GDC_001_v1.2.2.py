@@ -241,6 +241,8 @@ STATUS_FIELDS = (
 )
 SAMPLE_IDENTITY_FIELDS = ("case_id", "case_submitter_id", "sample_id", "sample_submitter_id",
                           "sample_type", "tissue_type", "tumor_descriptor")
+LINEAGE_FIELDS = (*SAMPLE_IDENTITY_FIELDS, "portion_id", "portion_submitter_id", "analyte_id",
+                  "analyte_submitter_id", "aliquot_id", "aliquot_submitter_id")
 SAMPLE_FIELDS = (
     "sample_order", "project_id", "case_id", "case_submitter_id", "sample_id",
     "sample_submitter_id", "sample_type", "tissue_type", "tumor_descriptor",
@@ -293,7 +295,7 @@ class TechnicalError(SOPError):
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 def new_run_id() -> str:
@@ -530,6 +532,8 @@ def lineages_for_file(file_obj: Mapping[str, Any], project_id: str) -> list[dict
     if not isinstance(cases, list):
         return result
     file_id = text(file_obj.get("file_id") or file_obj.get("id"))
+    if file_id and any(not isinstance(case, Mapping) or nested(case, "project", "project_id") != project_id for case in cases):
+        raise ReviewError("file crosses project boundaries", error_code="file_identity_conflict")
     for case in cases:
         if not isinstance(case, Mapping) or nested(case, "project", "project_id") != project_id:
             continue
@@ -806,6 +810,14 @@ def build_disposition(project_id: str, cases: Sequence[Mapping[str, Any]], files
     file_candidates: dict[str, list[dict[str, str]]] = {sample_id: [] for sample_id in samples}
     invalid_files: list[str] = []
     seen_files: set[str] = set()
+    # A missing parent can hide a DNU or redaction. Reconcile candidate
+    # aliquots against the case endpoint before applying any exclusions.
+    case_aliquots: dict[str, list[dict[str, str]]] = {}
+    for row in lineages_for_file({"cases": cases}, project_id):
+        case_aliquots.setdefault(row["aliquot_id"], []).append(row)
+    aliquot_names: dict[str, str] = {}
+    file_aliquots: dict[str, tuple[str, ...]] = {}
+    required = ("sample_type", "file_id", "file_name", *(key for key in LINEAGE_FIELDS if key.endswith("_id")))
     lineages_by_sample: dict[str, list[dict[str, str]]] = {sample_id: [] for sample_id in samples}
     for file_obj in files:
         lineages = lineages_for_file(file_obj, project_id)
@@ -814,12 +826,16 @@ def build_disposition(project_id: str, cases: Sequence[Mapping[str, Any]], files
             invalid_files.append(text(file_obj.get("file_id") or file_obj.get("id")))
             continue
         lineage = lineages[0]
-        if lineage["sample_id"] not in samples or any(not lineage.get(key) for key in ("case_id", "sample_id", "sample_submitter_id", "aliquot_id", "aliquot_submitter_id", "file_id", "file_name")):
+        parents = case_aliquots.get(lineage["aliquot_id"], [])
+        sample = samples.get(lineage["sample_id"])
+        identity = tuple(lineage[key] for key in LINEAGE_FIELDS)
+        if (not sample or any(not lineage[key] for key in required) or lineage["file_id"] in seen_files
+                or any(lineage[key] != sample[key] for key in SAMPLE_IDENTITY_FIELDS)
+                or any(lineage[key] != parent[key] for parent in parents for key in LINEAGE_FIELDS)
+                or file_aliquots.setdefault(lineage["aliquot_id"], identity) != identity
+                or aliquot_names.setdefault(lineage["aliquot_submitter_id"], lineage["aliquot_id"]) != lineage["aliquot_id"]):
             invalid_files.append(lineage["file_id"])
             continue
-        sample = samples[lineage["sample_id"]]
-        if lineage["file_id"] in seen_files or any(lineage[key] != sample[key] for key in SAMPLE_IDENTITY_FIELDS):
-            raise ReviewError("file and case records do not prove a unique sample identity", error_code="file_identity_conflict")
         seen_files.add(lineage["file_id"])
         file_candidates[lineage["sample_id"]].append(lineage)
         lineages_by_sample[lineage["sample_id"]].append(lineage)
@@ -1803,6 +1819,10 @@ FAILURE_STEP_NAMES = {
     "repair_transfer": "repair transfer",
     "repair_validation": "repair validation",
     "repair_publication": "repair publication",
+    "reuse_preflight": "accepted core preflight",
+    "derived_build": "derived selection",
+    "derived_validation": "derived validation",
+    "derived_publication": "derived publication",
 }
 
 
@@ -1912,7 +1932,7 @@ def fingerprint(metadata: MetadataRun, scope: str, gene_type: str, dtt_version: 
     return fingerprint_from_payload(fingerprint_payload(metadata, scope, gene_type, dtt_version))
 
 
-def request_fingerprint(project_id: str, scope: str = "", gene_type: str = "") -> str:
+def request_fingerprint(project_id: str, scope: str = "", gene_type: str = "", *, subtype_system: str | None = None) -> str:
     """Identify a user request without embedding volatile upstream observations."""
     return stable_sha256({
         "sop_name": PRODUCT_NAME,
@@ -1920,6 +1940,9 @@ def request_fingerprint(project_id: str, scope: str = "", gene_type: str = "") -
         "sample_scope": scope,
         "gene_type": gene_type,
         "selection_contract": "TCGA expression file selection and GENCODE v36 output contract",
+        # Keep historical acquisition identities stable. A local request also
+        # distinguishes plain reuse ("") from each independent subtype system.
+        **({"subtype_system": subtype_system} if subtype_system is not None else {}),
     })
 
 
@@ -2313,6 +2336,29 @@ def _clinical_case_evidence(authority: Mapping[str, Mapping[str, str]]) -> dict[
     return by_case
 
 
+def clinical_call(er: str, pr: str, her2: str) -> tuple[str, str]:
+    hr_state = "HR+" if er == "Positive" or pr == "Positive" else "HR-" if (er == "Negative" and pr == "Negative") else "UNRESOLVED"
+    if hr_state == "UNRESOLVED":
+        if er not in {"Positive", "Negative"} and pr not in {"Positive", "Negative"}:
+            reason = "hr_unresolved_er_and_pr_unresolved"
+        elif er not in {"Positive", "Negative"}:
+            reason = f"hr_unresolved_er_{_reason_token(er)}"
+        else:
+            reason = f"hr_unresolved_pr_{_reason_token(pr)}"
+        return "Unclassified", reason
+    if her2 not in {"Positive", "Negative"}:
+        return "Unclassified", f"her2_unresolved_{_reason_token(her2)}"
+    if hr_state == "HR+" and her2 == "Negative":
+        label = "HR+/HER2-"
+    elif hr_state == "HR+" and her2 == "Positive":
+        label = "HR+/HER2+"
+    elif hr_state == "HR-" and her2 == "Positive":
+        label = "HR-/HER2+"
+    else:
+        label = "TNBC"
+    return label, "determinate"
+
+
 def classify_subtype_assignments(system: str, plan: Mapping[str, Any], authority: Mapping[str, Mapping[str, str]], run_id: str) -> list[dict[str, str]]:
     """Map the published annotation to accepted Primary Tumor columns.
 
@@ -2361,28 +2407,10 @@ def classify_subtype_assignments(system: str, plan: Mapping[str, Any], authority
             continue
         er, pr, her2 = combinations.pop()
         evidence_value = f"ER={er};PR={pr};HER2={her2}"
-        hr_state = "HR+" if er == "Positive" or pr == "Positive" else "HR-" if (er == "Negative" and pr == "Negative") else "UNRESOLVED"
-        if hr_state == "UNRESOLVED":
-            if er not in {"Positive", "Negative"} and pr not in {"Positive", "Negative"}:
-                reason = "hr_unresolved_er_and_pr_unresolved"
-            elif er not in {"Positive", "Negative"}:
-                reason = f"hr_unresolved_er_{_reason_token(er)}"
-            else:
-                reason = f"hr_unresolved_pr_{_reason_token(pr)}"
-            rows.append({**base, "classification_status": "UNCLASSIFIED", "assigned_class": "Unclassified", "mapping_status": "CASE_PRIMARY", "mapping_reason_code": reason, "evidence_record_id": record_ids, "evidence_value": evidence_value})
-            continue
-        if her2 not in {"Positive", "Negative"}:
-            rows.append({**base, "classification_status": "UNCLASSIFIED", "assigned_class": "Unclassified", "mapping_status": "CASE_PRIMARY", "mapping_reason_code": f"her2_unresolved_{_reason_token(her2)}", "evidence_record_id": record_ids, "evidence_value": evidence_value})
-            continue
-        if hr_state == "HR+" and her2 == "Negative":
-            label = "HR+/HER2-"
-        elif hr_state == "HR+" and her2 == "Positive":
-            label = "HR+/HER2+"
-        elif hr_state == "HR-" and her2 == "Positive":
-            label = "HR-/HER2+"
-        else:
-            label = "TNBC"
-        rows.append({**base, "classification_status": "ASSIGNED", "assigned_class": label, "mapping_status": "CASE_PRIMARY", "mapping_reason_code": "determinate", "evidence_record_id": record_ids, "evidence_value": evidence_value})
+        label, reason = clinical_call(er, pr, her2)
+        rows.append({**base, "classification_status": "ASSIGNED" if reason == "determinate" else "UNCLASSIFIED",
+                     "assigned_class": label, "mapping_status": "CASE_PRIMARY", "mapping_reason_code": reason,
+                     "evidence_record_id": record_ids, "evidence_value": evidence_value})
     validate_subtype_partition(rows, system, [row["sample_submitter_id"] for row in sample_rows])
     return rows
 
@@ -2421,6 +2449,7 @@ def load_published_assignments(root: Path, project_id: str, system: str, plan: M
     eligible = {row["sample_submitter_id"]: row for row in eligible_primary_samples(plan)}
     columns = list(eligible)
     labels = {label for _, label in SUBTYPE_CLASSES[system]}
+    case_calls: dict[str, tuple[str, ...]] = {}
     for row in rows:
         if row.get("classification_system") != system or row.get("assigned_class") not in labels or row.get("classification_status") not in {"ASSIGNED", "UNCLASSIFIED"} or row.get("evidence_source_id") != SUBTYPE_SOURCE_ID:
             raise ReviewError(f"accepted {system} assignment record is inconsistent", error_code="subtype_evidence_identity")
@@ -2430,10 +2459,27 @@ def load_published_assignments(root: Path, project_id: str, system: str, plan: M
                 or assigned != (row["assigned_class"] != "Unclassified")
                 or assigned != (row["mapping_reason_code"] == "determinate") or not row["mapping_reason_code"]):
             raise ReviewError("accepted assignment identity or outcome conflicts", error_code="subtype_evidence_identity")
-        if system == "pam50":
-            if ((row["mapping_status"] == "EXACT_SAMPLE" and row["evidence_record_id"] != row["sample_submitter_id"])
+        if row["mapping_status"] == "NO_ASSIGNMENT":
+            if assigned or row["evidence_record_id"] or row["evidence_value"]:
+                raise ReviewError("absent assignment has conflicting evidence", error_code="subtype_evidence_identity")
+        elif system == "pam50":
+            if (row["mapping_status"] != "EXACT_SAMPLE" or row["evidence_record_id"] != row["sample_submitter_id"]
                     or (assigned and PAM50_PUBLISHED_CLASSES.get(row["evidence_value"]) != row["assigned_class"])):
                 raise ReviewError("PAM50 assignment conflicts with published call", error_code="subtype_evidence_identity")
+        else:
+            ids = row["evidence_record_id"].split(";")
+            match = re.fullmatch(r"ER=([^;]*);PR=([^;]*);HER2=([^;]*)", row["evidence_value"])
+            conflicting = row["mapping_reason_code"] == "conflicting_published_primary_receptor_evidence_for_case"
+            if (row["mapping_status"] != "CASE_PRIMARY"
+                    or any(not CLID_RE.fullmatch(key) or not key.startswith(row["case_submitter_id"] + "-01") for key in ids)
+                    or (conflicting and (len(set(ids)) < 2 or row["evidence_value"]))
+                    or (not conflicting and (not match or clinical_call(*match.groups()) != (row["assigned_class"], row["mapping_reason_code"])))):
+                raise ReviewError("clinical assignment conflicts with receptor evidence", error_code="subtype_evidence_identity")
+        if system == "clinical_receptor":
+            # Both vials of one case must carry the same published receptor decision.
+            call = tuple(row[field] for field in ("assigned_class", "mapping_reason_code", "evidence_record_id", "evidence_value"))
+            if case_calls.setdefault(row["case_id"], call) != call:
+                raise ReviewError("clinical assignments conflict within one case", error_code="subtype_evidence_identity")
     validate_subtype_partition(rows, system, columns)
     return rows
 
@@ -2770,9 +2816,11 @@ def artifact_rows(root: Path) -> list[dict[str, str]]:
     }
     rows = []
     for path in root.rglob("*"):
-        if not path.is_file() or path.name in {"SUCCESS", "artifact_inventory.tsv", "repair_record.json"}:
-            continue
         relative = path.relative_to(root).as_posix()
+        if path.is_symlink() or not (path.is_dir() or path.is_file()):
+            raise TechnicalError("unexpected object in result tree", error_code="artifact_checksums")
+        if relative in {"SUCCESS", "08_manifest/artifact_inventory.tsv", "08_manifest/repair_record.json"} or path.is_dir():
+            continue
         rows.append({"relative_path": relative, "artifact_role": roles.get(path.name, "artifact"), "size_bytes": str(path.stat().st_size), "sha256": sha256_file(path)})
     return sorted(rows, key=lambda row: ascii_sort_key(row["relative_path"]))
 
@@ -2940,7 +2988,7 @@ def subtype_methods_sentence(items: Sequence[Mapping[str, Any]]) -> str:
     )
 
 
-def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[str, str]], scope: str, gene_type: str, status: str, paths: Mapping[str, Path], derived_paths: Sequence[Path], checks: Sequence[Mapping[str, str]], genes: Sequence[Mapping[str, str]], subtype: Mapping[str, Any] | None = None, core_reuse: Mapping[str, Any] | None = None, accepted_subtypes: Sequence[Mapping[str, Any]] | None = None) -> None:
+def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[str, str]], scope: str, gene_type: str, status: str, paths: Mapping[str, Path], derived_paths: Sequence[Path], checks: Sequence[Mapping[str, str]], genes: Sequence[Mapping[str, str]], subtype: Mapping[str, Any] | None = None, core_reuse: Mapping[str, Any] | None = None, accepted_subtypes: Sequence[Mapping[str, Any]] | None = None, *, repair: bool = False) -> None:
     """Generate the researcher-facing Run README.
 
     The seven sections follow the agreed BENEDICT Run README order and use only
@@ -2957,6 +3005,8 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
     failed_count = planned - delivered_count
     accepted_count = sum(1 for row in metadata.sample_rows if row["disposition"] == "ACCEPTED")
     excluded_count = sum(1 for row in metadata.sample_rows if row["disposition"] in {"EXCLUDED", "UNSUPPORTED"})
+    ties = sum(row.get("reason_code") == "unresolved_replicate_tie" for row in metadata.sample_rows)
+    tie_note = f"Unresolved replicate ties excluded {ties} sample(s) before planning. See the sample disposition record."
     release = metadata.state["data_release_version"]
     release_date = metadata.state["data_release_date"]
     derived_row_count = len([gene for gene in genes if gene_type == "ALL" or gene["gene_type"] == gene_type]) if derived_paths else 0
@@ -3007,6 +3057,8 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         outcome = f"PARTIAL — {delivered_count} of {planned} planned samples were delivered; {failed_count} permanently failed samples are omitted."
     if failed_count:
         main_limitation = f"{failed_count} of {planned} planned samples permanently failed transfer and are omitted from the matrices; the accepted tree remains repairable under its frozen plan."
+    elif ties:
+        main_limitation = tie_note
     elif check_failures:
         main_limitation = f"Recorded validation checks did not pass: {', '.join(check_failures)}; see section 7 and 08_manifest/validation_checks.tsv."
     elif (derived_paths or subtype) and gene_type in SMALL_RNA_GENE_TYPES:
@@ -3071,7 +3123,7 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
     output_table = "\n".join(
         f"| {label} | {link(path.name, path)} | {contents} | {use} |" for label, path, contents, use in output_rows
     )
-    limitations: list[str] = []
+    limitations: list[str] = [tie_note] if ties else []
     if failed_count:
         limitations.append(f"{failed_count} of {planned} planned samples permanently failed transfer and are omitted from the matrices; the accepted tree remains repairable under its frozen plan.")
     if check_failures:
@@ -3205,15 +3257,19 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         earlier_subtype_rows,
         f"| Excluded before selection | {excluded_count} samples | Samples excluded by DNU, Center QC failed, Redaction, or unsupported-file eligibility; recorded in 01_metadata. |",
         f"| Not completed | {failed_count} samples | Planned samples whose transfer permanently failed; recorded in 08_manifest. |",
-        "| Unresolved scope | None | The selection basis was fully resolved from the GDC release recorded for this run. |",
+        (f"| Unresolved scope | {ties} sample(s) | {tie_note} |" if ties else "| Unresolved scope | None | No unresolved replicate ties were recorded. |"),
         "",
         "## 6. Processing and interpretation",
         "",
-        ("GDC provided the source expression values; this SOP performed selection, exclusion, replicate resolution, matrix organization, and derived filtering."
+        ("This generation inherited project selection, exclusions, replicate resolution and canonical matrices from the accepted core. Only the requested local outputs were derived."
+         if core_reuse else
+         "This repair inherited project selection, exclusions and replicate resolution from the frozen plan. Newly verified samples were integrated into the canonical matrices and requested subsets."
+         if repair else
+         "GDC provided the source expression values. This SOP performed selection, exclusion, replicate resolution, matrix organization and derived filtering."
          if derived_paths
          else "GDC provided the source expression values; this SOP performed selection, exclusion, replicate resolution, and canonical matrix organization. No separate derived filtering was requested for this run (subtype output, when present, is described below)."),
         "",
-        "| Operation performed in this run | Actual method or choice | Effect on the delivered result |",
+        "| Processing of the canonical core and requested outputs | Actual method or choice | Effect on the delivered result |",
         "| --- | --- | --- |",
         "| Project metadata confirmation | Released/open TCGA project record | Confirms the exact project identity and release context. |",
         "| Expression file selection | Released open harmonized RNA-Seq STAR - Counts TSV Gene Expression Quantification | Defines the candidate source files. |",
@@ -3222,8 +3278,8 @@ def write_readme(root: Path, metadata: MetadataRun, delivered: Sequence[Mapping[
         "| Canonical matrix construction | GENCODE v36 five-column gene axis; 60,660 genes; four STAR technical rows excluded | Produces the canonical raw/display pair. |",
         ("| Derived selection | Exact gene_type and sample-scope filter | Produces the requested derived raw/display pair. |" if derived_paths else "| Derived selection | Not requested | No separate derived pair is produced. |"),
         (f"| Reuse of the accepted core | Local publication from the accepted COMPLETE canonical matrices (canonical core run {core_reuse['canonical_core_run_id']}, accepted generation {core_reuse['accepted_run_id']}; 0 expression downloads) | Adds only the requested artifacts; accepted canonical bytes stay unchanged. |" if core_reuse else ""),
-        (f"| Subtype classification | {subtype['label']} from the pinned published annotation ({SUBTYPE_EVIDENCE['citation']}), artifact SHA-256 verified | Produces all class matrices and Unclassified; one evidence row per column stays in 08_manifest. |" if subtype else ""),
-        (f"| Accepted subtype outputs (earlier generations) | {accepted_systems_line} kept byte-identical in this result tree | Earlier accepted subtype systems stay discoverable and unchanged by this request. |" if earlier_subtypes else ""),
+        (f"| Subtype classification | {subtype['label']} based on the pinned published annotation ({SUBTYPE_EVIDENCE['citation']}) | Produces all class matrices and Unclassified; one evidence row per column stays in 08_manifest. |" if subtype else ""),
+        (f"| Accepted subtype outputs (earlier generations) | {', '.join(item['label'] for item in earlier_subtypes)} kept byte-identical in this result tree | Earlier accepted subtype systems stay discoverable and unchanged by this request. |" if earlier_subtypes else ""),
         "",
         "- **Reference used:** GENCODE v36 (GRCh38.p13), five-column gene table including gdc_gene_id, official symbol, Entrez, Ensembl, and gene_type.",
         "- **Data organization:** Matrix rows follow the GENCODE v36 axis order; columns are delivered samples named by sample.submitter_id in C-locale byte order.",
@@ -3313,6 +3369,10 @@ def write_failure_record(
     evidence_refs = context.get("evidence_refs", [])
     if not isinstance(evidence_refs, list):
         evidence_refs = []
+    parent = output_root(home, project_id).parent
+    if staging_ref and not (parent / staging_ref).is_dir():
+        staging_ref = ""
+    evidence_refs = [ref for ref in evidence_refs if (parent / ref).exists()]
     record = {
         "sop_name": PRODUCT_NAME,
         "sop_version": VERSION,
@@ -3465,7 +3525,7 @@ def verify_repair_values(old_paths: Mapping[str, Path], paths: Mapping[str, Path
 def write_repair_record(candidate_root: Path, plan: Mapping[str, Any], run_id: str, status: str, current_release: str, attempted: Sequence[str], newly_successful: Sequence[str], still_failed: Sequence[str]) -> None:
     paths = output_paths(candidate_root, plan["project_id"])
     json_dump(paths["repair_record"], {
-        "record_type": "PARTIAL_REPAIR", "project_id": plan["project_id"], "request_fingerprint": plan["fingerprint"],
+        "record_type": "PARTIAL_REPAIR", "project_id": plan["project_id"], "request_fingerprint": plan["request_fingerprint"],
         "original_planning_release": plan["planning_release"], "current_repair_execution_release": current_release,
         "accepted_baseline": plan["baseline"], "successful_count_before_repair": len(plan["successful_sample_ids"]), "failed_count_before_repair": len(plan["failed_sample_ids"]),
         "attempted_sample_ids": sorted(set(attempted), key=ascii_sort_key), "newly_successful_sample_ids": sorted(set(newly_successful), key=ascii_sort_key),
@@ -3602,6 +3662,9 @@ def _replace_accepted_tree_locked(old_root: Path, candidate_root: Path, project_
         # candidate may not become accepted.
         if accepted_tree_identity(quarantine) != expected_identity:
             raise ReviewError(f"{accepted_label} changed during publication", error_code=changed_code)
+        # The marker alone cannot reveal changed matrix bytes or late user
+        # files. Verify the inventory of the actual directory we would retire.
+        verify_published(quarantine, project_id)
         rename_noreplace(candidate_root, old_root)
         verify_published(old_root, project_id)
         if tag == "repair":
@@ -3674,7 +3737,7 @@ def frozen_target_files(client: GDCClient, plan: Mapping[str, Any], target_file_
             raise TechnicalError(f"frozen target identity changed for {file_id}", error_code="repair_target_identity")
         lineages = lineages_for_file(row, plan["project_id"])
         if (not returned_file_matches(row, plan["project_id"]) or len(lineages) != 1
-                or any(lineages[0][key] != frozen[file_id][key] for key in (*SAMPLE_IDENTITY_FIELDS, "aliquot_id", "aliquot_submitter_id"))):
+                or any(lineages[0][key] != frozen[file_id][key] for key in LINEAGE_FIELDS)):
             raise TechnicalError(f"frozen target eligibility or lineage changed for {file_id}", error_code="repair_target_identity")
         available[file_id] = expected_row
     return available, calls
@@ -3936,7 +3999,7 @@ def execute_reuse(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[
         "request_scope": "",
         "request_gene_type": "",
         "request_fingerprint": request_fingerprint(project_id),
-        "evidence_refs": ["08_manifest/run_manifest.json", "08_manifest/artifact_inventory.tsv"],
+        "evidence_refs": [f"{root.name}/08_manifest/run_manifest.json", f"{root.name}/08_manifest/artifact_inventory.tsv"],
         "candidate_or_staging_ref": "",
         "resume_eligibility": "NOT_APPLICABLE",
     }
@@ -3961,7 +4024,8 @@ def execute_reuse(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[
         request = {"scope": scope, "gene_type": gene_type, "subtype_system": subtype_system}
         failure_context.update({
             "request_scope": scope, "request_gene_type": gene_type,
-            "request_fingerprint": request_fingerprint(project_id, scope, gene_type),
+            "request_fingerprint": request_fingerprint(project_id, scope, gene_type, subtype_system=subtype_system),
+            "failure_stage": "derived_build",
         })
         if not confirm_proceed(input_fn):
             print_cancelled(reuse=True)
@@ -4011,11 +4075,13 @@ def execute_reuse(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[
     except ReviewError as error:
         if staging is not None and text(failure_context.get("failure_stage")) == "derived_validation":
             shutil.rmtree(staging, ignore_errors=True)
-            staging = None
+            if not staging.exists():
+                failure_context.update(candidate_or_staging_ref="", evidence_refs=[])
         write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
         print_failure(FAILURE_STEP_NAMES.get(text(failure_context.get("failure_stage")), "execution"), error.state, error.error_code, str(error), evidence=failure_evidence_path(Path.home(), project_id, run_id, error.state))
         return 3
-    except SOPError as error:
+    except (SOPError, OSError) as exc:
+        error = TechnicalError(f"file operation failed: {exc}", error_code="file_operation") if isinstance(exc, OSError) else exc
         write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
         print_failure(FAILURE_STEP_NAMES.get(text(failure_context.get("failure_stage")), "execution"), error.state, error.error_code, str(error), evidence=failure_evidence_path(Path.home(), project_id, run_id, error.state))
         return 1
@@ -4049,9 +4115,26 @@ def publish_initial(staging: Path, root: Path, project_id: str) -> None:
             raise TechnicalError(f"initial publication failed: {error}", error_code="publish_readback") from error
 
 
+def lock_staging(staging: Path) -> int:
+    """Keep the same writer through resume, cleanup, rename and readback."""
+    fd = os.open(staging, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise ReviewError("another process is writing this staging directory", error_code="staging_busy") from exc
+        if not os.path.samestat(os.fstat(fd), staging.lstat()):
+            raise ReviewError("the staging directory changed", error_code="staging_identity")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[], str], api_client: GDCClient, root: Path, started: str, run_id: str) -> int:
     metadata: MetadataRun | None = None
     staging: Path | None = dispatch.staging
+    staging_fd = None
     failure_context: dict[str, Any] = {
         "failure_stage": "metadata_preflight" if dispatch.outcome == "NEW" else "resume_preflight",
         "failure_observed_at_utc": "",
@@ -4092,6 +4175,7 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
             fingerprint_value = fingerprint_from_payload(fingerprint_value_payload)
             staging = root.parent / f".SOP-GDC-001_TCGA_{project_code(project_id)}_{run_id}.staging"
             staging.mkdir(parents=True, exist_ok=False)
+            staging_fd = lock_staging(staging)
             write_resume_plan(staging, metadata, scope, gene_type, fingerprint_value, fingerprint_value_payload, dtt_version, dtt_arch)
             failure_context.update({
                 "candidate_or_staging_ref": staging.relative_to(root.parent).as_posix(),
@@ -4104,9 +4188,10 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
             })
         else:
             print_stage("Checking resume state")
-            resume = load_resume_staging(dispatch.staging, project_id) if dispatch.staging else None
-            if resume is None:
+            if staging is None:
                 raise ReviewError("unfinished staging is missing", error_code="staging_identity")
+            staging_fd = lock_staging(staging)
+            resume = load_resume_staging(staging, project_id)
             metadata, scope, gene_type = resume["metadata"], resume["scope"], resume["gene_type"]
             fingerprint_value, dtt_version, dtt_arch = resume["fingerprint"], resume["dtt_version"], resume["technical_platform_key"]
             failure_context.update({
@@ -4224,6 +4309,9 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
             error = TechnicalError(f"file operation failed: {exc}", error_code="file_operation")
         else:
             error = exc
+        if error.error_code == "staging_busy":
+            print_failure("resume", error.state, error.error_code, str(error), evidence=staging)
+            return 3
         if staging is not None and staging.is_dir() and (
             failure_context["resume_eligibility"] == "NO"
             or error.error_code in {"no_publishable_sample", "no_additional_sample"}
@@ -4232,6 +4320,9 @@ def execute_initial(project_id: str, dispatch: LocalDispatch, input_fn: Callable
         write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
         print_failure(FAILURE_STEP_NAMES.get(text(failure_context.get("failure_stage")), "execution"), error.state, error.error_code, str(error), evidence=failure_evidence_path(Path.home(), project_id, run_id, error.state))
         return 3 if isinstance(error, ReviewError) else 1
+    finally:
+        if staging_fd is not None:
+            os.close(staging_fd)
 
 
 def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[[], str], api_client: GDCClient, root: Path, started: str, run_id: str) -> int:
@@ -4240,6 +4331,7 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         print("UNSAFE_REFUSE: accepted PARTIAL identity is unavailable", file=sys.stderr)
         return 3
     staging: Path | None = dispatch.staging
+    staging_fd = None
     metadata: MetadataRun | None = None
     failure_context: dict[str, Any] = {
         "failure_stage": "repair_preflight",
@@ -4247,7 +4339,7 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         "request_scope": text(plan.get("scope")),
         "request_gene_type": text(plan.get("gene_type")),
         "request_fingerprint": text(plan.get("request_fingerprint")) or request_fingerprint(project_id, text(plan.get("scope")), text(plan.get("gene_type"))),
-        "evidence_refs": ["08_manifest/run_manifest.json", "08_manifest/artifact_inventory.tsv"],
+        "evidence_refs": [f"{root.name}/08_manifest/run_manifest.json", f"{root.name}/08_manifest/artifact_inventory.tsv"],
         "candidate_or_staging_ref": "",
         "resume_eligibility": "NOT_APPLICABLE",
     }
@@ -4267,9 +4359,11 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         if staging is None:
             staging = root.parent / f".SOP-GDC-001_TCGA_{project_code(project_id)}_{run_id}.staging"
             staging.mkdir(parents=True, exist_ok=False)
+            staging_fd = lock_staging(staging)
             json_dump(staging / "resume_fingerprint.json", {"fingerprint": plan["fingerprint"], "created_at_utc": utc_now(), "project_id": project_id, "status": "REPAIR_STAGING"})
             json_dump(staging / "repair_state.json", {"mode": "repair", "project_id": project_id, "fingerprint": plan["fingerprint"], "accepted_baseline": plan["baseline"], "planning_release": plan["planning_release"], "scope": plan["scope"], "gene_type": plan["gene_type"], "target_sample_ids": plan["failed_sample_ids"], "target_file_ids": target_file_ids, "created_at_utc": utc_now()})
         else:
+            staging_fd = lock_staging(staging)
             repair_state_for(staging, plan, project_id)
         failure_context.update({
             "candidate_or_staging_ref": staging.relative_to(root.parent).as_posix(),
@@ -4343,7 +4437,7 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         failure_context.update(failure_stage="cleanup", resume_eligibility="NO")
         status_cleanup = cleanup_transfer(staging)
         checks = validation_rows(metadata, delivered, genes, plan["scope"], plan["gene_type"], backend, status_cleanup, repair=True)
-        write_readme(staging, metadata, delivered, plan["scope"], plan["gene_type"], status_value, paths, derived_paths, checks, genes)
+        write_readme(staging, metadata, delivered, plan["scope"], plan["gene_type"], status_value, paths, derived_paths, checks, genes, repair=True)
         write_repair_report(staging, plan, current_state["data_release_version"], delivered, attempts, status_value)
         write_tsv(paths["validation"], VALIDATION_FIELDS, checks)
         new_run_manifest = {
@@ -4381,6 +4475,9 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
             error = TechnicalError(f"file operation failed: {exc}", error_code="file_operation")
         else:
             error = exc
+        if error.error_code == "staging_busy":
+            print_failure("resume", error.state, error.error_code, str(error), evidence=staging)
+            return 3
         if staging is not None and staging.is_dir() and (
             failure_context["resume_eligibility"] == "NO"
             or error.error_code in {"no_publishable_sample", "no_additional_sample"}
@@ -4389,13 +4486,16 @@ def execute_repair(project_id: str, dispatch: LocalDispatch, input_fn: Callable[
         write_failure_record(Path.home(), project_id, run_id, error, started, metadata, failure_context)
         print_failure(FAILURE_STEP_NAMES.get(text(failure_context.get("failure_stage")), "execution"), error.state, error.error_code, str(error), evidence=failure_evidence_path(Path.home(), project_id, run_id, error.state))
         return 3 if isinstance(error, ReviewError) else 1
+    finally:
+        if staging_fd is not None:
+            os.close(staging_fd)
 
 
 def write_repair_report(root: Path, plan: Mapping[str, Any], current_release: str, delivered: Sequence[Mapping[str, str]], attempts: Sequence[Mapping[str, Any]], status: str) -> None:
     prefix = f"TCGA_{project_code(plan['project_id'])}"
     (root / "06_reports" / f"{prefix}_run_report.md").write_text("\n".join((
         f"# {PRODUCT_NAME} repair report: {plan['project_id']}", "", f"- Status: {status}", f"- Original planning release: {plan['planning_release']}", f"- Current repair execution release: {current_release}",
-        f"- Samples delivered: {len(delivered)}; samples remaining: {len(plan['planned_sample_ids']) - len(delivered)}", f"- Repair transfer history including prior attempts and local validation: {len(attempts)} records", f"- Frozen request fingerprint: `{plan['fingerprint']}`", "- The accepted PARTIAL baseline remained canonical until candidate validation and transactional publication.", "",
+        f"- Samples delivered: {len(delivered)}; samples remaining: {len(plan['planned_sample_ids']) - len(delivered)}", f"- Repair transfer history including prior attempts and local validation: {len(attempts)} records", f"- Frozen request fingerprint: `{plan['request_fingerprint']}`", "- The accepted PARTIAL baseline remained canonical until candidate validation and transactional publication.", "",
     )) + "\n", encoding="utf-8", newline="\n")
 
 

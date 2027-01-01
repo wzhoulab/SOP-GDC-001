@@ -17,6 +17,9 @@ format. Current Formal remains v1.2.1.
 - A completed transfer cycle without progress retains failure evidence and
   allows another confirmed request. Interrupted first publication, repair
   record finalization and installation switches protect the previous state.
+- Resume refuses a second writer to active staging. Replacement rechecks
+  the inventory before retiring an accepted tree. Doctor distinguishes
+  failed local requests by scope, gene type and subtype system.
 - PAM50 folder guidance explains why published Claudin-low calls remain
   Unclassified. Classification and scientific selection rules are unchanged.
 

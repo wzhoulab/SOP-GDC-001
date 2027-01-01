@@ -248,8 +248,9 @@ only an accepted-result version inside the frozen compatibility contract (v1.1.0
 v1.2.0, v1.2.1, and this candidate’s own 1.2.2 results) enters that reuse, and older accepted results keep their original
 protection. `COMPLETE_REFUSE` protects those older accepted results from
 clobbering. Resume is allowed only when the same project, source universe,
-planning release, scope, gene type, and frozen fingerprint remain valid. A
-failure or stopped review leaves the accepted tree unchanged; use
+planning release, scope, gene type, and frozen fingerprint remain valid.
+If another process is still using the staging directory, let it finish before
+retrying. A failure or stopped review leaves the accepted tree unchanged; use
 `SOP-GDC-001 --doctor` from `HOME` to inspect preserved evidence. All copies of
 the accepted project are published by replacement, never edited in place:
 publication of one project is serialized against another publication of the same

@@ -114,6 +114,24 @@ class SubtypeScienceTests(unittest.TestCase):
             self.assertEqual(sop.accepted_tree_identity(self.root), before)
             row[col] = original
 
+    def test_clinical_reuse_checks_published_evidence_and_case_granularity(self):
+        from test_stage_b_reuse import refresh_authority
+
+        self.assertEqual(self.run_reuse(["3", "3", "2", "P"])[0], 0)
+        path = sop.assignment_path(self.root, "clinical_receptor")
+        rows = sop.read_tsv(path)
+        self.assertEqual(rows[1][rows[0].index("assigned_class")], "HR+/HER2-")
+        rows[1][rows[0].index("assigned_class")] = "TNBC"
+        for value in ("ER=Positive;PR=Positive;HER2=Negative", "ER=Negative;PR=Negative;HER2=Negative"):
+            rows[1][rows[0].index("evidence_value")] = value
+            sop.write_tsv(path, rows[0], rows[1:])
+            refresh_authority(self.root)
+            before = sop.accepted_tree_identity(self.root)
+            code, _, stderr = self.run_reuse(["3", "2", "2", "P"])
+            self.assertEqual(code, 3)
+            self.assertIn("subtype_evidence_identity", stderr)
+            self.assertEqual(sop.accepted_tree_identity(self.root), before)
+
     def test_regenerated_folder_readme_wording_is_not_a_conflict(self):
         code, _, stderr = self.run_reuse(["3", "2", "3", "P"])  # PAM50 protein_coding
         self.assertEqual(code, 0, stderr)

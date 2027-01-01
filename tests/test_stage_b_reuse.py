@@ -213,6 +213,55 @@ class ReuseLifecycleTests(unittest.TestCase):
         self.assertTrue(candidate.is_dir())
         self.assertTrue(self.root.is_dir())
 
+    def test_late_unregistered_file_is_not_discarded(self):
+        self.build()
+        promote = sop.promote_derived_generation
+        marker = (self.root / "SUCCESS").read_bytes()
+        note = self.root / "research.txt"
+
+        def late_file(*args):
+            note.write_text("keep")
+            return promote(*args)
+
+        with patch.object(sop, "promote_derived_generation", side_effect=late_file):
+            code, _, stderr = self.run_reuse(["Normal", "protein_coding", "P"])
+        self.assertEqual(code, 1)
+        self.assertIn("artifact_checksums", stderr)
+        self.assertEqual(note.read_text(), "keep")
+        self.assertEqual((self.root / "SUCCESS").read_bytes(), marker)
+
+    def test_doctor_requires_the_actual_derived_request(self):
+        from test_stage7_management import doctor
+
+        self.build(scope="Primary", gene_type="protein_coding", derived=True)
+        normal = ["Normal", "protein_coding", "P"]
+        pam50 = ["Primary", "protein_coding", "3", "P"]
+
+        def diagnosis():
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(doctor.run(self.home, sop), 0)
+            return out.getvalue()
+
+        with patch.object(sop, "derive_matrix", side_effect=PermissionError("denied")):
+            code, _, stderr = self.run_reuse(normal)
+        self.assertEqual(code, 1)
+        self.assertIn("file_operation", stderr)
+        self.assertIn("INCOMPLETE_DELIVERY_FOUND", diagnosis())
+        self.assertEqual(self.run_reuse(normal)[0], 0)
+        self.assertIn("DOCTOR: PASS", diagnosis())
+        self.assertIn("inherited project selection", (self.root / "README.md").read_text())
+
+        with patch.object(sop, "acquire_subtype_evidence", side_effect=sop.ReviewError("unavailable")):
+            self.assertEqual(self.run_reuse(pam50)[0], 3)
+        records = [json.loads(path.read_text()) for path in self.root.parent.glob("_run_records/*/run_record.json")]
+        self.assertEqual(len(records), 2)
+        for record in records:
+            for ref in record["evidence_refs"]:
+                self.assertTrue((self.root.parent / ref).exists(), ref)
+        self.assertEqual(self.run_reuse(["Normal", "lncRNA", "P"])[0], 0)
+        self.assertIn("INCOMPLETE_DELIVERY_FOUND", diagnosis())
+
     def test_publication_failure_rolls_back_the_accepted_tree(self):
         self.build(version="1.2.0")
         plan = sop.load_accepted_plan(self.root, "TCGA-BRCA")
@@ -221,7 +270,14 @@ class ReuseLifecycleTests(unittest.TestCase):
         refresh_authority(self.root)
         plan = sop.load_accepted_plan(self.root, "TCGA-BRCA")
         candidate = self.candidate_generation("candidate-run")
-        with patch.object(sop, "verify_published", side_effect=RuntimeError("injected publication failure")):
+        verify = sop.verify_published
+
+        def fail_final_readback(root, project):
+            if root == self.root:
+                raise RuntimeError("injected publication failure")
+            verify(root, project)
+
+        with patch.object(sop, "verify_published", side_effect=fail_final_readback):
             with self.assertRaises(sop.TechnicalError) as context:
                 sop.promote_derived_generation(self.root, candidate, plan, "candidate-run")
         self.assertEqual(context.exception.error_code, "derived_atomicity")

@@ -1,3 +1,4 @@
+import copy
 import csv
 import hashlib
 import importlib.util
@@ -372,9 +373,11 @@ class ContractTests(unittest.TestCase):
             (candidate / "08_manifest").mkdir(parents=True)
             (old / "marker").write_text("old", encoding="utf-8")
             (candidate / "marker").write_text("candidate", encoding="utf-8")
-            (old / "SUCCESS").write_text("status=PARTIAL\nrun_id=old\nartifact_inventory_sha256=fake\n", encoding="utf-8")
-            (old / "08_manifest/run_manifest.json").write_text("old", encoding="utf-8")
-            (old / "08_manifest/artifact_inventory.tsv").write_text("old", encoding="utf-8")
+            sop.json_dump(old / "08_manifest/run_manifest.json", {"project_id": "TCGA-BRCA", "status": "PARTIAL", "run_id": "old"})
+            inventory = old / "08_manifest/artifact_inventory.tsv"
+            sop.write_tsv(inventory, ("relative_path", "artifact_role", "size_bytes", "sha256"), sop.artifact_rows(old))
+            (old / "SUCCESS").write_text(f"status=PARTIAL\nrun_id=old\nartifact_inventory_sha256={sop.sha256_file(inventory)}\n")
+            sop.verify_published(old, "TCGA-BRCA")
             (candidate / "08_manifest/run_manifest.json").write_text(json.dumps({"project_id": "TCGA-BRCA", "resume_fingerprint": "fp", "status": "COMPLETE"}), encoding="utf-8")
             relation = {
                 "run_id": "old",
@@ -382,7 +385,14 @@ class ContractTests(unittest.TestCase):
                 "baseline": {"run_id": "old", "success_sha256": sop.sha256_file(old / "SUCCESS"), "run_manifest_sha256": sop.sha256_file(old / "08_manifest/run_manifest.json"), "inventory_sha256": sop.sha256_file(old / "08_manifest/artifact_inventory.tsv")},
                 "project_id": "TCGA-BRCA",
             }
-            with patch.object(sop, "verify_published", side_effect=RuntimeError("injected verification failure")):
+            verify = sop.verify_published
+
+            def fail_final_readback(root, project):
+                if root == old:
+                    raise RuntimeError("injected verification failure")
+                verify(root, project)
+
+            with patch.object(sop, "verify_published", side_effect=fail_final_readback):
                 with self.assertRaises(sop.TechnicalError) as context:
                     sop.promote_repair(old, candidate, relation, "new-run")
             self.assertEqual(context.exception.error_code, "repair_atomicity")
@@ -496,6 +506,8 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(set(middle["successful_sample_ids"]), {"sample-1", "sample-2", "sample-3"})
             self.assertEqual(middle["status"], "PARTIAL")
             record = json.loads((accepted / "08_manifest/repair_record.json").read_text())
+            self.assertEqual(record["request_fingerprint"], middle["request_fingerprint"])
+            self.assertIn("repair inherited", (accepted / "README.md").read_text())
             self.assertEqual(record["attempted_sample_ids"], ["sample-3", "sample-4"])
             self.assertEqual(middle["repair"]["attempted_sample_ids"], record["attempted_sample_ids"])
             self.assertEqual(middle["repair"]["newly_successful_sample_ids"], ["sample-3"])
@@ -552,6 +564,71 @@ class ContractTests(unittest.TestCase):
         if expected:
             self.assertNotIn("[SUCCESS]", stdout.getvalue())
         return stderr.getvalue()
+
+    def test_unresolved_tie_is_explained_outside_the_planned_set(self):
+        with self.four_samples() as (home, client, log, templates):
+            collection = client.collection
+            files = collection("files", {}, None)[0]
+            files.append(dict(files[0], file_id="same-aliquot", file_name="other.tsv"))
+            client.collection = lambda key, *a, **kw: (files, []) if key == "files" else collection(key, *a, **kw)
+            self.run_four(client, ["1", "1", "P"])
+            root = sop.output_root(home, "TCGA-BRCA")
+            manifest = json.loads((root / "08_manifest/run_manifest.json").read_text())
+            self.assertEqual(manifest["planned_sample_ids"], ["sample-2", "sample-3", "sample-4"])
+            self.assertEqual(manifest["status"], "COMPLETE")
+            self.assertIn("Unresolved replicate ties excluded 1", (root / "README.md").read_text())
+
+    def test_late_matrix_edit_prevents_repair_publication(self):
+        with self.four_samples() as (home, client, log, templates):
+            self.run_four(client, ["3", "2", "P"], "file-3,file-4")
+            root = sop.output_root(home, "TCGA-BRCA")
+            display = sop.output_paths(root, "TCGA-BRCA")["canonical_display"]
+            marker = (root / "SUCCESS").read_bytes()
+
+            def edit_during_confirmation(*args):
+                data = display.read_text()
+                self.assertIn("\t1\t1.58496250072\n", data)
+                display.write_text(data.replace("\t1\t1.58496250072\n", "\t9\t1.58496250072\n"))
+                return True
+
+            with patch.object(sop, "confirm_proceed", side_effect=edit_during_confirmation):
+                self.assertIn("artifact_checksums", self.run_four(client, ["P"], expected=1))
+            self.assertEqual(marker, (root / "SUCCESS").read_bytes())
+            self.assertIn("\t9\t1.58496250072\n", display.read_text())
+
+    def test_live_staging_has_one_writer_through_publication(self):
+        import subprocess
+
+        with self.four_samples() as (home, client, log, templates):
+            root = sop.output_root(home, "TCGA-BRCA")
+            dump = sop.json_dump
+            other = """
+from test_sop_gdc_001 import *
+t = ContractTests()
+with t.four_samples() as (_, client, *other), patch.object(Path, 'home', return_value=Path(sys.argv[1])):
+    with patch.object(sop, 'GDCClient', return_value=client), patch.object(sop, 'input', side_effect=['P']):
+        sys.exit(sop.main(['TCGA-BRCA']))
+"""
+            for repair in (False, True):
+                observed = []
+
+                def competing_writer(path, value):
+                    if not observed and path.name == "transfer_attempts.json":
+                        result = subprocess.run([sys.executable, "-B", "-c", other, str(home)],
+                                                cwd=ROOT / "tests", capture_output=True, text=True, timeout=30)
+                        observed.append(result.returncode)
+                        self.assertIn("staging_busy", result.stderr, result.stdout + result.stderr)
+                    return dump(path, value)
+
+                with patch.object(sop, "json_dump", side_effect=competing_writer):
+                    if repair:
+                        self.run_four(client, ["P"])
+                    else:
+                        self.run_four(client, ["3", "2", "P"], "file-3,file-4")
+                self.assertEqual(observed, [3])
+                self.assertIn("status=" + ("COMPLETE" if repair else "PARTIAL"), (root / "SUCCESS").read_text())
+                sop.verify_published(root, "TCGA-BRCA")
+                self.assertFalse((root.parent / "_run_records").exists())
 
     def test_corrupt_repair_is_refused_and_local_resume_is_truthful(self):
         with self.four_samples() as (home, client, log, templates):
@@ -683,6 +760,41 @@ class ContractTests(unittest.TestCase):
             redaction = annotation("c1", entity, "test", classification="Redaction")
             rows = sop.build_disposition("TCGA-BRCA", [c], [expression_file(c)], [redaction])[1]
             self.assertEqual(rows[0]["disposition"], disposition)
+
+    def test_incomplete_or_ambiguous_lineage_refuses_before_transfer(self):
+        for mode in ("missing_type", "shared_aliquot", "other_project", "missing_analyte", "different_portion"):
+            with self.subTest(mode=mode), self.four_samples() as (home, client, log, templates):
+                files = client.collection("files", {}, None)[0]
+                target = files[1]["cases"][0]["samples"][0]
+                if mode == "missing_type":
+                    del target["sample_type"]
+                elif mode == "shared_aliquot":
+                    target["portions"] = copy.deepcopy(files[0]["cases"][0]["samples"][0]["portions"])
+                elif mode == "other_project":
+                    files[1]["cases"].append({"project": {"project_id": "TCGA-ACC"}})
+                else:
+                    files[1]["cases"][0]["samples"][0] = target = copy.deepcopy(target)
+                    if mode == "missing_analyte":
+                        del target["portions"][0]["analytes"][0]["analyte_id"]
+                    else:
+                        target["portions"][0]["portion_id"] = "other"
+                self.assertIn("file_identity_conflict", self.run_four(client, [], expected=3))
+                self.assertFalse(log.exists())
+                self.assertFalse(sop.output_root(home, "TCGA-BRCA").exists())
+
+    def test_frozen_target_eligibility_and_lineage_are_checked_before_repair(self):
+        with self.four_samples() as (home, client, log, templates):
+            self.run_four(client, ["3", "2", "P"], "file-3,file-4")
+            root = sop.output_root(home, "TCGA-BRCA")
+            before = sop.accepted_tree_identity(root)
+            calls = log.read_bytes()
+            target = client.collection("files", {}, None)[0][2]
+            for obj, field, replacement in ((target, "access", "controlled"),
+                                             (target["cases"][0]["samples"][0], "sample_id", "other")):
+                with patch.dict(obj, {field: replacement}):
+                    self.assertIn("repair_target_identity", self.run_four(client, [], expected=1))
+                self.assertEqual(log.read_bytes(), calls)
+                self.assertEqual(sop.accepted_tree_identity(root), before)
 
     def test_metadata_examination_is_deterministic_and_does_not_build_manifest(self):
         c = case("c1", "CASE-1", [sample("c1")])
